@@ -1029,6 +1029,7 @@ class App {
       h('div', { class: 'Settings-section', text: 'Acerca de' }),
       row('treedots', h('span', { text: 'v' + info.version, style: { color: 'var(--muted)' } }), isTauri ? 'Rust + Tauri · datos 100% locales' : 'Modo navegador (pruebas)'),
       row('Avisar si hay versiones nuevas', onOff('checkUpdates'), 'Consulta GitHub una vez por día; no envía ningún dato tuyo'),
+      row('Registro de errores', h('button', { class: 'Btn', text: 'Abrir carpeta', onclick: () => api.openLogs().catch(e => toast('No se pudo abrir: ' + e)) }), 'Si algo falla, el detalle queda acá (no se envía a ningún lado)'),
       row('Buscar actualizaciones', h('button', { class: 'Btn', text: 'Buscar ahora', onclick: () => checkForUpdates(this, true) }), 'Código y descargas: github.com/benabhi/treedots'),
     );
     modal({ title: 'Configuración', body, width: 560 });
@@ -1144,6 +1145,16 @@ class App {
 
 const app = new App();
 window.treedots = app;
+
+// Errores inesperados de la interfaz: quedan en el registro local (Configuración → Registro de errores)
+let lastErr = '';
+const report = (msg) => {
+  if (!msg || msg === lastErr) return; // evita repetir el mismo error en bucle
+  lastErr = msg;
+  api.logError(msg).catch(() => {});
+};
+window.addEventListener('error', (e) => report(`${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno})${e.error && e.error.stack ? ' ' + e.error.stack : ''}`));
+window.addEventListener('unhandledrejection', (e) => report('Promesa rechazada: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
 app.init().catch(e => {
   console.error(e);
   document.body.append(h('div', { class: 'Toast', text: 'Error al iniciar: ' + e }));

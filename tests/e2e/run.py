@@ -738,6 +738,15 @@ async def aviso_de_version_nueva(t):
 
 
 @test
+async def errores_quedan_en_el_registro(t):
+    await t.open(simple_doc("uno"))
+    await t.ev("() => { setTimeout(() => { throw new Error('falla de prueba'); }, 0); Promise.reject(new Error('promesa de prueba')); }")
+    await t.wait(200)
+    errs = await t.ev("() => window.__tdErrors || []")
+    check(any("falla de prueba" in e for e in errs) and any("promesa de prueba" in e for e in errs), f"no se registraron los errores: {errs}")
+
+
+@test
 async def diario(t):
     await t.open(simple_doc("uno"))
     await t.key("Control+Shift+J")
@@ -1521,6 +1530,7 @@ async def main():
             start = time.time()
             try:
                 await asyncio.wait_for(fn(t), timeout=60)
+                errors = [e for e in errors if "de prueba" not in e]  # errores provocados a propósito
                 check(not errors, "errores de JavaScript: " + " | ".join(errors[:3]))
                 results.append((fn.__name__, True, "", time.time() - start))
                 print(f"  OK    {fn.__name__}  ({time.time() - start:.1f}s)")

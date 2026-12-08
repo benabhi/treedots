@@ -3,6 +3,7 @@
 
 mod db;
 mod export;
+mod log;
 mod model;
 
 use db::{now_ms, Db};
@@ -471,6 +472,22 @@ fn register_quick_capture(app: &tauri::App) -> Result<(), Box<dyn std::error::Er
     Ok(())
 }
 
+// ---------------- Registro de errores ----------------
+
+/// Errores de la interfaz (JavaScript) que llegan al registro local.
+#[tauri::command]
+fn log_error(message: String) {
+    log::write("UI", &message.chars().take(4000).collect::<String>());
+}
+
+#[tauri::command]
+fn open_logs(app: AppHandle) -> CmdResult<String> {
+    use tauri_plugin_opener::OpenerExt;
+    let d = log::dir().ok_or("sin carpeta de registros")?;
+    app.opener().open_path(d.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())?;
+    Ok(d.to_string_lossy().into())
+}
+
 // ---------------- Arranque ----------------
 
 pub fn run() {
@@ -479,16 +496,30 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let dir = data_dir();
+            log::init(&dir);
+            log::info(&format!("treedots {} iniciado ({})", env!("CARGO_PKG_VERSION"), std::env::consts::OS));
             let cfg = load_config(&dir);
             let path = cfg
                 .db_path
                 .filter(|p| p.parent().map(|d| d.exists()).unwrap_or(false))
                 .unwrap_or_else(|| dir.join("treedots.db"));
-            let db = Db::open(&path).map_err(|e| format!("No se pudo abrir {}: {e}", path.display()))?;
+            let db = match Db::open(&path) {
+                Ok(db) => db,
+                Err(e) => {
+                    let msg = format!("No se pudo abrir la base de datos {}: {e}", path.display());
+                    log::error(&msg);
+                    app.dialog()
+                        .message(format!("{msg}\n\nEl detalle queda en {}", dir.join("logs").join("treedots.log").display()))
+                        .title("treedots")
+                        .kind(tauri_plugin_dialog::MessageDialogKind::Error)
+                        .blocking_show();
+                    return Err(msg.into());
+                }
+            };
             app.manage(AppState { db: Mutex::new(db), data_dir: dir });
             // si otro programa ya usa el atajo, la app sigue funcionando sin él
             if let Err(e) = register_quick_capture(app) {
-                eprintln!("treedots: no se pudo registrar el atajo global: {e}");
+                log::error(&format!("no se pudo registrar el atajo global: {e}"));
             }
             Ok(())
         })
@@ -547,6 +578,8 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            log_error,
+            open_logs,
             get_info,
             list_docs,
             save_doc,

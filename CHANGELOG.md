@@ -4,6 +4,15 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [1.0.1] - 2026-12-08
+
+### Agregado
+- Registro de errores local en `logs/treedots.log`, junto a la base de datos. Guarda los errores de la app y de la interfaz y los cierres inesperados. No se envía nada a ningún lado. Se abre desde Configuración → Registro de errores.
+- La base de datos guarda la versión de su estructura. Las versiones futuras la actualizan paso a paso y antes guardan una copia de seguridad al lado.
+
+### Cambiado
+- Si la base de datos es de una versión más nueva de treedots, la app avisa en lugar de abrirla y arriesgar los datos.
+
 ## [1.0.0] - 2026-12-08
 
 Primera versión pública.
@@ -35,4 +44,5 @@ Primera versión pública.
 ### Rendimiento
 - Documentos de 10.000 ítems: crear, indentar y mover ítems responde en menos de 0,1 s (solo se redibuja lo que cambia).
 
+[1.0.1]: https://github.com/benabhi/treedots/releases/tag/v1.0.1
 [1.0.0]: https://github.com/benabhi/treedots/releases/tag/v1.0.0

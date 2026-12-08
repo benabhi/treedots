@@ -241,7 +241,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 cd src-tauri
 cargo test --lib
 
-# Batería de 87 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
+# Batería de 88 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
 pip install playwright
 python tests/e2e/run.py              # todas
 python tests/e2e/run.py diario zoom  # solo las que contienen esas palabras

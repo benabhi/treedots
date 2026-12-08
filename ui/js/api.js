@@ -31,6 +31,8 @@ function download(name, text) {
 }
 
 const mockApi = {
+  async logError(message) { (window.__tdErrors = window.__tdErrors || []).push(message); },
+  async openLogs() { return ''; },
   async getInfo() { return { db_path: '(navegador: localStorage)', data_dir: '-', version: 'dev' }; },
   async listDocs() { return mockDb().docs.slice().sort((a, b) => a.position - b.position); },
   async saveDoc(doc) {
@@ -131,6 +133,8 @@ const tauriApi = {
   loadDoc: (docId) => invoke('load_doc', { docId }),
   saveNodes: (docId, upserts, deletes) => invoke('save_nodes', { docId, upserts, deletes }),
   search: (query) => invoke('search', { query }),
+  logError: (message) => invoke('log_error', { message }),
+  openLogs: () => invoke('open_logs'),
   getSettings: () => invoke('get_settings'),
   setSetting: (key, value) => invoke('set_setting', { key, value }),
   saveImage: (id, mime, data) => invoke('save_image', { id, mime, data }),

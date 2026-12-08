@@ -19,6 +19,10 @@ pub struct Db {
     pub path: PathBuf,
 }
 
+/// Versión de la estructura de la base (PRAGMA user_version).
+/// Al cambiar la estructura: subir este número y agregar el paso en `migrate`.
+pub const SCHEMA_VERSION: i64 = 1;
+
 const SCHEMA: &str = r#"
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
@@ -83,15 +87,64 @@ impl Db {
             std::fs::create_dir_all(dir).map_err(err)?;
         }
         let conn = Connection::open(path).map_err(err)?;
-        conn.execute_batch(SCHEMA).map_err(err)?;
-        // Migración: los archivos guardan su nombre original (falla si la columna ya existe, y está bien)
-        let _ = conn.execute("ALTER TABLE images ADD COLUMN name TEXT NOT NULL DEFAULT ''", []);
         let db = Db { conn, path: path.to_path_buf() };
+        db.migrate()?;
         // Al abrir, se borran las imágenes que ya no usa ningún ítem (durante la sesión se conservan para Ctrl+Z)
         if let Err(e) = db.purge_unused_images() {
-            eprintln!("treedots: no se pudieron limpiar imágenes: {e}");
+            crate::log::error(&format!("no se pudieron limpiar imágenes: {e}"));
         }
         Ok(db)
+    }
+
+    pub fn schema_version(&self) -> Result<i64> {
+        self.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(err)
+    }
+
+    /// Lleva la base a SCHEMA_VERSION, paso por paso. Antes de cambiar una base que ya tiene
+    /// versión, guarda una copia al lado ("treedots.db.antes-de-v2"). Una base creada por una
+    /// versión más nueva de treedots no se toca.
+    fn migrate(&self) -> Result<()> {
+        let v = self.schema_version()?;
+        if v > SCHEMA_VERSION {
+            return Err(format!(
+                "esta base de datos es de una versión más nueva de treedots (estructura v{v}, esta app entiende hasta v{SCHEMA_VERSION}). Actualizá treedots para abrirla."
+            ));
+        }
+        if v == SCHEMA_VERSION {
+            return Ok(());
+        }
+        if v >= 1 {
+            let backup = self.path.with_extension(format!("db.antes-de-v{SCHEMA_VERSION}"));
+            if !backup.exists() {
+                self.conn
+                    .execute("VACUUM INTO ?1", params![backup.to_string_lossy()])
+                    .map_err(err)?;
+            }
+        }
+        for step in (v + 1)..=SCHEMA_VERSION {
+            match step {
+                // v1: estructura de treedots 1.0 (las bases sin versión también pasan por acá)
+                1 => {
+                    self.conn.execute_batch(SCHEMA).map_err(err)?;
+                    // bases de antes de 1.0: los archivos no guardaban su nombre
+                    let has_name: bool = self
+                        .conn
+                        .prepare("SELECT 1 FROM pragma_table_info('images') WHERE name = 'name'")
+                        .and_then(|mut st| st.exists([]))
+                        .map_err(err)?;
+                    if !has_name {
+                        self.conn
+                            .execute("ALTER TABLE images ADD COLUMN name TEXT NOT NULL DEFAULT ''", [])
+                            .map_err(err)?;
+                    }
+                }
+                _ => unreachable!("falta el paso de migración a v{step}"),
+            }
+            self.conn
+                .execute_batch(&format!("PRAGMA user_version = {step}"))
+                .map_err(err)?;
+        }
+        Ok(())
     }
 
     /// Borra las imágenes cuyo id no aparece en el texto ni en la nota de ningún ítem.
@@ -571,5 +624,33 @@ mod tests {
         assert_eq!(db.read_file_range(rowid, 9_995, 100).unwrap(), data[9_995..].to_vec());
         drop(db);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn schema_version_and_old_databases() {
+        let dir = std::env::temp_dir().join(format!("td-schema-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // base nueva: queda en la versión actual
+        let p = dir.join("nueva.db");
+        assert_eq!(Db::open(&p).unwrap().schema_version().unwrap(), SCHEMA_VERSION);
+        // base de antes de 1.0: sin versión y sin la columna name
+        let old = dir.join("vieja.db");
+        {
+            let c = Connection::open(&old).unwrap();
+            c.execute_batch("CREATE TABLE images (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL);").unwrap();
+            c.execute("INSERT INTO images (id, mime, data) VALUES ('a', 'image/png', x'00')", []).unwrap();
+        }
+        let db = Db::open(&old).unwrap();
+        assert_eq!(db.schema_version().unwrap(), SCHEMA_VERSION);
+        let has_name: bool = db.conn.prepare("SELECT 1 FROM pragma_table_info('images') WHERE name = 'name'").unwrap().exists([]).unwrap();
+        assert!(has_name, "no se agregó la columna name");
+        drop(db);
+        // base de una versión futura: no se abre
+        let future = dir.join("futura.db");
+        Connection::open(&future).unwrap().execute_batch(&format!("PRAGMA user_version = {}", SCHEMA_VERSION + 1)).unwrap();
+        let e = Db::open(&future).err().unwrap();
+        assert!(e.contains("más nueva"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
