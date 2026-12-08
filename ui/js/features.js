@@ -202,15 +202,25 @@ export function backupSettingsRows(app, row) {
 export async function showHistory(app, nodeId) {
   const s = app.store;
   if (!s || !s.get(nodeId)) return;
+  if (app.outline.editing && app.outline.editing.id === nodeId) app.outline.exitEdit();
   await s.flush();
   const versions = await api.nodeHistory(nodeId).catch(() => []);
   const ctx = app.outline.imageCtx();
   const body = h('div', { class: 'History' });
-  if (!versions.length) body.append(h('div', { class: 'PaneEmpty', text: 'Este ítem todavía no tiene versiones anteriores. Se guarda una versión cada vez que lo cambiás (como mucho una cada 10 minutos).' }));
+  const cur = s.get(nodeId);
+  body.append(h('div', { class: 'History-item is-current' },
+    h('div', { class: 'History-head' }, h('span', { class: 'History-date', text: 'Versión actual' })),
+    h('div', { class: 'History-content', html: render(mdHeading(cur.content)[1], ctx) || '<i>(vacío)</i>' }),
+    cur.note ? h('div', { class: 'History-note', html: render(cur.note, ctx) }) : null));
+  body.append(h('div', { class: 'History-hint', text: versions.length
+    ? 'Versiones anteriores: se guarda una cada vez que terminás de editar el ítem.'
+    : 'Todavía no hay versiones anteriores. Se guarda una cada vez que terminás de editar el ítem (al salir de él o pasar a otro).' }));
   let m;
   for (const v of versions) {
     const when = new Date(v.ts).toLocaleString('es-AR', { dateStyle: 'medium', timeStyle: 'short' });
     const restore = h('button', { class: 'Btn', text: 'Restaurar', onclick: () => {
+      // la versión actual también queda en el historial, para poder volver
+      api.addVersion(nodeId, s.id, cur.content, cur.note).catch(() => {});
       app.outline.op(() => s.update(nodeId, { content: v.content, note: v.note }));
       m.close();
       toast('Versión restaurada (Ctrl+Z para deshacer)');

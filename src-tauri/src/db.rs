@@ -281,9 +281,7 @@ impl Db {
     /// Guarda en una sola transacción los ítems cambiados y borrados.
     pub fn save_nodes(&mut self, doc_id: &str, upserts: &[Node], deletes: &[String]) -> Result<()> {
         let tx = self.conn.transaction().map_err(err)?;
-        let now = now_ms();
         for n in upserts {
-            Self::remember_version(&tx, n, now)?;
             Self::upsert_node_with(&tx, n)?;
         }
         for id in deletes {
@@ -297,41 +295,44 @@ impl Db {
 
     /// Antes de guardar un ítem cambiado, guarda su versión anterior en el historial.
     /// Como mucho una versión cada 10 minutos por ítem (así no se guarda cada tecla) y hasta 50 por ítem.
-    fn remember_version(tx: &rusqlite::Transaction, n: &Node, now: i64) -> Result<()> {
-        let old: Option<(String, String)> = tx
-            .query_row("SELECT content, note FROM nodes WHERE id=?1", [&n.id], |r| Ok((r.get(0)?, r.get(1)?)))
+    /// Guarda una versión anterior de un ítem (la interfaz la manda al terminar de editarlo).
+    /// No repite la última versión guardada y conserva las 50 más nuevas.
+    pub fn add_version(&self, node_id: &str, doc_id: &str, content: &str, note: &str) -> Result<bool> {
+        if content.is_empty() && note.is_empty() {
+            return Ok(false);
+        }
+        let last: Option<(String, String)> = self
+            .conn
+            .query_row(
+                "SELECT content, note FROM node_history WHERE node_id=?1 ORDER BY ts DESC, id DESC LIMIT 1",
+                [node_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
             .optional()
             .map_err(err)?;
-        let Some((content, note)) = old else { return Ok(()) };
-        if (content == n.content && note == n.note) || (content.is_empty() && note.is_empty()) {
-            return Ok(());
+        if last.as_ref().map(|(c, n)| c == content && n == note).unwrap_or(false) {
+            return Ok(false);
         }
-        let last: Option<i64> = tx
-            .query_row("SELECT MAX(ts) FROM node_history WHERE node_id=?1", [&n.id], |r| r.get(0))
+        self.conn
+            .execute(
+                "INSERT INTO node_history (node_id, doc_id, content, note, ts) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![node_id, doc_id, content, note, now_ms()],
+            )
             .map_err(err)?;
-        if let Some(t) = last {
-            if now - t < 10 * 60 * 1000 {
-                return Ok(());
-            }
-        }
-        tx.execute(
-            "INSERT INTO node_history (node_id, doc_id, content, note, ts) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![n.id, n.doc_id, content, note, now],
-        )
-        .map_err(err)?;
-        tx.execute(
-            "DELETE FROM node_history WHERE node_id=?1 AND id NOT IN (SELECT id FROM node_history WHERE node_id=?1 ORDER BY ts DESC LIMIT 50)",
-            [&n.id],
-        )
-        .map_err(err)?;
-        Ok(())
+        self.conn
+            .execute(
+                "DELETE FROM node_history WHERE node_id=?1 AND id NOT IN (SELECT id FROM node_history WHERE node_id=?1 ORDER BY ts DESC, id DESC LIMIT 50)",
+                [node_id],
+            )
+            .map_err(err)?;
+        Ok(true)
     }
 
     /// Versiones anteriores de un ítem, de la más nueva a la más vieja: (fecha, texto, nota).
     pub fn node_history(&self, node_id: &str) -> Result<Vec<(i64, String, String)>> {
         let mut st = self
             .conn
-            .prepare("SELECT ts, content, note FROM node_history WHERE node_id=?1 ORDER BY ts DESC")
+            .prepare("SELECT ts, content, note FROM node_history WHERE node_id=?1 ORDER BY ts DESC, id DESC")
             .map_err(err)?;
         let rows = st
             .query_map([node_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
@@ -574,20 +575,21 @@ mod tests {
     fn keeps_previous_versions() {
         let dir = std::env::temp_dir().join(format!("td-hist-{}", now_ms()));
         let mut db = Db::open(&dir.join("t.db")).unwrap();
-        let mut n: Node = serde_json::from_value(serde_json::json!({
-            "id": "h1", "doc_id": "welcome", "parent_id": "welcome", "position": 1.0, "content": "uno"
+        let n: Node = serde_json::from_value(serde_json::json!({
+            "id": "h1", "doc_id": "welcome", "parent_id": "welcome", "position": 1.0, "content": "tres"
         }))
         .unwrap();
-        db.save_nodes("welcome", &[n.clone()], &[]).unwrap();
-        assert!(db.node_history("h1").unwrap().is_empty());
-        n.content = "dos".into();
-        db.save_nodes("welcome", &[n.clone()], &[]).unwrap();
-        // dentro de los 10 minutos no se guarda otra versión
-        n.content = "tres".into();
-        db.save_nodes("welcome", &[n.clone()], &[]).unwrap();
+        db.save_nodes("welcome", &[n], &[]).unwrap();
+        assert!(!db.add_version("h1", "welcome", "", "").unwrap(), "no guarda versiones vacías");
+        assert!(db.add_version("h1", "welcome", "uno", "").unwrap());
+        assert!(!db.add_version("h1", "welcome", "uno", "").unwrap(), "no repite la última");
+        assert!(db.add_version("h1", "welcome", "dos", "nota").unwrap());
         let h = db.node_history("h1").unwrap();
-        assert_eq!(h.len(), 1);
-        assert_eq!(h[0].1, "uno");
+        assert_eq!(h.iter().map(|v| v.1.as_str()).collect::<Vec<_>>(), ["dos", "uno"]);
+        for i in 0..60 {
+            db.add_version("h1", "welcome", &format!("v{i}"), "").unwrap();
+        }
+        assert_eq!(db.node_history("h1").unwrap().len(), 50);
         db.save_nodes("welcome", &[], &["h1".to_string()]).unwrap();
         assert!(db.node_history("h1").unwrap().is_empty());
         drop(db);

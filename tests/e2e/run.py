@@ -613,12 +613,12 @@ async def copias_de_seguridad(t):
 
 @test
 async def historial_del_item(t):
-    await t.open(simple_doc("versión uno"))
-    await t.ev("() => { window.__tdHistoryGap = 0; }")
+    await t.open(simple_doc("versión uno", "otro"))
     await t.edit("versión uno")
     await t.key("Control+a")
     await t.type("versión dos")
-    await t.exit(); await t.flush()
+    await t.edit("otro")          # pasar a otro ítem termina la edición
+    await t.wait(100)
     await t.edit("versión dos")
     await t.key("Control+a")
     await t.type("versión tres")
@@ -626,9 +626,9 @@ async def historial_del_item(t):
     await open_item_menu(t, "n0")
     await t.p.click(".Menu-item >> text=Historial")
     await t.wait(300)
-    dates = await t.ev("() => [...document.querySelectorAll('.History-content')].map(e => e.textContent)")
-    check(dates == ["versión dos", "versión uno"], f"versiones: {dates}")
-    await t.p.click(".History-item:nth-child(2) .Btn")
+    got = await t.ev("() => [...document.querySelectorAll('.History-content')].map(e => e.textContent)")
+    check(got == ["versión tres", "versión dos", "versión uno"], f"versiones: {got}")
+    await t.p.click(".History-item:not(.is-current) >> nth=1 >> .Btn")
     await t.wait(200)
     check((await t.items())[0] == "versión uno", f"no restauró: {await t.items()}")
 

@@ -48,18 +48,18 @@ const mockApi = {
   },
   async loadDoc(docId) { return Object.values(mockDb().nodes).filter(n => n.doc_id === docId).sort((a, b) => a.position - b.position); },
   async saveNodes(docId, upserts, deletes) {
-    const db = mockDb(); const now = Date.now(); const gap = window.__tdHistoryGap ?? 600000;
-    db.history ||= {};
-    for (const n of upserts) {
-      const old = db.nodes[n.id];
-      if (old && (old.content || old.note) && (old.content !== n.content || old.note !== n.note)) {
-        const h = (db.history[n.id] ||= []);
-        if (!h.length || now - h[0].ts >= gap) { h.unshift({ ts: now, content: old.content, note: old.note }); h.length = Math.min(h.length, 50); }
-      }
-      db.nodes[n.id] = n;
-    }
+    const db = mockDb();
+    for (const n of upserts) db.nodes[n.id] = n;
     for (const id of deletes) { delete db.nodes[id]; if (db.history) delete db.history[id]; }
     mockSave();
+  },
+  async addVersion(nodeId, docId, content, note) {
+    const db = mockDb(); db.history ||= {};
+    if (!content && !note) return false;
+    const h = (db.history[nodeId] ||= []);
+    if (h.length && h[0].content === content && h[0].note === note) return false;
+    h.unshift({ ts: Date.now(), content, note }); h.length = Math.min(h.length, 50);
+    mockSave(); return true;
   },
   async nodeHistory(nodeId) { return (mockDb().history || {})[nodeId] || []; },
   async autoBackup() { const db = mockDb(); db.backups = (db.backups || 0) + 1; mockSave(); return '(navegador) copia ' + db.backups; },
@@ -153,6 +153,7 @@ const tauriApi = {
   copyDatabase: () => invoke('copy_database'),
   openDatabase: (create) => invoke('open_database', { create }),
   nodeHistory: (nodeId) => invoke('node_history', { nodeId }),
+  addVersion: (nodeId, docId, content, note) => invoke('add_version', { nodeId, docId, content, note }),
   autoBackup: (dir, keep) => invoke('auto_backup', { dir: dir || null, keep }),
   pickFolder: () => invoke('pick_folder'),
   openFolder: (path) => invoke('open_folder', { path }),

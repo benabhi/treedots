@@ -423,6 +423,11 @@ fn node_history(state: State<'_, AppState>, node_id: String) -> CmdResult<Vec<Ve
         .collect())
 }
 
+#[tauri::command]
+fn add_version(state: State<'_, AppState>, node_id: String, doc_id: String, content: String, note: String) -> CmdResult<bool> {
+    lock(&state).add_version(&node_id, &doc_id, &content, &note)
+}
+
 /// Hace una copia de seguridad automática. Sin carpeta elegida usa <datos>/copias.
 #[tauri::command]
 fn auto_backup(state: State<'_, AppState>, dir: Option<String>, keep: usize) -> CmdResult<String> {
@@ -580,6 +585,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             log_error,
             open_logs,
+            add_version,
             get_info,
             list_docs,
             save_doc,

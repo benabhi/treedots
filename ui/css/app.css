@@ -793,3 +793,6 @@ body.is-focus .Document:has(.Node-self.is-editing) .Node-self:not(.is-editing):n
 .RibbonButton.RibbonBrand svg { width: 18px; height: 18px; }
 .RibbonButton.RibbonBrand::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: -4px; border-bottom: 1px solid var(--border); }
 
+.History-item.is-current { background: var(--item-hover); border-radius: 4px; padding: 8px 10px; border-bottom: 0; }
+.History-item.is-current .History-date { font-weight: 600; color: var(--text); }
+.History-hint { font-size: 13px; color: var(--muted); margin: 10px 2px 2px; }

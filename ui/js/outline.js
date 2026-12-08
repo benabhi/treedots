@@ -488,6 +488,9 @@ export class Outline {
     if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
     el.spellcheck = this.app.settings.spellcheck !== false;
     this.editing = { id, field, el, self, code: fence ? { lang: fence.lang } : null };
+    // historial: cómo estaba el ítem al empezar a editarlo (se conserva si la vista se redibuja)
+    this.editStart ||= new Map();
+    if (!this.editStart.has(id) && this.store.get(id)) { const n = this.store.get(id); this.editStart.set(id, { content: n.content, note: n.note }); }
     if (this.app.settings.paneOpen && this.app.settings.pane === 'index') this.app.renderIndexSoon();
     el.focus({ preventScroll: true });
     this.placeCaret(caret, caretEnd);
@@ -600,8 +603,19 @@ export class Outline {
     ed.self.classList.remove('is-editing', 'is-editingNote', 'is-codeEditing');
     this.scheduleThread();
     if (silent) return;
+    this.saveVersion(ed.id);
     this.refreshRendered(ed.id);
     this.store.breakTyping();
+  }
+
+  /** Al terminar de editar un ítem, guarda en su historial cómo estaba antes. */
+  saveVersion(id) {
+    const start = this.editStart && this.editStart.get(id);
+    if (!start) return;
+    this.editStart.delete(id);
+    const n = this.store.get(id);
+    if (!n || (n.content === start.content && n.note === start.note)) return;
+    api.addVersion(id, this.store.id, start.content, start.note).catch(e => console.warn('historial:', e));
   }
 
   /** Actualiza solo el contenido dibujado de un ítem (sin reconstruir). */

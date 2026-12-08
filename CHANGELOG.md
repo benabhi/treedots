@@ -4,6 +4,12 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [1.0.2] - 2026-12-08
+
+### Cambiado
+- Historial de ítems más simple: cada vez que terminás de editar un ítem (al salir de él o pasar a otro) se guarda cómo estaba antes. Ya no hay que esperar 10 minutos entre versiones.
+- El historial muestra arriba la versión actual, y al restaurar una versión anterior la actual también queda guardada.
+
 ## [1.0.1] - 2026-12-08
 
 ### Agregado
@@ -44,5 +50,6 @@ Primera versión pública.
 ### Rendimiento
 - Documentos de 10.000 ítems: crear, indentar y mover ítems responde en menos de 0,1 s (solo se redibuja lo que cambia).
 
+[1.0.2]: https://github.com/benabhi/treedots/releases/tag/v1.0.2
 [1.0.1]: https://github.com/benabhi/treedots/releases/tag/v1.0.1
 [1.0.0]: https://github.com/benabhi/treedots/releases/tag/v1.0.0
