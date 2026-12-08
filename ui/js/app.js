@@ -1075,7 +1075,7 @@ class App {
       sec('General'),
       row('Mostrar ayuda', 'Ctrl+/'), row('Configuración', 'Ctrl+,'), row('Panel de archivos', 'Ctrl+Shift+F'),
       row('Panel de marcadores', 'Ctrl+Shift+B'), row('Índice del documento', 'Ctrl+Shift+I'), row('Vista rápida de un documento', 'Ctrl+clic'),
-      row('Comandos', 'Ctrl+Shift+P'), row('Diario: hoy', 'Ctrl+Shift+J'), row('Modo foco', 'F11'), row('Captura rápida (global)', 'Ctrl+Alt+Espacio'), row('Usar una plantilla', '/ en ítem vacío'), row('Guardar', 'Ctrl+S'), row('Tema claro/oscuro', 'Ctrl+Shift+D'),
+      row('Comandos', 'Ctrl+Shift+P'), row('Diario: hoy', 'Ctrl+Shift+J'), row('Modo foco', 'F11'), row('Captura rápida (global)', 'Ctrl+Alt+Espacio'), row('Usar una plantilla', '/ en ítem vacío'), row('Guardar versión del ítem', 'Ctrl+S'), row('Tema claro/oscuro', 'Ctrl+Shift+D'),
       row('Acercar / alejar', 'Ctrl + / Ctrl -'), row('Zoom normal', 'Ctrl+0'),
       sec('Listas'),
       row('Ítem ↔ nota', 'Shift+↵'), row('Marcar completado', 'Ctrl+↵'), row('Expandir/colapsar todo', 'Ctrl+Shift+.'),
@@ -1112,7 +1112,13 @@ class App {
       if (ctrl && !e.altKey && (key === '+' || key === '=' || e.code === 'NumpadAdd' || e.code === 'Equal' || e.code === 'BracketRight' && key === '+')) { e.preventDefault(); this.zoomUi(1); return; }
       if (ctrl && !e.altKey && (key === '-' || e.code === 'NumpadSubtract' || e.code === 'Minus' || e.code === 'Slash' && key === '-')) { e.preventDefault(); this.zoomUi(-1); return; }
       if (ctrl && !e.altKey && !e.shiftKey && (key === '0' || e.code === 'Numpad0' || e.code === 'Digit0')) { e.preventDefault(); this.zoomUi(0); return; }
-      if (ctrl && key === 's') { e.preventDefault(); if (this.store) this.store.flush().then(() => toast('Guardado')); return; }
+      if (ctrl && key === 's') {
+        e.preventDefault();
+        if (!this.store) return;
+        this.store.flush().then(() => out ? out.saveVersionNow() : null)
+          .then(ok => toast(ok ? 'Guardado. Versión agregada al historial del ítem' : 'Guardado'));
+        return;
+      }
       if (ctrl && (key === '/' || e.code === 'Slash')) { e.preventDefault(); this.toggleHelp(); return; }
       if (ctrl && (key === ',' || e.code === 'Comma')) { e.preventDefault(); this.openSettings(); return; }
       if (ctrl && e.shiftKey && key === 'f') { e.preventDefault(); this.togglePane('files'); return; }

@@ -795,4 +795,6 @@ body.is-focus .Document:has(.Node-self.is-editing) .Node-self:not(.is-editing):n
 
 .History-item.is-current { background: var(--item-hover); border-radius: 4px; padding: 8px 10px; border-bottom: 0; }
 .History-item.is-current .History-date { font-weight: 600; color: var(--text); }
+.History-tag { margin-left: 8px; font-size: 11px; padding: 1px 6px; border-radius: 8px; background: #c5def5; color: #1d4f7a; }
+body.theme-dark .History-tag { background: #23405c; color: #cfe4f7; }
 .History-hint { font-size: 13px; color: var(--muted); margin: 10px 2px 2px; }

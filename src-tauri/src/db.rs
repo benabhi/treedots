@@ -21,7 +21,7 @@ pub struct Db {
 
 /// Versión de la estructura de la base (PRAGMA user_version).
 /// Al cambiar la estructura: subir este número y agregar el paso en `migrate`.
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
 const SCHEMA: &str = r#"
 PRAGMA journal_mode = WAL;
@@ -135,6 +135,19 @@ impl Db {
                     if !has_name {
                         self.conn
                             .execute("ALTER TABLE images ADD COLUMN name TEXT NOT NULL DEFAULT ''", [])
+                            .map_err(err)?;
+                    }
+                }
+                // v2 (treedots 1.0.3): versiones guardadas a mano con Ctrl+S
+                2 => {
+                    let has_manual: bool = self
+                        .conn
+                        .prepare("SELECT 1 FROM pragma_table_info('node_history') WHERE name = 'manual'")
+                        .and_then(|mut st| st.exists([]))
+                        .map_err(err)?;
+                    if !has_manual {
+                        self.conn
+                            .execute("ALTER TABLE node_history ADD COLUMN manual INTEGER NOT NULL DEFAULT 0", [])
                             .map_err(err)?;
                     }
                 }
@@ -293,30 +306,36 @@ impl Db {
         tx.commit().map_err(err)
     }
 
-    /// Antes de guardar un ítem cambiado, guarda su versión anterior en el historial.
-    /// Como mucho una versión cada 10 minutos por ítem (así no se guarda cada tecla) y hasta 50 por ítem.
-    /// Guarda una versión anterior de un ítem (la interfaz la manda al terminar de editarlo).
-    /// No repite la última versión guardada y conserva las 50 más nuevas.
-    pub fn add_version(&self, node_id: &str, doc_id: &str, content: &str, note: &str) -> Result<bool> {
+    /// Guarda una versión de un ítem: la anterior al terminar de editarlo, o la actual con Ctrl+S (`manual`).
+    /// No repite la última versión guardada (si se repite a mano, la marca como manual) y conserva las 50 más nuevas.
+    pub fn add_version(&self, node_id: &str, doc_id: &str, content: &str, note: &str, manual: bool) -> Result<bool> {
         if content.is_empty() && note.is_empty() {
             return Ok(false);
         }
-        let last: Option<(String, String)> = self
+        let last: Option<(i64, String, String)> = self
             .conn
             .query_row(
-                "SELECT content, note FROM node_history WHERE node_id=?1 ORDER BY ts DESC, id DESC LIMIT 1",
+                "SELECT id, content, note FROM node_history WHERE node_id=?1 ORDER BY ts DESC, id DESC LIMIT 1",
                 [node_id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()
             .map_err(err)?;
-        if last.as_ref().map(|(c, n)| c == content && n == note).unwrap_or(false) {
-            return Ok(false);
+        if let Some((id, c, n)) = &last {
+            if c == content && n == note {
+                if manual {
+                    self.conn
+                        .execute("UPDATE node_history SET manual=1, ts=?2 WHERE id=?1", params![id, now_ms()])
+                        .map_err(err)?;
+                    return Ok(true);
+                }
+                return Ok(false);
+            }
         }
         self.conn
             .execute(
-                "INSERT INTO node_history (node_id, doc_id, content, note, ts) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![node_id, doc_id, content, note, now_ms()],
+                "INSERT INTO node_history (node_id, doc_id, content, note, ts, manual) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![node_id, doc_id, content, note, now_ms(), manual],
             )
             .map_err(err)?;
         self.conn
@@ -328,14 +347,14 @@ impl Db {
         Ok(true)
     }
 
-    /// Versiones anteriores de un ítem, de la más nueva a la más vieja: (fecha, texto, nota).
-    pub fn node_history(&self, node_id: &str) -> Result<Vec<(i64, String, String)>> {
+    /// Versiones de un ítem, de la más nueva a la más vieja: (fecha, texto, nota, guardada a mano).
+    pub fn node_history(&self, node_id: &str) -> Result<Vec<(i64, String, String, bool)>> {
         let mut st = self
             .conn
-            .prepare("SELECT ts, content, note FROM node_history WHERE node_id=?1 ORDER BY ts DESC, id DESC")
+            .prepare("SELECT ts, content, note, manual FROM node_history WHERE node_id=?1 ORDER BY ts DESC, id DESC")
             .map_err(err)?;
         let rows = st
-            .query_map([node_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .query_map([node_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
             .map_err(err)?
             .collect::<std::result::Result<Vec<_>, _>>()
             .map_err(err)?;
@@ -580,14 +599,18 @@ mod tests {
         }))
         .unwrap();
         db.save_nodes("welcome", &[n], &[]).unwrap();
-        assert!(!db.add_version("h1", "welcome", "", "").unwrap(), "no guarda versiones vacías");
-        assert!(db.add_version("h1", "welcome", "uno", "").unwrap());
-        assert!(!db.add_version("h1", "welcome", "uno", "").unwrap(), "no repite la última");
-        assert!(db.add_version("h1", "welcome", "dos", "nota").unwrap());
+        assert!(!db.add_version("h1", "welcome", "", "", false).unwrap(), "no guarda versiones vacías");
+        assert!(db.add_version("h1", "welcome", "uno", "", false).unwrap());
+        assert!(!db.add_version("h1", "welcome", "uno", "", false).unwrap(), "no repite la última");
+        assert!(db.add_version("h1", "welcome", "dos", "nota", false).unwrap());
         let h = db.node_history("h1").unwrap();
         assert_eq!(h.iter().map(|v| v.1.as_str()).collect::<Vec<_>>(), ["dos", "uno"]);
+        assert!(db.add_version("h1", "welcome", "dos", "nota", true).unwrap(), "Ctrl+S marca la última como manual");
+        let h = db.node_history("h1").unwrap();
+        assert_eq!(h.len(), 2);
+        assert!(h[0].3 && !h[1].3);
         for i in 0..60 {
-            db.add_version("h1", "welcome", &format!("v{i}"), "").unwrap();
+            db.add_version("h1", "welcome", &format!("v{i}"), "", false).unwrap();
         }
         assert_eq!(db.node_history("h1").unwrap().len(), 50);
         db.save_nodes("welcome", &[], &["h1".to_string()]).unwrap();
@@ -647,6 +670,13 @@ mod tests {
         assert_eq!(db.schema_version().unwrap(), SCHEMA_VERSION);
         let has_name: bool = db.conn.prepare("SELECT 1 FROM pragma_table_info('images') WHERE name = 'name'").unwrap().exists([]).unwrap();
         assert!(has_name, "no se agregó la columna name");
+        drop(db);
+        // base de 1.0.0-1.0.2 (v1): sin la columna manual; se migra y se deja una copia
+        Connection::open(&p).unwrap().execute_batch("ALTER TABLE node_history DROP COLUMN manual; PRAGMA user_version = 1;").unwrap();
+        let db = Db::open(&p).unwrap();
+        assert_eq!(db.schema_version().unwrap(), SCHEMA_VERSION);
+        assert!(db.conn.prepare("SELECT 1 FROM pragma_table_info('node_history') WHERE name = 'manual'").unwrap().exists([]).unwrap());
+        assert!(p.with_extension(format!("db.antes-de-v{SCHEMA_VERSION}")).exists(), "falta la copia previa a migrar");
         drop(db);
         // base de una versión futura: no se abre
         let future = dir.join("futura.db");

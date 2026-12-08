@@ -4,6 +4,14 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [1.0.3] - 2026-12-08
+
+### Agregado
+- Ctrl+S guarda en el historial la versión actual del ítem que estás editando (o del seleccionado). En el historial aparece con la marca "Guardado a mano". También está en la paleta de comandos.
+
+### Cambiado
+- La estructura de la base de datos pasa a la v2 (agrega la marca de versiones guardadas a mano). Al abrirla por primera vez se guarda una copia `*.db.antes-de-v2` al lado.
+
 ## [1.0.2] - 2026-12-08
 
 ### Cambiado

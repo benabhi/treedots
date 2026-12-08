@@ -618,6 +618,23 @@ export class Outline {
     api.addVersion(id, this.store.id, start.content, start.note).catch(e => console.warn('historial:', e));
   }
 
+  /**
+   * Ctrl+S: guarda en el historial el ítem que estás editando (o el seleccionado) tal como está ahora.
+   * Antes guarda cómo estaba al empezar a editarlo, así el historial queda en orden.
+   */
+  async saveVersionNow() {
+    const id = this.editing ? this.editing.id : (this.selection && this.selection.length === 1 ? this.selection[0] : null);
+    const n = id && id !== this.store.id && this.store.get(id);
+    if (!n) return null;
+    const start = this.editStart && this.editStart.get(id);
+    if (start && (n.content !== start.content || n.note !== start.note)) {
+      await api.addVersion(id, this.store.id, start.content, start.note).catch(() => {});
+    }
+    if (this.editing && this.editing.id === id) this.editStart.set(id, { content: n.content, note: n.note });
+    else if (this.editStart) this.editStart.delete(id);
+    return api.addVersion(id, this.store.id, n.content, n.note, true).then(() => true, () => false);
+  }
+
   /** Actualiza solo el contenido dibujado de un ítem (sin reconstruir). */
   refreshRendered(id) {
     const self = this.selfOf(id);

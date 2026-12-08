@@ -69,6 +69,7 @@ function commands(app) {
     { label: 'Expandir todo', when: has, run: () => out.setCollapsedDeep(out.rootId, false) },
     { label: 'Salir del zoom', key: 'Ctrl+[', when: has && out.rootId !== app.store.id, run: () => out.zoomOut() },
     { label: 'Historial del ítem…', when: !!cur, run: () => showHistory(app, cur) },
+    { label: 'Guardar versión del ítem ahora', key: 'Ctrl+S', when: !!cur, run: () => app.store.flush().then(() => app.outline.saveVersionNow()).then(ok => toast(ok ? 'Versión agregada al historial del ítem' : 'No hay ítem para guardar')) },
     { label: 'Guardar ítem como plantilla', when: !!cur && !isTemplate(app, cur), run: () => toggleTemplate(app, cur) },
     { label: 'Quitar ítem de plantillas', when: !!cur && isTemplate(app, cur), run: () => removeTemplate(app, cur) },
     { label: 'Panel de plantillas', run: () => app.togglePane('templates') },
@@ -213,8 +214,8 @@ export async function showHistory(app, nodeId) {
     h('div', { class: 'History-content', html: render(mdHeading(cur.content)[1], ctx) || '<i>(vacío)</i>' }),
     cur.note ? h('div', { class: 'History-note', html: render(cur.note, ctx) }) : null));
   body.append(h('div', { class: 'History-hint', text: versions.length
-    ? 'Versiones anteriores: se guarda una cada vez que terminás de editar el ítem.'
-    : 'Todavía no hay versiones anteriores. Se guarda una cada vez que terminás de editar el ítem (al salir de él o pasar a otro).' }));
+    ? 'Versiones anteriores: se guarda una cada vez que terminás de editar el ítem, y con Ctrl+S guardás la actual cuando quieras.'
+    : 'Todavía no hay versiones anteriores. Se guarda una cada vez que terminás de editar el ítem (al salir de él o pasar a otro). Con Ctrl+S guardás la versión actual cuando quieras.' }));
   let m;
   for (const v of versions) {
     const when = new Date(v.ts).toLocaleString('es-AR', { dateStyle: 'medium', timeStyle: 'short' });
@@ -225,8 +226,8 @@ export async function showHistory(app, nodeId) {
       m.close();
       toast('Versión restaurada (Ctrl+Z para deshacer)');
     } });
-    body.append(h('div', { class: 'History-item' },
-      h('div', { class: 'History-head' }, h('span', { class: 'History-date', text: when }), restore),
+    body.append(h('div', { class: 'History-item' + (v.manual ? ' is-manual' : '') },
+      h('div', { class: 'History-head' }, h('span', { class: 'History-date' }, when, v.manual ? h('span', { class: 'History-tag', text: 'Guardado a mano' }) : null), restore),
       h('div', { class: 'History-content', html: render(mdHeading(v.content)[1], ctx) || '<i>(vacío)</i>' }),
       v.note ? h('div', { class: 'History-note', html: render(v.note, ctx) }) : null));
   }

@@ -53,12 +53,15 @@ const mockApi = {
     for (const id of deletes) { delete db.nodes[id]; if (db.history) delete db.history[id]; }
     mockSave();
   },
-  async addVersion(nodeId, docId, content, note) {
+  async addVersion(nodeId, docId, content, note, manual = false) {
     const db = mockDb(); db.history ||= {};
     if (!content && !note) return false;
     const h = (db.history[nodeId] ||= []);
-    if (h.length && h[0].content === content && h[0].note === note) return false;
-    h.unshift({ ts: Date.now(), content, note }); h.length = Math.min(h.length, 50);
+    if (h.length && h[0].content === content && h[0].note === note) {
+      if (!manual) return false;
+      h[0].manual = true; h[0].ts = Date.now(); mockSave(); return true;
+    }
+    h.unshift({ ts: Date.now(), content, note, manual: !!manual }); h.length = Math.min(h.length, 50);
     mockSave(); return true;
   },
   async nodeHistory(nodeId) { return (mockDb().history || {})[nodeId] || []; },
@@ -153,7 +156,7 @@ const tauriApi = {
   copyDatabase: () => invoke('copy_database'),
   openDatabase: (create) => invoke('open_database', { create }),
   nodeHistory: (nodeId) => invoke('node_history', { nodeId }),
-  addVersion: (nodeId, docId, content, note) => invoke('add_version', { nodeId, docId, content, note }),
+  addVersion: (nodeId, docId, content, note, manual = false) => invoke('add_version', { nodeId, docId, content, note, manual }),
   autoBackup: (dir, keep) => invoke('auto_backup', { dir: dir || null, keep }),
   pickFolder: () => invoke('pick_folder'),
   openFolder: (path) => invoke('open_folder', { path }),

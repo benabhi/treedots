@@ -230,7 +230,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 - **Un solo archivo:** todo vive en `%APPDATA%\treedots\treedots.db` en Windows o `~/.local/share/treedots/treedots.db` en Linux (SQLite), archivos adjuntos incluidos. Para llevarlo a otra PC alcanza con copiar ese archivo.
 - **Modo portable:** si creás una carpeta `treedots-data` al lado de `treedots.exe`, los datos se guardan ahí.
 - **Copias automáticas:** una por día en la carpeta `copias`, junto a la base de datos (o la carpeta que elijas en Configuración), conservando las últimas 10 por defecto.
-- **Historial:** cada vez que terminás de editar un ítem se guarda cómo estaba antes (hasta 50 versiones por ítem).
+- **Historial:** cada vez que terminás de editar un ítem se guarda cómo estaba antes, y con Ctrl+S guardás la versión actual cuando quieras (hasta 50 versiones por ítem).
 - **Desde la barra izquierda** (ícono de base de datos): guardar una copia, abrir otra base de datos, copia completa en JSON y restaurarla, exportar e importar documentos.
 - Los archivos adjuntos que ya no usa ningún ítem se borran solos al abrir la base.
 

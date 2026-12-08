@@ -634,6 +634,23 @@ async def historial_del_item(t):
 
 
 @test
+async def ctrl_s_guarda_version(t):
+    await t.open(simple_doc("antes", "otro"))
+    await t.edit("antes")
+    await t.key("Control+a")
+    await t.type("a mano")
+    await t.key("Control+s")
+    await t.wait(300)
+    await t.type(" y después")
+    await t.exit(); await t.flush()
+    await open_item_menu(t, "n0")
+    await t.p.click(".Menu-item >> text=Historial")
+    await t.wait(300)
+    got = await t.ev("() => [...document.querySelectorAll('.History-item')].map(e => [e.querySelector('.History-content').textContent, !!e.querySelector('.History-tag')])")
+    check(got == [["a mano y después", False], ["a mano", True], ["antes", False]], f"versiones: {got}")
+
+
+@test
 async def modo_foco(t):
     await t.open(tree_doc())
     await t.key("F11")

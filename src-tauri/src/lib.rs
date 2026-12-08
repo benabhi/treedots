@@ -412,6 +412,7 @@ struct Version {
     ts: i64,
     content: String,
     note: String,
+    manual: bool,
 }
 
 #[tauri::command]
@@ -419,13 +420,13 @@ fn node_history(state: State<'_, AppState>, node_id: String) -> CmdResult<Vec<Ve
     Ok(lock(&state)
         .node_history(&node_id)?
         .into_iter()
-        .map(|(ts, content, note)| Version { ts, content, note })
+        .map(|(ts, content, note, manual)| Version { ts, content, note, manual })
         .collect())
 }
 
 #[tauri::command]
-fn add_version(state: State<'_, AppState>, node_id: String, doc_id: String, content: String, note: String) -> CmdResult<bool> {
-    lock(&state).add_version(&node_id, &doc_id, &content, &note)
+fn add_version(state: State<'_, AppState>, node_id: String, doc_id: String, content: String, note: String, manual: Option<bool>) -> CmdResult<bool> {
+    lock(&state).add_version(&node_id, &doc_id, &content, &note, manual.unwrap_or(false))
 }
 
 /// Hace una copia de seguridad automática. Sin carpeta elegida usa <datos>/copias.
