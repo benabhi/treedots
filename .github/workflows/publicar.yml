@@ -63,4 +63,4 @@ jobs:
         with:
           name: treedots ${{ github.ref_name }}
           body_path: notas.md
-          files: dist/*
+          files: dist/**/*
