@@ -1,0 +1,575 @@
+//! Capa de almacenamiento: un único archivo SQLite fácil de copiar a otra PC.
+
+use crate::model::*;
+use rusqlite::{params, Connection, OptionalExtension};
+use std::path::{Path, PathBuf};
+
+pub type Result<T> = std::result::Result<T, String>;
+
+fn err<E: std::fmt::Display>(e: E) -> String {
+    e.to_string()
+}
+
+pub fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
+pub struct Db {
+    pub conn: Connection,
+    pub path: PathBuf,
+}
+
+const SCHEMA: &str = r#"
+PRAGMA journal_mode = WAL;
+PRAGMA synchronous = NORMAL;
+PRAGMA foreign_keys = OFF;
+
+CREATE TABLE IF NOT EXISTS docs (
+    id        TEXT PRIMARY KEY,
+    parent_id TEXT,
+    kind      TEXT NOT NULL DEFAULT 'doc',
+    title     TEXT NOT NULL DEFAULT '',
+    position  REAL NOT NULL DEFAULT 0,
+    collapsed INTEGER NOT NULL DEFAULT 0,
+    created   INTEGER NOT NULL DEFAULT 0,
+    modified  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS nodes (
+    id        TEXT PRIMARY KEY,
+    doc_id    TEXT NOT NULL,
+    parent_id TEXT NOT NULL,
+    position  REAL NOT NULL DEFAULT 0,
+    content   TEXT NOT NULL DEFAULT '',
+    note      TEXT NOT NULL DEFAULT '',
+    checked   INTEGER NOT NULL DEFAULT 0,
+    checkbox  INTEGER NOT NULL DEFAULT 0,
+    color     INTEGER NOT NULL DEFAULT 0,
+    heading   INTEGER NOT NULL DEFAULT 0,
+    collapsed INTEGER NOT NULL DEFAULT 0,
+    numbered  INTEGER NOT NULL DEFAULT 0,
+    created   INTEGER NOT NULL DEFAULT 0,
+    modified  INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS nodes_doc ON nodes(doc_id);
+
+CREATE TABLE IF NOT EXISTS images (
+    id      TEXT PRIMARY KEY,
+    mime    TEXT NOT NULL,
+    data    BLOB NOT NULL,
+    created INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+-- Versiones anteriores de cada ítem (historial)
+CREATE TABLE IF NOT EXISTS node_history (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    node_id TEXT NOT NULL,
+    doc_id  TEXT NOT NULL,
+    content TEXT NOT NULL,
+    note    TEXT NOT NULL,
+    ts      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS node_history_node ON node_history(node_id, ts);
+"#;
+
+impl Db {
+    pub fn open(path: &Path) -> Result<Db> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(err)?;
+        }
+        let conn = Connection::open(path).map_err(err)?;
+        conn.execute_batch(SCHEMA).map_err(err)?;
+        // Migración: los archivos guardan su nombre original (falla si la columna ya existe, y está bien)
+        let _ = conn.execute("ALTER TABLE images ADD COLUMN name TEXT NOT NULL DEFAULT ''", []);
+        let db = Db { conn, path: path.to_path_buf() };
+        // Al abrir, se borran las imágenes que ya no usa ningún ítem (durante la sesión se conservan para Ctrl+Z)
+        if let Err(e) = db.purge_unused_images() {
+            eprintln!("treedots: no se pudieron limpiar imágenes: {e}");
+        }
+        Ok(db)
+    }
+
+    /// Borra las imágenes cuyo id no aparece en el texto ni en la nota de ningún ítem.
+    pub fn purge_unused_images(&self) -> Result<usize> {
+        let n = self
+            .conn
+            .execute(
+                "DELETE FROM images WHERE NOT EXISTS (
+                    SELECT 1 FROM nodes
+                    WHERE instr(nodes.content, images.id) > 0 OR instr(nodes.note, images.id) > 0
+                )",
+                [],
+            )
+            .map_err(err)?;
+        if n > 0 {
+            // devolver el espacio al disco
+            let _ = self.conn.execute_batch("VACUUM");
+        }
+        Ok(n)
+    }
+
+    // ---------- Documentos ----------
+
+    pub fn list_docs(&self) -> Result<Vec<Doc>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT id,parent_id,kind,title,position,collapsed,created,modified FROM docs ORDER BY position")
+            .map_err(err)?;
+        let rows = st
+            .query_map([], |r| {
+                Ok(Doc {
+                    id: r.get(0)?,
+                    parent_id: r.get(1)?,
+                    kind: r.get(2)?,
+                    title: r.get(3)?,
+                    position: r.get(4)?,
+                    collapsed: r.get::<_, i64>(5)? != 0,
+                    created: r.get(6)?,
+                    modified: r.get(7)?,
+                })
+            })
+            .map_err(err)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>().map_err(err)
+    }
+
+    pub fn upsert_doc(&self, d: &Doc) -> Result<()> {
+        self.conn
+            .execute(
+                "INSERT INTO docs (id,parent_id,kind,title,position,collapsed,created,modified)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+                 ON CONFLICT(id) DO UPDATE SET parent_id=?2,kind=?3,title=?4,position=?5,collapsed=?6,modified=?8",
+                params![d.id, d.parent_id, d.kind, d.title, d.position, d.collapsed as i64, d.created, d.modified],
+            )
+            .map_err(err)?;
+        Ok(())
+    }
+
+    /// Borra un documento o carpeta (con todo su contenido).
+    pub fn delete_doc(&mut self, id: &str) -> Result<()> {
+        let docs = self.list_docs()?;
+        let mut to_delete = vec![id.to_string()];
+        let mut i = 0;
+        while i < to_delete.len() {
+            let cur = to_delete[i].clone();
+            for d in &docs {
+                if d.parent_id.as_deref() == Some(cur.as_str()) {
+                    to_delete.push(d.id.clone());
+                }
+            }
+            i += 1;
+        }
+        let tx = self.conn.transaction().map_err(err)?;
+        for d in &to_delete {
+            tx.execute("DELETE FROM nodes WHERE doc_id=?1", [d]).map_err(err)?;
+            tx.execute("DELETE FROM docs WHERE id=?1", [d]).map_err(err)?;
+        }
+        tx.commit().map_err(err)
+    }
+
+    // ---------- Ítems ----------
+
+    fn row_to_node(r: &rusqlite::Row) -> rusqlite::Result<Node> {
+        Ok(Node {
+            id: r.get(0)?,
+            doc_id: r.get(1)?,
+            parent_id: r.get(2)?,
+            position: r.get(3)?,
+            content: r.get(4)?,
+            note: r.get(5)?,
+            checked: r.get::<_, i64>(6)? != 0,
+            checkbox: r.get::<_, i64>(7)? != 0,
+            color: r.get(8)?,
+            heading: r.get(9)?,
+            collapsed: r.get::<_, i64>(10)? != 0,
+            numbered: r.get::<_, i64>(11)? != 0,
+            created: r.get(12)?,
+            modified: r.get(13)?,
+        })
+    }
+
+    const NODE_COLS: &'static str =
+        "id,doc_id,parent_id,position,content,note,checked,checkbox,color,heading,collapsed,numbered,created,modified";
+
+    pub fn load_doc(&self, doc_id: &str) -> Result<Vec<Node>> {
+        let sql = format!("SELECT {} FROM nodes WHERE doc_id=?1 ORDER BY position", Self::NODE_COLS);
+        let mut st = self.conn.prepare(&sql).map_err(err)?;
+        let rows = st.query_map([doc_id], Self::row_to_node).map_err(err)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>().map_err(err)
+    }
+
+    pub fn all_nodes(&self) -> Result<Vec<Node>> {
+        let sql = format!("SELECT {} FROM nodes ORDER BY doc_id, position", Self::NODE_COLS);
+        let mut st = self.conn.prepare(&sql).map_err(err)?;
+        let rows = st.query_map([], Self::row_to_node).map_err(err)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>().map_err(err)
+    }
+
+    fn upsert_node_with(conn: &Connection, n: &Node) -> Result<()> {
+        conn.execute(
+            "INSERT INTO nodes (id,doc_id,parent_id,position,content,note,checked,checkbox,color,heading,collapsed,numbered,created,modified)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)
+             ON CONFLICT(id) DO UPDATE SET doc_id=?2,parent_id=?3,position=?4,content=?5,note=?6,checked=?7,
+               checkbox=?8,color=?9,heading=?10,collapsed=?11,numbered=?12,modified=?14",
+            params![
+                n.id, n.doc_id, n.parent_id, n.position, n.content, n.note, n.checked as i64,
+                n.checkbox as i64, n.color, n.heading, n.collapsed as i64, n.numbered as i64,
+                n.created, n.modified
+            ],
+        )
+        .map_err(err)?;
+        Ok(())
+    }
+
+    /// Guarda en una sola transacción los ítems cambiados y borrados.
+    pub fn save_nodes(&mut self, doc_id: &str, upserts: &[Node], deletes: &[String]) -> Result<()> {
+        let tx = self.conn.transaction().map_err(err)?;
+        let now = now_ms();
+        for n in upserts {
+            Self::remember_version(&tx, n, now)?;
+            Self::upsert_node_with(&tx, n)?;
+        }
+        for id in deletes {
+            tx.execute("DELETE FROM nodes WHERE id=?1", [id]).map_err(err)?;
+            tx.execute("DELETE FROM node_history WHERE node_id=?1", [id]).map_err(err)?;
+        }
+        tx.execute("UPDATE docs SET modified=?1 WHERE id=?2", params![now_ms(), doc_id])
+            .map_err(err)?;
+        tx.commit().map_err(err)
+    }
+
+    /// Antes de guardar un ítem cambiado, guarda su versión anterior en el historial.
+    /// Como mucho una versión cada 10 minutos por ítem (así no se guarda cada tecla) y hasta 50 por ítem.
+    fn remember_version(tx: &rusqlite::Transaction, n: &Node, now: i64) -> Result<()> {
+        let old: Option<(String, String)> = tx
+            .query_row("SELECT content, note FROM nodes WHERE id=?1", [&n.id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()
+            .map_err(err)?;
+        let Some((content, note)) = old else { return Ok(()) };
+        if (content == n.content && note == n.note) || (content.is_empty() && note.is_empty()) {
+            return Ok(());
+        }
+        let last: Option<i64> = tx
+            .query_row("SELECT MAX(ts) FROM node_history WHERE node_id=?1", [&n.id], |r| r.get(0))
+            .map_err(err)?;
+        if let Some(t) = last {
+            if now - t < 10 * 60 * 1000 {
+                return Ok(());
+            }
+        }
+        tx.execute(
+            "INSERT INTO node_history (node_id, doc_id, content, note, ts) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![n.id, n.doc_id, content, note, now],
+        )
+        .map_err(err)?;
+        tx.execute(
+            "DELETE FROM node_history WHERE node_id=?1 AND id NOT IN (SELECT id FROM node_history WHERE node_id=?1 ORDER BY ts DESC LIMIT 50)",
+            [&n.id],
+        )
+        .map_err(err)?;
+        Ok(())
+    }
+
+    /// Versiones anteriores de un ítem, de la más nueva a la más vieja: (fecha, texto, nota).
+    pub fn node_history(&self, node_id: &str) -> Result<Vec<(i64, String, String)>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT ts, content, note FROM node_history WHERE node_id=?1 ORDER BY ts DESC")
+            .map_err(err)?;
+        let rows = st
+            .query_map([node_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .map_err(err)?
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(err)?;
+        Ok(rows)
+    }
+
+    /// Copia de seguridad automática: guarda una copia de la base en `dir` y deja solo las últimas `keep`.
+    pub fn auto_backup(&self, dir: &Path, keep: usize) -> Result<PathBuf> {
+        std::fs::create_dir_all(dir).map_err(err)?;
+        let name = format!("treedots-{}.db", chrono::Local::now().format("%Y-%m-%d_%H%M%S"));
+        let dest = dir.join(name);
+        self.copy_to(&dest)?;
+        let mut olds: Vec<PathBuf> = std::fs::read_dir(dir)
+            .map_err(err)?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| {
+                let n = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                n.starts_with("treedots-") && n.ends_with(".db")
+            })
+            .collect();
+        olds.sort();
+        let keep = keep.max(1);
+        if olds.len() > keep {
+            for p in &olds[..olds.len() - keep] {
+                let _ = std::fs::remove_file(p);
+            }
+        }
+        Ok(dest)
+    }
+
+    // ---------- Búsqueda ----------
+
+    pub fn search(&self, query: &str, limit: i64) -> Result<Vec<SearchHit>> {
+        let terms: Vec<String> = query
+            .split_whitespace()
+            .map(|t| format!("%{}%", t.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")))
+            .collect();
+        if terms.is_empty() {
+            return Ok(vec![]);
+        }
+        let mut sql = String::from(
+            "SELECT n.doc_id, d.title, n.id, n.content, n.note FROM nodes n JOIN docs d ON d.id = n.doc_id WHERE 1=1",
+        );
+        for i in 0..terms.len() {
+            sql.push_str(&format!(
+                " AND (n.content LIKE ?{0} ESCAPE '\\' OR n.note LIKE ?{0} ESCAPE '\\')",
+                i + 1
+            ));
+        }
+        sql.push_str(&format!(" ORDER BY d.position, n.position LIMIT {}", limit.max(1)));
+        let mut st = self.conn.prepare(&sql).map_err(err)?;
+        let rows = st
+            .query_map(rusqlite::params_from_iter(terms.iter()), |r| {
+                Ok(SearchHit {
+                    doc_id: r.get(0)?,
+                    doc_title: r.get(1)?,
+                    node_id: r.get(2)?,
+                    content: r.get(3)?,
+                    note: r.get(4)?,
+                })
+            })
+            .map_err(err)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>().map_err(err)
+    }
+
+    // ---------- Archivos (imágenes, audio, video, adjuntos) ----------
+
+    pub fn save_image(&self, id: &str, mime: &str, data: &[u8]) -> Result<()> {
+        self.save_file(id, mime, "", data)
+    }
+
+    pub fn save_file(&self, id: &str, mime: &str, name: &str, data: &[u8]) -> Result<()> {
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO images (id,mime,name,data,created) VALUES (?1,?2,?3,?4,?5)",
+                params![id, mime, name, data, now_ms()],
+            )
+            .map_err(err)?;
+        Ok(())
+    }
+
+    pub fn get_image(&self, id: &str) -> Result<Option<(String, Vec<u8>)>> {
+        self.conn
+            .query_row("SELECT mime, data FROM images WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()
+            .map_err(err)
+    }
+
+    /// (rowid, mime, nombre, tamaño) sin leer el contenido.
+    pub fn file_info(&self, id: &str) -> Result<Option<(i64, String, String, u64)>> {
+        self.conn
+            .query_row(
+                "SELECT rowid, mime, name, length(data) FROM images WHERE id=?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, i64>(3)? as u64)),
+            )
+            .optional()
+            .map_err(err)
+    }
+
+    /// Lee un tramo del archivo sin cargarlo entero (para videos y audios largos).
+    pub fn read_file_range(&self, rowid: i64, start: u64, len: usize) -> Result<Vec<u8>> {
+        let blob = self
+            .conn
+            .blob_open(rusqlite::DatabaseName::Main, "images", "data", rowid, true)
+            .map_err(err)?;
+        let mut buf = vec![0u8; len];
+        let n = blob.read_at(&mut buf, start as usize).map_err(err)?;
+        buf.truncate(n);
+        Ok(buf)
+    }
+
+    pub fn all_images(&self) -> Result<Vec<(String, String, String, Vec<u8>)>> {
+        let mut st = self.conn.prepare("SELECT id, mime, name, data FROM images").map_err(err)?;
+        let rows = st
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .map_err(err)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>().map_err(err)
+    }
+
+    // ---------- Configuración ----------
+
+    pub fn settings(&self) -> Result<Vec<(String, String)>> {
+        let mut st = self.conn.prepare("SELECT key, value FROM settings").map_err(err)?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(err)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>().map_err(err)
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.conn
+            .execute(
+                "INSERT INTO settings (key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2",
+                params![key, value],
+            )
+            .map_err(err)?;
+        Ok(())
+    }
+
+    // ---------- Copias de seguridad ----------
+
+    /// Copia consistente del archivo de base de datos (sirve para llevarla a otra PC).
+    pub fn copy_to(&self, dest: &Path) -> Result<()> {
+        if dest.exists() {
+            std::fs::remove_file(dest).map_err(err)?;
+        }
+        self.conn
+            .execute("VACUUM INTO ?1", [dest.to_string_lossy().to_string()])
+            .map_err(err)?;
+        Ok(())
+    }
+
+    pub fn backup(&self) -> Result<Backup> {
+        use base64::Engine;
+        let images = self
+            .all_images()?
+            .into_iter()
+            .map(|(id, mime, name, data)| ImageData {
+                id,
+                mime,
+                name,
+                data: base64::engine::general_purpose::STANDARD.encode(data),
+            })
+            .collect();
+        Ok(Backup {
+            app: "treedots".into(),
+            version: 1,
+            exported_at: now_ms(),
+            docs: self.list_docs()?,
+            nodes: self.all_nodes()?,
+            images,
+            settings: self.settings()?,
+        })
+    }
+
+    /// Reemplaza todo el contenido por el de una copia de seguridad.
+    pub fn restore(&mut self, b: &Backup) -> Result<()> {
+        use base64::Engine;
+        let tx = self.conn.transaction().map_err(err)?;
+        tx.execute_batch("DELETE FROM nodes; DELETE FROM docs; DELETE FROM images;")
+            .map_err(err)?;
+        for d in &b.docs {
+            tx.execute(
+                "INSERT INTO docs (id,parent_id,kind,title,position,collapsed,created,modified) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+                params![d.id, d.parent_id, d.kind, d.title, d.position, d.collapsed as i64, d.created, d.modified],
+            )
+            .map_err(err)?;
+        }
+        for n in &b.nodes {
+            Self::upsert_node_with(&tx, n)?;
+        }
+        for im in &b.images {
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(&im.data)
+                .map_err(err)?;
+            tx.execute(
+                "INSERT OR REPLACE INTO images (id,mime,name,data,created) VALUES (?1,?2,?3,?4,?5)",
+                params![im.id, im.mime, im.name, bytes, now_ms()],
+            )
+            .map_err(err)?;
+        }
+        for (k, v) in &b.settings {
+            tx.execute(
+                "INSERT INTO settings (key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2",
+                params![k, v],
+            )
+            .map_err(err)?;
+        }
+        tx.commit().map_err(err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn purges_only_unused_images() {
+        let dir = std::env::temp_dir().join(format!("td-gc-{}", now_ms()));
+        let path = dir.join("t.db");
+        let db = Db::open(&path).unwrap();
+        db.save_image("keepimg123", "image/png", &[1, 2, 3]).unwrap();
+        db.save_image("dropimg456", "image/png", &[4, 5, 6]).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO nodes (id,doc_id,parent_id,content,note) VALUES ('n1','welcome','welcome','foto ![x](tdimg:keepimg123)','')",
+                [],
+            )
+            .unwrap();
+        assert_eq!(db.purge_unused_images().unwrap(), 1);
+        assert!(db.get_image("keepimg123").unwrap().is_some());
+        assert!(db.get_image("dropimg456").unwrap().is_none());
+        drop(db);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn keeps_previous_versions() {
+        let dir = std::env::temp_dir().join(format!("td-hist-{}", now_ms()));
+        let mut db = Db::open(&dir.join("t.db")).unwrap();
+        let mut n: Node = serde_json::from_value(serde_json::json!({
+            "id": "h1", "doc_id": "welcome", "parent_id": "welcome", "position": 1.0, "content": "uno"
+        }))
+        .unwrap();
+        db.save_nodes("welcome", &[n.clone()], &[]).unwrap();
+        assert!(db.node_history("h1").unwrap().is_empty());
+        n.content = "dos".into();
+        db.save_nodes("welcome", &[n.clone()], &[]).unwrap();
+        // dentro de los 10 minutos no se guarda otra versión
+        n.content = "tres".into();
+        db.save_nodes("welcome", &[n.clone()], &[]).unwrap();
+        let h = db.node_history("h1").unwrap();
+        assert_eq!(h.len(), 1);
+        assert_eq!(h[0].1, "uno");
+        db.save_nodes("welcome", &[], &["h1".to_string()]).unwrap();
+        assert!(db.node_history("h1").unwrap().is_empty());
+        drop(db);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn auto_backup_keeps_only_last_copies() {
+        let dir = std::env::temp_dir().join(format!("td-bk-{}", now_ms()));
+        let db = Db::open(&dir.join("t.db")).unwrap();
+        let out = dir.join("copias");
+        std::fs::create_dir_all(&out).unwrap();
+        for i in 0..4 {
+            std::fs::write(out.join(format!("treedots-2020-01-0{}_000000.db", i + 1)), b"x").unwrap();
+        }
+        let p = db.auto_backup(&out, 3).unwrap();
+        assert!(p.exists());
+        let n = std::fs::read_dir(&out).unwrap().count();
+        assert_eq!(n, 3);
+        assert!(!out.join("treedots-2020-01-01_000000.db").exists());
+        drop(db);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn reads_file_ranges() {
+        let dir = std::env::temp_dir().join(format!("td-rng-{}", now_ms()));
+        let db = Db::open(&dir.join("t.db")).unwrap();
+        let data: Vec<u8> = (0..=255u8).cycle().take(10_000).collect();
+        db.save_file("vid1", "video/mp4", "clip.mp4", &data).unwrap();
+        let (rowid, mime, name, len) = db.file_info("vid1").unwrap().unwrap();
+        assert_eq!((mime.as_str(), name.as_str(), len), ("video/mp4", "clip.mp4", 10_000));
+        assert_eq!(db.read_file_range(rowid, 300, 10).unwrap(), data[300..310].to_vec());
+        assert_eq!(db.read_file_range(rowid, 9_995, 100).unwrap(), data[9_995..].to_vec());
+        drop(db);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

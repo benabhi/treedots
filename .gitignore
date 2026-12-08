@@ -1,0 +1,16 @@
+/src-tauri/target/
+/src-tauri/gen/schemas/
+*.db
+*.db-wal
+*.db-shm
+
+# Fuente comercial: archivos solo para uso local
+/ui/fonts/whitney/
+
+# Resultados de las pruebas e2e
+/tests/e2e/fallas/
+/tests/e2e/resultado.json
+/tests/e2e/media/*.wav
+/tests/e2e/media/*.zip
+/tests/e2e/media/*.pdf
+/src-tauri/tauri.firma.conf.json

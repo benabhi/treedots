@@ -1,0 +1,306 @@
+# treedots
+
+[![Pruebas](https://github.com/benabhi/treedots/actions/workflows/pruebas.yml/badge.svg)](https://github.com/benabhi/treedots/actions/workflows/pruebas.yml)
+[![Última versión](https://img.shields.io/github/v/release/benabhi/treedots?label=versi%C3%B3n)](https://github.com/benabhi/treedots/releases/latest)
+[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
+
+**treedots** es un outliner de escritorio, local y rápido, inspirado en Dynalist. Organiza ideas, notas y tareas en listas que se pueden anidar sin límite y hacer zoom en cualquier ítem. Está escrito en Rust (Tauri 2 + SQLite). Todo funciona sin conexión y sin cuentas: tus datos son un solo archivo en tu PC.
+
+![treedots con un documento de ejemplo](docs/captura-clara.png)
+
+<details>
+<summary>Tema oscuro</summary>
+
+![treedots en tema oscuro](docs/captura-oscura.png)
+
+</details>
+
+## Índice
+
+- [Características](#características)
+- [Descargar](#descargar)
+- [Instalación y compilación](#instalación-y-compilación)
+- [Uso rápido](#uso-rápido)
+- [Atajos de teclado](#atajos-de-teclado)
+- [Formato del texto](#formato-del-texto)
+- [Tus datos](#tus-datos)
+- [Pruebas](#pruebas)
+- [Estructura del proyecto](#estructura-del-proyecto)
+- [Arquitectura](#arquitectura)
+- [Licencia](#licencia)
+- [Licencias de terceros](#licencias-de-terceros)
+
+## Características
+
+**Escritura**
+- Ítems anidados sin límite, con notas debajo de cada ítem (`Shift+Enter`).
+- Checkboxes, listas numeradas, ítems completados y etiquetas de color.
+- Fechas con selector (`!` o `Ctrl+D`), etiquetas `#tag` y `@persona`.
+- Plantillas: guardá un ítem como plantilla y escribí `/` en un ítem vacío para insertarla.
+- Historial por ítem: recuperá versiones anteriores del texto desde el menú del bullet.
+
+**Navegación**
+- Zoom infinito: entrá en cualquier ítem y trabajá solo con esa rama.
+- Panel de archivos con carpetas, panel de marcadores e índice de títulos del documento.
+- Vista rápida: `Ctrl+clic` sobre un documento o un enlace lo abre en un panel lateral, de solo lectura.
+- Enlaces entre ítems con `[[`, búsqueda en el documento y en todos los documentos.
+- Paleta de comandos (`Ctrl+Shift+P`) para llegar a cualquier acción sin el mouse.
+
+**Contenido enriquecido**
+- Markdown: títulos, negrita, itálica, tachado, ==resaltado==, código y enlaces.
+- Bloques de código con resaltado de sintaxis y un editor propio para pegar código cómodo.
+- Diagramas Mermaid dentro de bloques ` ```mermaid `.
+- Imágenes, audio, video, PDF y cualquier archivo adjunto, guardados dentro de la base de datos.
+- Vista previa de un adjunto al pasar el mouse con `Ctrl` apretado.
+
+**Productividad**
+- Diario: `Ctrl+Shift+J` abre la entrada de hoy, ordenada por año y mes.
+- Captura rápida global: `Ctrl+Alt+Espacio` desde cualquier programa guarda una idea en "Bandeja de entrada".
+- Modo foco (`F11`): oculta todo menos el texto y atenúa los ítems que no estás editando.
+- Hilo de bullets: una línea marca el camino desde la raíz hasta el ítem activo (se puede apagar).
+- Pasar un ítem a un documento nuevo, dejando un enlace en su lugar.
+
+**Seguridad de los datos**
+- Copias de seguridad automáticas una vez por día, con cantidad de copias a conservar configurable.
+- Exportación a Markdown, texto, OPML y JSON, impresión o guardado como PDF, y HTML interactivo de solo lectura: se puede entrar en los puntos, colapsar ramas, ver y descargar los adjuntos.
+- Importación de OPML, Markdown y texto (sirve para traer exportaciones de Dynalist).
+- Aviso cuando hay una versión nueva en GitHub (se puede desactivar).
+
+**Apariencia**
+- Tema claro y oscuro, zoom de la interfaz (`Ctrl +` / `Ctrl -` / `Ctrl+0`).
+- Corrector ortográfico mientras editás (se puede desactivar).
+- Interfaz en español.
+- Guía de bienvenida la primera vez que se abre (y siempre a mano desde el logo).
+
+## Descargar
+
+Los instaladores de cada versión están en [Releases](https://github.com/benabhi/treedots/releases/latest):
+
+| Sistema | Archivo |
+|---|---|
+| Windows 10 y 11 | `treedots_x.y.z_x64-setup.exe` |
+| Debian, Ubuntu y derivados | `treedots_x.y.z_amd64.deb` |
+| Cualquier Linux | `treedots_x.y.z_amd64.AppImage` |
+
+La app avisa sola cuando hay una versión nueva (se puede desactivar en Configuración). Para actualizar alcanza con instalar la versión nueva encima: tus datos no se tocan.
+
+## Instalación y compilación
+
+treedots se compila desde el código fuente con Rust. Funciona en **Windows** y en **Linux** (y también debería compilar en macOS, aunque no está probado). No hace falta Node ni npm: la interfaz es HTML, CSS y JavaScript sin paso de compilación.
+
+### Windows
+
+**Requisitos**
+
+| Herramienta | Notas |
+|---|---|
+| [Rust](https://rustup.rs) 1.92 o más nuevo | Si ya lo tenés: `rustup update` |
+| Microsoft C++ Build Tools | Lo ofrece rustup al instalar; elegí "Desarrollo para el escritorio con C++" |
+| WebView2 | Ya viene con Windows 10 y 11 |
+
+**Compilar y ejecutar**
+
+```powershell
+cd src-tauri
+cargo run --release
+```
+
+La primera compilación tarda unos minutos; las siguientes son mucho más rápidas. El ejecutable queda en `src-tauri\target\release\treedots.exe` y se puede usar tal cual, sin instalar.
+
+**Generar el instalador**
+
+```powershell
+cargo install tauri-cli --version "^2"
+cd src-tauri
+cargo tauri build
+```
+
+El instalador queda en `src-tauri\target\release\bundle\nsis\`.
+
+**Instalador firmado**
+
+Sin firma, Windows muestra una advertencia de SmartScreen al instalar. El script `scripts\firmar.ps1` compila el instalador firmado:
+
+```powershell
+.\scripts\firmar.ps1                         # crea un certificado de prueba y firma con él
+.\scripts\firmar.ps1 -Thumbprint <huella>    # firma con un certificado real instalado en Windows
+```
+
+El certificado de prueba sirve para comprobar que la firma funciona. Para que SmartScreen deje de advertir hace falta un certificado de una autoridad reconocida, como [Azure Trusted Signing](https://learn.microsoft.com/azure/trusted-signing/) o un certificado de firma de código OV/EV. Una vez instalado en Windows, se pasa su huella con `-Thumbprint`.
+
+### Linux
+
+**Requisitos** (Debian, Ubuntu y derivados)
+
+```bash
+sudo apt update
+sudo apt install build-essential curl wget file libssl-dev libxdo-dev \
+  libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+En Fedora: `sudo dnf install webkit2gtk4.1-devel openssl-devel libxdo-devel libappindicator-gtk3-devel librsvg2-devel` y el grupo "C Development Tools and Libraries". En Arch: `sudo pacman -S webkit2gtk-4.1 base-devel openssl xdotool libappindicator-gtk3 librsvg`.
+
+**Compilar y ejecutar**
+
+```bash
+cd src-tauri
+cargo run --release
+```
+
+El ejecutable queda en `src-tauri/target/release/treedots`.
+
+**Generar paquetes**
+
+```bash
+cargo install tauri-cli --version "^2"
+cd src-tauri
+cargo tauri build --bundles deb,appimage
+```
+
+Los paquetes quedan en `src-tauri/target/release/bundle/deb/` y `.../appimage/`. En Linux no hace falta firmar.
+
+Nota: en Linux la captura rápida global (`Ctrl+Alt+Espacio`) funciona en X11; en Wayland depende del escritorio y puede no estar disponible.
+
+### Probar solo la interfaz en el navegador
+
+```bash
+cd ui
+python -m http.server 8765
+```
+
+Abrí http://localhost:8765. En este modo los datos se guardan en el `localStorage` del navegador y no se toca ninguna base de datos real.
+
+## Uso rápido
+
+1. Creá un documento desde el panel de archivos.
+2. Escribí y usá `Enter` para un ítem nuevo, `Tab` y `Shift+Tab` para anidar.
+3. Hacé clic en un bullet para entrar en ese ítem (zoom); si tiene hijos, el clic lo colapsa o expande.
+4. Abrí el menú del bullet para más opciones: color, historial, plantilla, mover, pasar a documento nuevo.
+5. `Ctrl+/` muestra la ayuda con todos los atajos y el formato.
+
+## Atajos de teclado
+
+| Acción | Atajo |
+|---|---|
+| Nuevo ítem / nota del ítem | `Enter` / `Shift+Enter` |
+| Indentar / desindentar | `Tab` / `Shift+Tab` |
+| Completar ítem | `Ctrl+Enter` |
+| Expandir o colapsar | `Ctrl+.` (todo: `Ctrl+Shift+.`) |
+| Zoom / salir del zoom | `Ctrl+]` / `Ctrl+[` |
+| Subir / bajar ítem | `Ctrl+↑` / `Ctrl+↓` |
+| Mover ítem a… | `Ctrl+Shift+M` |
+| Checkbox / lista numerada | `Ctrl+Shift+C` / `Ctrl+Shift+X` |
+| Cambiar título (H1 a H3) / color | `Ctrl+Shift+H` / `Ctrl+Shift+L` |
+| Negrita / itálica / resaltado / código | `Ctrl+B` / `Ctrl+I` / `Ctrl+U` / ``Ctrl+` `` |
+| Enlace / fecha | `Ctrl+K` / `Ctrl+D` |
+| Buscar en el documento / en todo | `Ctrl+F` / `Ctrl+Shift+O` |
+| Abrir documento | `Ctrl+O` |
+| Paleta de comandos | `Ctrl+Shift+P` (o `Ctrl+K` fuera del editor) |
+| Diario de hoy | `Ctrl+Shift+J` |
+| Captura rápida (global) | `Ctrl+Alt+Espacio` |
+| Modo foco | `F11` |
+| Índice del documento | `Ctrl+Shift+I` |
+| Panel de archivos / marcadores | `Ctrl+Shift+F` / `Ctrl+Shift+B` |
+| Vista rápida lateral | `Ctrl+clic` |
+| Configuración / ayuda | `Ctrl+,` / `Ctrl+/` |
+| Deshacer / rehacer | `Ctrl+Z` / `Ctrl+Y` |
+
+## Formato del texto
+
+| Escribís | Ves |
+|---|---|
+| `**negrita**`, `*itálica*`, `~~tachado~~` | **negrita**, *itálica*, ~~tachado~~ |
+| `==resaltado==` | texto resaltado |
+| `` `código` `` | `código` |
+| ` ```rust ` + `Enter` | editor de código con resaltado |
+| ` ```mermaid ` | diagrama |
+| `# Título`, `## Título`, `### Título` | títulos de tres tamaños |
+| `[texto](https://…)` | enlace |
+| `[[` | enlace a otro ítem |
+| `!(2026-12-08)` | fecha |
+| `#tag`, `@persona` | etiquetas |
+| `![nombre](archivo)` | archivo visible en la app (imagen, audio, video, PDF) |
+| `[nombre](archivo)` | adjunto para abrir o guardar |
+
+Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
+
+## Tus datos
+
+- **Un solo archivo:** todo vive en `%APPDATA%\treedots\treedots.db` en Windows o `~/.local/share/treedots/treedots.db` en Linux (SQLite), archivos adjuntos incluidos. Para llevarlo a otra PC alcanza con copiar ese archivo.
+- **Modo portable:** si creás una carpeta `treedots-data` al lado de `treedots.exe`, los datos se guardan ahí.
+- **Copias automáticas:** una por día en la carpeta `copias`, junto a la base de datos (o la carpeta que elijas en Configuración), conservando las últimas 10 por defecto.
+- **Historial:** cada ítem guarda hasta 50 versiones anteriores, como máximo una cada 10 minutos.
+- **Desde la barra izquierda** (ícono de base de datos): guardar una copia, abrir otra base de datos, copia completa en JSON y restaurarla, exportar e importar documentos.
+- Los archivos adjuntos que ya no usa ningún ítem se borran solos al abrir la base.
+
+## Pruebas
+
+```powershell
+# Pruebas de Rust (base de datos, exportación, historial, copias)
+cd src-tauri
+cargo test --lib
+
+# Batería de 87 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
+pip install playwright
+python tests/e2e/run.py              # todas
+python tests/e2e/run.py diario zoom  # solo las que contienen esas palabras
+python tests/e2e/run.py --headed     # mirando el navegador
+```
+
+Para medir el rendimiento con un documento grande (10.000 ítems por defecto):
+
+```powershell
+python tests/perf/rendimiento.py          # o, por ejemplo, rendimiento.py 20000
+```
+
+Resultado de referencia con 10.000 ítems: abrir el documento tarda unos 2 s; escribir, crear, indentar y mover ítems responde en menos de 0,1 s; buscar, unos 0,3 s.
+
+GitHub ejecuta las pruebas en cada cambio, y al subir una etiqueta de versión (`git tag v1.2.0 && git push origin v1.2.0`) compila los instaladores de Windows y Linux y los publica en Releases.
+
+Las pruebas de la interfaz usan el modo navegador, así que nunca tocan tu base de datos. Si alguna falla, la captura de pantalla queda en `tests/e2e/fallas/`.
+
+## Estructura del proyecto
+
+```
+treedots/
+├── .github/workflows/    Pruebas automáticas y publicación de versiones
+├── docs/                 Capturas para este README
+├── scripts/firmar.ps1    Firma del instalador de Windows
+├── src-tauri/            Backend en Rust
+│   ├── src/lib.rs        Comandos de Tauri, ventana, atajo global
+│   ├── src/db.rs         Base SQLite: documentos, ítems, archivos, historial, copias
+│   ├── src/export.rs     Exportar e importar (Markdown, texto, OPML, JSON)
+│   └── src/model.rs      Tipos compartidos
+├── ui/                   Interfaz (HTML, CSS y JS sin compilar)
+│   ├── index.html
+│   ├── css/app.css
+│   ├── js/app.js         Paneles, ajustes, atajos globales
+│   ├── js/outline.js     Editor del outline
+│   ├── js/features.js    Paleta, copias, historial, foco, plantillas, diario, captura, HTML/PDF
+│   ├── js/api.js         Puente con Rust (y versión simulada para el navegador)
+│   ├── fonts/            Source Sans 3
+│   └── vendor/           highlight.js y Mermaid
+├── tests/e2e/run.py      Pruebas automáticas de la interfaz
+└── tests/perf/           Prueba de rendimiento con documentos grandes
+```
+
+## Arquitectura
+
+- **Backend:** Rust con Tauri 2. La base es un único archivo SQLite (rusqlite); los adjuntos se guardan como blobs y se sirven a la interfaz con un protocolo propio que admite pedidos por rango (para audio y video).
+- **Interfaz:** HTML, CSS y JavaScript con módulos ES, sin frameworks ni paso de compilación. Usa el WebView del sistema, por eso el ejecutable pesa pocos MB.
+- **Guardado:** los cambios se agrupan y se envían a Rust en lotes; el historial y las copias se manejan del lado de Rust.
+- **Modo navegador:** `api.js` detecta si corre fuera de Tauri y usa una versión simulada guardada en `localStorage`, que es la que usan las pruebas.
+
+## Licencia
+
+treedots se distribuye bajo la [licencia MIT](LICENSE). Los cambios de cada versión están en el [CHANGELOG](CHANGELOG.md).
+
+## Licencias de terceros
+
+- **Source Sans 3** (SIL Open Font License) en `ui/fonts/`.
+- **highlight.js** (BSD-3) en `ui/vendor/`.
+- **Mermaid** (MIT) en `ui/vendor/`.
+- **Tauri** y **rusqlite** (MIT / Apache-2.0).
+
+La fuente Whitney no se distribuye con el proyecto porque es comercial. Si tenés licencia, poné tus archivos en `ui/fonts/whitney/` (carpeta ignorada por git) y treedots la usa; si no, usa Source Sans 3.

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>treedots</title>
+  <link rel="icon" type="image/png" href="img/icon-32.png">
+  <link rel="stylesheet" href="css/fonts.css">
+  <link rel="stylesheet" href="vendor/hl-light.css" id="hl-theme">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="vendor/highlight.min.js"></script>
+</head>
+<body class="theme-light">
+  <div id="app">
+    <nav id="ribbon" class="Ribbon">
+      <div class="Ribbon-group Ribbon-top"></div>
+      <div class="Ribbon-group Ribbon-bottom"></div>
+    </nav>
+    <aside id="pane" class="Pane">
+      <div class="Pane-header">
+        <span class="Pane-headerText"></span>
+        <span class="Pane-headerToolbar"></span>
+      </div>
+      <div class="Pane-content"></div>
+    </aside>
+    <div id="pane-resizer"></div>
+    <main id="main" class="DocumentContainer">
+      <div class="DocumentTools"></div>
+      <div class="DocumentBreadcrumb"></div>
+      <div class="DocumentSearchBar u-hidden">
+        <span class="DocumentSearchBar-icon"></span>
+        <input type="text" class="DocumentSearchBar-input" placeholder="Buscar en el documento" spellcheck="false">
+        <span class="DocumentSearchBar-count"></span>
+        <button class="DocumentSearchBar-close" title="Cerrar (Esc)">×</button>
+      </div>
+      <div class="Document"></div>
+      <div class="EmptyState u-hidden"></div>
+    </main>
+    <aside id="help" class="HelpPane u-hidden"></aside>
+  </div>
+  <footer id="status" class="StatusBar"></footer>
+  <div id="layer"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

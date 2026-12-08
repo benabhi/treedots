@@ -1,0 +1,1550 @@
+"""
+Batería de pruebas de interfaz de treedots.
+
+Abre la interfaz (carpeta ui/) en Chrome con el backend simulado (localStorage) y prueba
+cada función: edición, formato, estructura, selección, documentos, archivos, temas y
+casos límite (muchos documentos, miles de ítems, textos enormes, ventana angosta...).
+
+Uso:
+    pip install playwright
+    python tests/e2e/run.py                 # todas
+    python tests/e2e/run.py zoom tags       # solo las que contienen esas palabras
+    python tests/e2e/run.py --headed        # mirando el navegador
+
+Usa el Chrome (o Edge) instalado; si no hay, el Chromium de Playwright
+(`python -m playwright install chromium`). Las capturas de las pruebas que fallan
+quedan en tests/e2e/fallas/.
+"""
+
+import asyncio
+import functools
+import http.server
+import json
+import os
+import shutil
+import socketserver
+import sys
+import threading
+import time
+import traceback
+from pathlib import Path
+
+from playwright.async_api import async_playwright
+
+ROOT = Path(__file__).resolve().parents[2]
+UI = ROOT / "ui"
+OUT = Path(__file__).resolve().parent / "fallas"
+MEDIA = Path(__file__).resolve().parent / "media"
+
+TESTS = []
+
+
+def test(fn):
+    TESTS.append(fn)
+    return fn
+
+
+class Fail(AssertionError):
+    pass
+
+
+def check(cond, msg):
+    if not cond:
+        raise Fail(msg)
+
+
+# ---------------------------------------------------------------- servidor
+
+
+def serve():
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+    handler = functools.partial(Quiet, directory=str(UI))
+    httpd = socketserver.ThreadingTCPServer(("127.0.0.1", 0), handler)
+    httpd.daemon_threads = True
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd, f"http://127.0.0.1:{httpd.server_address[1]}/"
+
+
+# ---------------------------------------------------------------- utilidades
+
+
+def node(id, doc, parent, pos, content, note="", **kw):
+    t = 1765000000000
+    n = dict(id=id, doc_id=doc, parent_id=parent, position=pos, content=content, note=note,
+             checked=False, checkbox=False, color=0, heading=0, collapsed=False, numbered=False,
+             created=t, modified=t)
+    n.update(kw)
+    return n
+
+
+def doc(id, title, pos=1, parent=None, kind="doc"):
+    t = 1765000000000
+    return dict(id=id, parent_id=parent, kind=kind, title=title, position=pos, collapsed=False,
+                created=t, modified=t)
+
+
+class T:
+    """Contexto de una prueba: página + atajos."""
+
+    def __init__(self, page, url):
+        self.p = page
+        self.url = url
+
+    async def open(self, data=None, width=1400, height=860, wait_store=True):
+        await self.p.set_viewport_size({"width": width, "height": height})
+        await self.p.goto(self.url)
+        await self.p.evaluate("localStorage.clear()")
+        if data is not None:
+            await self.p.evaluate("d => localStorage.setItem('treedots-mock', JSON.stringify(d))", data)
+        await self.p.reload()
+        await self.p.wait_for_function("window.treedots && window.treedots.outline" + (" && window.treedots.outline.store" if wait_store else ""))
+        await self.p.wait_for_timeout(150)
+
+    async def ev(self, js, arg=None):
+        return await self.p.evaluate(js, arg)
+
+    async def key(self, *keys):
+        for k in keys:
+            await self.p.keyboard.press(k)
+        await self.p.wait_for_timeout(40)
+
+    async def type(self, text):
+        await self.p.keyboard.type(text, delay=5)
+        await self.p.wait_for_timeout(40)
+
+    async def wait(self, ms=100):
+        await self.p.wait_for_timeout(ms)
+
+    async def items(self):
+        """Texto de cada ítem visible (en orden)."""
+        return await self.ev("""() => [...document.querySelectorAll('.Document-children .Node')]
+            .filter(n => n.offsetParent).map(n => {
+              const s = n.querySelector(':scope > .Node-self');
+              const ed = s.querySelector('.Node-content');
+              return ed.isContentEditable ? ed.innerText : s.querySelector('.Node-renderedContent').innerText; })""")
+
+    async def store(self):
+        """Ítems del documento abierto según el modelo: [{id, content, note, parent, depth}]"""
+        return await self.ev("""() => { const o = window.treedots.outline, s = o.store, out = [];
+            const walk = (id, d) => s.children(id).forEach(k => { const n = s.get(k);
+              out.push({ id: k, content: n.content, note: n.note, parent: s.parentOf(k), depth: d,
+                         checked: n.checked, color: n.color, heading: n.heading, collapsed: n.collapsed });
+              walk(k, d + 1); });
+            walk(s.id, 0); return out; }""")
+
+    async def edit(self, text_or_index, where="end"):
+        """Entra a editar un ítem por índice o por texto."""
+        await self.ev("""([q, where]) => { const o = window.treedots.outline, s = o.store;
+            const ids = []; const walk = id => s.children(id).forEach(k => { ids.push(k); walk(k); }); walk(o.rootId);
+            const id = typeof q === 'number' ? ids[q] : ids.find(k => s.get(k).content.includes(q));
+            if (!id) throw new Error('no existe el ítem ' + q);
+            o.edit(id, 'content', where); }""", [text_or_index, where])
+        await self.wait(60)
+
+    async def editing(self):
+        return await self.ev("""() => { const e = window.treedots.outline.editing;
+            return e ? { id: e.id, field: e.field, text: e.el.innerText } : null; }""")
+
+    async def exit(self):
+        await self.ev("() => window.treedots.outline.exitEdit()")
+        await self.wait(60)
+
+    async def flush(self):
+        await self.ev("() => window.treedots.outline.store.flush()")
+        await self.wait(50)
+
+    async def visible_overflow_x(self, selector):
+        return await self.ev("""s => { const e = document.querySelector(s); return e ? e.scrollWidth - e.clientWidth : -1; }""", selector)
+
+
+def simple_doc(*contents, title="Prueba"):
+    nodes = {}
+    for i, c in enumerate(contents):
+        nodes[f"n{i}"] = node(f"n{i}", "d1", "d1", i + 1, c)
+    return {"docs": [doc("d1", title)], "nodes": nodes, "images": {}, "settings": {}}
+
+
+# ================================================================ EDICIÓN
+
+
+@test
+async def enter_crea_item_debajo(t):
+    await t.open(simple_doc("uno", "dos"))
+    await t.edit("uno")
+    await t.key("End", "Enter")
+    await t.type("nuevo")
+    await t.exit()
+    check(await t.items() == ["uno", "nuevo", "dos"], f"orden inesperado: {await t.items()}")
+
+
+@test
+async def enter_en_el_medio_parte_el_texto(t):
+    await t.open(simple_doc("holamundo"))
+    await t.edit("holamundo", 4)
+    await t.key("Enter")
+    await t.exit()
+    check(await t.items() == ["hola", "mundo"], f"no partió bien: {await t.items()}")
+
+
+@test
+async def backspace_en_item_vacio_lo_borra(t):
+    await t.open(simple_doc("uno", "dos"))
+    await t.edit("uno")
+    await t.key("End", "Enter", "Backspace")
+    ed = await t.editing()
+    check(ed and ed["text"].strip() == "uno", f"el cursor no volvió a 'uno': {ed}")
+    await t.exit()
+    check(await t.items() == ["uno", "dos"], f"quedó un ítem de más: {await t.items()}")
+
+
+@test
+async def backspace_al_inicio_une_con_el_anterior(t):
+    await t.open(simple_doc("uno", "dos"))
+    await t.edit("dos", 0)
+    await t.key("Backspace")
+    await t.exit()
+    check(await t.items() == ["unodos"], f"no se unieron: {await t.items()}")
+
+
+@test
+async def tab_indenta_y_shift_tab_desindenta(t):
+    await t.open(simple_doc("padre", "hijo"))
+    await t.edit("hijo")
+    await t.key("Tab")
+    s = await t.store()
+    check(s[1]["depth"] == 1 and s[1]["parent"] == s[0]["id"], f"Tab no indentó: {s}")
+    await t.key("Shift+Tab")
+    s = await t.store()
+    check(s[1]["depth"] == 0, f"Shift+Tab no desindentó: {s}")
+
+
+@test
+async def tab_en_el_primer_item_no_rompe_nada(t):
+    await t.open(simple_doc("único"))
+    await t.edit("único")
+    await t.key("Tab", "Tab", "Shift+Tab", "Shift+Tab")
+    s = await t.store()
+    check(len(s) == 1 and s[0]["depth"] == 0, f"estado raro: {s}")
+
+
+@test
+async def shift_enter_abre_nota_sin_linea_vacia(t):
+    await t.open(simple_doc("ítem"))
+    await t.edit("ítem")
+    await t.key("Shift+Enter")
+    await t.type("mi nota")
+    ed = await t.editing()
+    check(ed["field"] == "note", f"no está en la nota: {ed}")
+    await t.key("Shift+Enter")
+    ed = await t.editing()
+    check(ed["field"] == "content", "Shift+Enter no volvió al ítem")
+    await t.exit()
+    s = await t.store()
+    check(s[0]["note"] == "mi nota", f"nota guardada mal: {s[0]['note']!r}")
+
+
+@test
+async def ctrl_shift_enter_salto_de_linea_dentro_del_item(t):
+    await t.open(simple_doc("a"))
+    await t.edit("a")
+    await t.key("Control+Shift+Enter")
+    await t.type("b")
+    await t.exit()
+    s = await t.store()
+    check(s[0]["content"] == "a\nb", f"contenido: {s[0]['content']!r}")
+
+
+@test
+async def no_quedan_lineas_vacias_al_final(t):
+    await t.open(simple_doc("x"))
+    await t.edit("x")
+    await t.key("Control+Shift+Enter", "Control+Shift+Enter")
+    await t.exit()
+    s = await t.store()
+    check(s[0]["content"] == "x", f"quedaron saltos de línea: {s[0]['content']!r}")
+
+
+@test
+async def ctrl_flechas_mueven_el_item(t):
+    await t.open(simple_doc("a", "b", "c"))
+    await t.edit("c")
+    await t.key("Control+ArrowUp", "Control+ArrowUp")
+    await t.exit()
+    check(await t.items() == ["c", "a", "b"], f"orden: {await t.items()}")
+
+
+@test
+async def deshacer_y_rehacer(t):
+    await t.open(simple_doc("a", "b"))
+    await t.edit("b")
+    await t.key("Tab")
+    await t.exit()
+    await t.key("Control+z")
+    s = await t.store()
+    check(s[1]["depth"] == 0, f"Ctrl+Z no deshizo la indentación: {s}")
+    await t.key("Control+y")
+    s = await t.store()
+    check(s[1]["depth"] == 1, f"Ctrl+Y no rehízo: {s}")
+
+
+@test
+async def ctrl_enter_completa_el_item(t):
+    await t.open(simple_doc("tarea"))
+    await t.edit("tarea")
+    await t.key("Control+Enter")
+    s = await t.store()
+    check(s[0]["checked"], "no quedó completado")
+    await t.key("Control+Enter")
+    s = await t.store()
+    check(not s[0]["checked"], "no se desmarcó")
+
+
+@test
+async def pegar_varias_lineas_crea_items_con_niveles(t):
+    await t.open(simple_doc("base"))
+    await t.edit("base")
+    await t.key("End", "Enter")
+    await t.ev("""() => { const dt = new DataTransfer(); dt.setData('text/plain', 'uno\\n  dos\\n  tres\\ncuatro');
+        document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }""")
+    await t.wait(150)
+    s = await t.store()
+    got = [(x["content"], x["depth"]) for x in s]
+    check(got == [("base", 0), ("uno", 0), ("dos", 1), ("tres", 1), ("cuatro", 0)], f"pegado: {got}")
+
+
+@test
+async def pegar_dentro_de_bloque_de_codigo(t):
+    await t.open(simple_doc("base"))
+    await t.edit("base")
+    await t.key("End", "Enter")
+    await t.type("```mermaid")
+    await t.key("Enter")
+    await t.ev("""() => { const dt = new DataTransfer(); dt.setData('text/plain', 'flowchart TD\\n    A[Inicio] --> B{Tiene cuenta?}\\n    B -- Si --> C[Entrar]\\n    B -- No --> D[Registrarse]\\n');
+        document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }""")
+    await t.wait(150)
+    await t.key("Enter")
+    await t.type("```")
+    await t.exit()
+    s = await t.store()
+    check(len(s) == 2, f"el pegado creó items aparte: {[x['content'] for x in s]}")
+    check(s[1]["content"].startswith("```mermaid\nflowchart TD\n    A[Inicio]") and s[1]["content"].endswith("\n```"), f"contenido: {s[1]['content']!r}")
+    await t.p.wait_for_function("document.querySelector('.node-mermaid svg')", timeout=15000)
+
+
+@test
+async def pegar_con_el_cursor_fuera_de_un_bloque_vacio(t):
+    await t.open(simple_doc("base", "```mermaid\n```"))
+    await t.p.wait_for_function("document.querySelector('.node-mermaid.is-error')", timeout=15000)
+    await t.p.click(".Document-children .Node:nth-child(2) .node-mermaid")
+    await t.wait(150)
+    ed = await t.ev("() => document.activeElement.closest('.Node-self')?.className || ''")
+    check("is-codeEditing" in ed, f"al hacer clic en el diagrama no se abrió el editor de código: {ed!r}")
+    await t.ev("() => { const r = document.createRange(); r.setStart(document.activeElement, 0); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }")
+    await t.ev("""() => { const dt = new DataTransfer(); dt.setData('text/plain', 'flowchart TD\\n    A --> B\\n    B --> C');
+        document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }""")
+    await t.wait(150)
+    await t.exit()
+    s = await t.store()
+    check(len(s) == 2, f"el pegado creó items aparte: {[x['content'] for x in s]}")
+    check(s[1]["content"] == "```mermaid\nflowchart TD\n    A --> B\n    B --> C\n```", f"contenido: {s[1]['content']!r}")
+    await t.p.wait_for_function("document.querySelector('.node-mermaid svg')", timeout=15000)
+    stray = await t.ev("() => [...document.body.children].filter(e => /mermaid/.test(e.id)).length")
+    check(stray == 0, f"quedaron {stray} restos de Mermaid sueltos en la página")
+
+
+@test
+async def editor_de_codigo(t):
+    await t.open(simple_doc("base"))
+    await t.edit("base")
+    await t.key("End", "Enter")
+    await t.type("```python")
+    await t.key("Enter")
+    cls = await t.ev("() => document.activeElement.closest('.Node-self').className")
+    check("is-codeEditing" in cls, f"no se abrió el editor de código: {cls}")
+    await t.type("def f():")
+    await t.key("Enter", "Tab")
+    await t.type("return 1  # nada")
+    await t.ev("""() => { const dt = new DataTransfer(); dt.setData('text/plain', '\\nprint(f())\\nprint(2)');
+        document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }""")
+    await t.wait(100)
+    await t.exit()
+    s = await t.store()
+    check(len(s) == 2, f"se crearon items de más: {[x['content'] for x in s]}")
+    check(s[1]["content"] == "```python\ndef f():\n  return 1  # nada\nprint(f())\nprint(2)\n```", f"contenido: {s[1]['content']!r}")
+    check(await t.ev("() => !!document.querySelector('.node-codeblock')"), "no se dibujó el bloque")
+    # volver a editarlo con un clic
+    await t.p.click(".node-codeblock")
+    await t.wait(100)
+    txt = await t.ev("() => document.activeElement.textContent")
+    check(txt.startswith("def f():") and "```" not in txt, f"al volver a editar: {txt!r}")
+    # vacío + Backspace vuelve a texto normal
+    await t.key("Control+a", "Delete", "Backspace")
+    await t.exit()
+    s = await t.store()
+    check(s[1]["content"] == "```python", f"tras borrar todo: {s[1]['content']!r}")
+
+
+@test
+async def los_cambios_se_guardan_y_sobreviven_recargar(t):
+    await t.open(simple_doc("original"))
+    await t.edit("original")
+    await t.type(" editado")
+    await t.exit()
+    await t.flush()
+    await t.p.wait_for_timeout(500)
+    await t.p.reload()
+    await t.p.wait_for_function("window.treedots && window.treedots.outline.store")
+    check("original editado" in await t.items(), f"no se guardó: {await t.items()}")
+
+
+# ================================================================ FORMATO
+
+
+@test
+async def formato_markdown_se_dibuja(t):
+    await t.open(simple_doc("**negrita** __itálica__ ~~tachado~~ ==resaltado== `código`"))
+    html = await t.ev("() => document.querySelector('.Document-children .Node-renderedContent').innerHTML")
+    for frag in ["<b>negrita</b>", "<i>itálica</i>", "node-strike", "node-highlight", "node-inline-code"]:
+        check(frag in html, f"falta {frag} en {html}")
+
+
+@test
+async def titulos_markdown(t):
+    await t.open(simple_doc("# Grande", "## Mediano", "### Chico"))
+    cls = await t.ev("() => [...document.querySelectorAll('.Document-children .Node-self')].map(s => s.className)")
+    check("is-heading1" in cls[0] and "is-heading2" in cls[1] and "is-heading3" in cls[2], f"clases: {cls}")
+
+
+@test
+async def bloque_de_codigo_con_resaltado(t):
+    await t.open(simple_doc("```rust\nfn main() { println!(\"hola\"); }\n```"))
+    html = await t.ev("() => document.querySelector('.node-codeblock').innerHTML")
+    check("hljs-" in html, "no hay resaltado de sintaxis")
+    check("node-codeblock-copy" in html, "falta el botón Copiar")
+
+
+@test
+async def diagrama_mermaid(t):
+    await t.open(simple_doc("```mermaid\ngraph LR\n A --> B\n```", "```mermaid\nesto no es mermaid ((\n```"))
+    await t.p.wait_for_function("[...document.querySelectorAll('.node-mermaid')].every(e => e.querySelector('svg') || e.classList.contains('is-error'))", timeout=15000)
+    ok = await t.ev("() => [...document.querySelectorAll('.node-mermaid')].map(e => [!!e.querySelector('svg'), e.classList.contains('is-error')])")
+    check(ok[0] == [True, False], f"el diagrama válido no se dibujó: {ok}")
+    check(ok[1][1], f"el diagrama inválido no mostró error: {ok}")
+    stray = await t.ev("() => [...document.body.children].filter(e => /mermaid/.test(e.id)).length")
+    check(stray == 0, f"quedaron {stray} dibujos de error de Mermaid sueltos en la página")
+
+
+@test
+async def html_en_el_texto_no_se_ejecuta(t):
+    await t.open(simple_doc('<img src=x onerror="window.__xss=1"> <script>window.__xss=2</script> <b>hola</b>'))
+    await t.wait(300)
+    check(await t.ev("() => window.__xss") is None, "se ejecutó HTML del texto")
+    txt = (await t.items())[0]
+    check("<script>" in txt, f"el HTML no se mostró como texto: {txt}")
+
+
+@test
+async def enlaces_y_urls(t):
+    await t.open(simple_doc("[Rust](https://www.rust-lang.org) y https://example.com/a?b=1."))
+    links = await t.ev("() => [...document.querySelectorAll('.node-link')].map(a => a.dataset.href)")
+    check(links == ["https://www.rust-lang.org", "https://example.com/a?b=1"], f"links: {links}")
+
+
+@test
+async def autocompletar_enlace_a_item_con_corchetes(t):
+    await t.open(simple_doc("Destino especial", "origen"))
+    await t.edit("origen")
+    await t.type(" [[Destino")
+    await t.wait(200)
+    n = await t.ev("() => document.querySelectorAll('.Autocomplete .Autocomplete-item, .Autocomplete [class*=item]').length")
+    check(n >= 1, "no apareció la lista de [[")
+    await t.key("Enter")
+    await t.exit()
+    s = await t.store()
+    check("treedots://node/" in s[1]["content"], f"no se insertó el enlace: {s[1]['content']!r}")
+
+
+@test
+async def tags_se_dibujan_y_se_listan(t):
+    await t.open(simple_doc("compra #super", "otra #super y @juan", "nada #ñandú"))
+    tags = await t.ev("() => [...document.querySelectorAll('.node-tag')].map(e => e.dataset.tag)")
+    check(tags == ["#super", "#super", "@juan", "#ñandú"], f"tags: {tags}")
+    await t.ev("() => window.treedots.togglePane('tags')")
+    await t.wait(150)
+    rows = await t.ev("() => [...document.querySelectorAll('.TagItem')].map(e => e.innerText.replace(/\\s+/g, ' ').trim())")
+    check(any(r.startswith("#super") and r.endswith("2") for r in rows), f"panel de tags: {rows}")
+
+
+@test
+async def clic_en_tag_filtra(t):
+    await t.open(simple_doc("a #x", "b", "c #x"))
+    await t.p.locator(".node-tag").first.click()
+    await t.wait(300)
+    vis = await t.items()
+    check(vis == ["a #x", "c #x"], f"filtro por tag: {vis}")
+
+
+@test
+async def fecha_con_signo_de_exclamacion(t):
+    await t.open(simple_doc("reunión"))
+    await t.edit("reunión")
+    await t.type(" !")
+    await t.wait(150)
+    check(await t.ev("() => !!document.querySelector('.DatePicker')"), "no se abrió el selector de fecha")
+    await t.key("Enter")
+    await t.exit()
+    s = await t.store()
+    check("!(" in s[0]["content"], f"no se insertó la fecha: {s[0]['content']!r}")
+    check(await t.ev("() => !!document.querySelector('.node-time')"), "la fecha no se dibujó como píldora")
+
+
+# ================================================================ ESTRUCTURA Y NAVEGACIÓN
+
+
+def tree_doc():
+    nodes = {
+        "p": node("p", "d1", "d1", 1, "padre"),
+        "h1": node("h1", "d1", "p", 1, "hijo 1"),
+        "h2": node("h2", "d1", "p", 2, "hijo 2"),
+        "n": node("n", "d1", "h2", 1, "nieto"),
+        "o": node("o", "d1", "d1", 2, "otro"),
+    }
+    return {"docs": [doc("d1", "Árbol")], "nodes": nodes, "images": {}, "settings": {}}
+
+
+@test
+async def hilo_de_bullets(t):
+    await t.open(tree_doc())
+    await t.edit("nieto")
+    await t.wait(100)
+    th = await t.ev("() => [...document.querySelectorAll('.Node-self.is-threaded')].map(e => e.closest('.Node').dataset.id)")
+    check(th == ["p", "h2", "n"], f"bullets del hilo: {th}")
+    d = await t.ev("() => document.querySelector('.ThreadLayer path')?.getAttribute('d') || ''")
+    check(d.count("M") == 2, f"la línea del hilo no se dibujó bien: {d!r}")
+    if os.environ.get("TD_SHOTS"): await t.p.screenshot(path="/tmp/shot_hilo.png")
+    await t.exit()
+    await t.wait(100)
+    check(await t.ev("() => !document.querySelector('.ThreadLayer') || !document.querySelector('.ThreadLayer').isConnected"), "el hilo quedó dibujado sin ítem activo")
+    # se puede apagar
+    await t.ev("() => { treedots.settings.threading = false; }")
+    await t.edit("nieto")
+    await t.wait(100)
+    check(await t.ev("() => document.querySelectorAll('.Node-self.is-threaded').length") == 0, "el hilo sigue con la opción apagada")
+
+
+@test
+async def nota_con_zoom_va_debajo(t):
+    nodes = {"p": node("p", "d1", "d1", 1, "Mitología y Cosmología", note="Eru, Ainur, creación del mundo, origen del universo y naturaleza de Arda. Más texto largo para que ocupe."), "h": node("h", "d1", "p", 1, "hijo")}
+    await t.open({"docs": [doc("d1", "Doc")], "nodes": nodes, "images": {}, "settings": {}})
+    await t.ev("() => treedots.outline.zoom('p')")
+    await t.wait(300)
+    r = await t.ev("() => { const a = document.querySelector('.Document-title').getBoundingClientRect(); const b = document.querySelector('.Document-titleNote').getBoundingClientRect(); return [a.bottom, b.top, a.left, b.left]; }")
+    check(r[1] >= r[0] - 1 and abs(r[2] - r[3]) < 2, f"la nota no quedó debajo del título: {r}")
+    if os.environ.get("TD_SHOTS"): await t.p.screenshot(path="/tmp/zz.png", clip={"x": 400, "y": 0, "width": 600, "height": 250})
+
+
+@test
+async def vista_previa_de_adjunto_con_ctrl(t):
+    png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAF0lEQVR4nGP8z4AfMOGVZRhVMKpg+CgAAA0ZAR/1m3BnAAAAAElFTkSuQmCC"
+    data = simple_doc("[foto.png](tdimg:img1)")
+    data["images"] = {"img1": png}
+    await t.open(data)
+    await t.p.hover(".node-file")
+    await t.wait(100)
+    check(await t.ev("() => !document.querySelector('.FilePreview')"), "la vista previa apareció sin Ctrl")
+    await t.p.keyboard.down("Control")
+    await t.wait(150)
+    check(await t.ev("() => !!document.querySelector('.FilePreview img')"), "no apareció la vista previa con Ctrl")
+    await t.p.keyboard.up("Control")
+    await t.wait(100)
+    check(await t.ev("() => !document.querySelector('.FilePreview')"), "la vista previa no se cerró al soltar Ctrl")
+
+
+@test
+async def enlace_a_item_con_cabecera_sin_numerales(t):
+    await t.open(simple_doc("### Eru", "ver [### Eru](treedots://node/n0?doc=d1)"))
+    txt = await t.ev("() => document.querySelector('.node-link').textContent")
+    check(txt == "Eru", f"texto del enlace: {txt!r}")
+
+
+async def open_item_menu(t, node_id):
+    await t.p.hover(f'.Node[data-id="{node_id}"] > .Node-self')
+    await t.p.click(f'.Node[data-id="{node_id}"] > .Node-self [data-action="menu"]', force=True)
+    await t.wait(150)
+
+
+@test
+async def paleta_de_comandos(t):
+    await t.open(simple_doc("uno"))
+    await t.key("Control+Shift+P")
+    await t.wait(150)
+    check(await t.ev("() => !!document.querySelector('.Palette')"), "no se abrió la paleta")
+    await t.type("tema")
+    first = await t.ev("() => document.querySelector('.Palette .Finder-item.is-active .hit').textContent")
+    check("tema" in first.lower(), f"primer resultado: {first!r}")
+    await t.key("Enter")
+    await t.wait(200)
+    check(await t.ev("() => document.body.classList.contains('theme-dark')"), "el comando no cambió el tema")
+    # Ctrl+K fuera del editor también la abre; dentro del editor sigue siendo "enlace"
+    await t.key("Control+k")
+    await t.wait(150)
+    check(await t.ev("() => !!document.querySelector('.Palette')"), "Ctrl+K no abrió la paleta")
+    await t.key("Escape")
+
+
+@test
+async def copias_de_seguridad(t):
+    await t.open(simple_doc("uno"))
+    await t.key("Control+Shift+P")
+    await t.type("copia de seguridad ahora")
+    await t.key("Enter")
+    await t.wait(400)
+    n = await t.ev("() => JSON.parse(localStorage.getItem('treedots-mock')).backups || 0")
+    check(n == 1, f"no se hizo la copia: {n}")
+    check(await t.ev("() => !!treedots.settings.lastBackup"), "no se anotó la fecha de la última copia")
+    await t.key("Control+,")
+    await t.wait(300)
+    txt = await t.ev("() => document.querySelector('.Modal').innerText")
+    check("Copias automáticas" in txt and "Cuántas conservar" in txt, "faltan las opciones de copias en la configuración")
+
+
+@test
+async def historial_del_item(t):
+    await t.open(simple_doc("versión uno"))
+    await t.ev("() => { window.__tdHistoryGap = 0; }")
+    await t.edit("versión uno")
+    await t.key("Control+a")
+    await t.type("versión dos")
+    await t.exit(); await t.flush()
+    await t.edit("versión dos")
+    await t.key("Control+a")
+    await t.type("versión tres")
+    await t.exit(); await t.flush()
+    await open_item_menu(t, "n0")
+    await t.p.click(".Menu-item >> text=Historial")
+    await t.wait(300)
+    dates = await t.ev("() => [...document.querySelectorAll('.History-content')].map(e => e.textContent)")
+    check(dates == ["versión dos", "versión uno"], f"versiones: {dates}")
+    await t.p.click(".History-item:nth-child(2) .Btn")
+    await t.wait(200)
+    check((await t.items())[0] == "versión uno", f"no restauró: {await t.items()}")
+
+
+@test
+async def modo_foco(t):
+    await t.open(tree_doc())
+    await t.key("F11")
+    await t.wait(150)
+    hidden = await t.ev("() => ['#ribbon', '#pane', '.StatusBar'].every(q => getComputedStyle(document.querySelector(q)).display === 'none')")
+    check(hidden, "el modo foco no ocultó la interfaz")
+    await t.edit("nieto")
+    await t.wait(150)
+    op = await t.ev("() => [getComputedStyle(document.querySelector('.Node[data-id=\"o\"] > .Node-self')).opacity, getComputedStyle(document.querySelector('.Node[data-id=\"n\"] > .Node-self')).opacity]")
+    check(float(op[0]) < 0.5 and float(op[1]) == 1, f"no atenuó los otros ítems: {op}")
+    await t.exit()
+    await t.key("Escape")
+    await t.wait(100)
+    check(await t.ev("() => !document.body.classList.contains('is-focus')"), "Esc no salió del modo foco")
+
+
+@test
+async def plantillas(t):
+    nodes = {
+        "tp": node("tp", "d1", "d1", 1, "Reunión"),
+        "t1": node("t1", "d1", "tp", 1, "Asistentes"),
+        "t2": node("t2", "d1", "tp", 2, "Temas"),
+        "t3": node("t3", "d1", "t2", 1, "primer tema"),
+        "x": node("x", "d1", "d1", 2, "otro"),
+    }
+    await t.open({"docs": [doc("d1", "Doc")], "nodes": nodes, "images": {}, "settings": {}})
+    await open_item_menu(t, "tp")
+    await t.p.click(".Menu-item >> text=Guardar como plantilla")
+    await t.wait(150)
+    await open_item_menu(t, "tp")
+    labels = await t.ev("() => [...document.querySelectorAll('.Menu-item')].map(e => e.textContent)")
+    check(any("Quitar de plantillas" in l for l in labels), f"el menú no ofrece quitar la plantilla: {labels}")
+    await t.key("Escape")
+    await t.edit("otro")
+    await t.key("End", "Enter")
+    await t.type("/reu")
+    await t.wait(200)
+    ac = await t.ev("() => [...document.querySelectorAll('.Autocomplete-item')].map(e => e.textContent)")
+    check(ac and ac[0].startswith("Reunión"), f"autocompletado de plantillas: {ac}")
+    await t.key("Enter")
+    await t.wait(300)
+    s = await t.store()
+    got = [(x["content"], x["depth"]) for x in s]
+    check(got[-3:] == [("Asistentes", 0), ("Temas", 0), ("primer tema", 1)] and not any(c.startswith("/") for c, _ in got), f"tras usar la plantilla: {got}")
+    # quitarla desde Configuración
+    await t.exit()
+    await t.key("Control+,")
+    await t.wait(300)
+    await t.p.get_by_role("button", name="Quitar").first.click()
+    await t.wait(200)
+    check(await t.ev("() => (treedots.settings.templates || []).length") == 0, "no se pudo quitar la plantilla desde Configuración")
+
+
+@test
+async def panel_de_plantillas(t):
+    nodes = {
+        "tp": node("tp", "d1", "d1", 1, "Reunión"),
+        "t1": node("t1", "d1", "tp", 1, "Asistentes"),
+        "x": node("x", "d1", "d1", 2, "otro"),
+    }
+    data = {"docs": [doc("d1", "Doc")], "nodes": nodes, "images": {},
+            "settings": {"templates": json.dumps([{"doc": "d1", "node": "tp", "name": "Reunión"}])}}
+    await t.open(data)
+    check(await t.ev("() => document.querySelector('.Node[data-id=tp] > .Node-self').classList.contains('is-template')"), "el ítem plantilla no tiene marca")
+    await t.ev("() => treedots.togglePane('templates')")
+    await t.wait(150)
+    check(await t.ev("() => document.querySelector('.TemplateItem .DocumentItem-title').textContent") == "Reunión", "el panel no lista la plantilla")
+    await t.edit("otro")
+    await t.p.click(".TemplateItem")
+    await t.wait(300)
+    got = [(x["content"], x["depth"]) for x in await t.store()]
+    check(got[-2:] == [("otro", 0), ("Asistentes", 0)], f"no insertó la plantilla debajo del ítem: {got}")
+    # quitar desde la paleta
+    await t.exit()
+    await t.key("Control+Shift+P")
+    await t.type("quitar plantilla: reu")
+    await t.key("Enter")
+    await t.wait(200)
+    check(await t.ev("() => (treedots.settings.templates || []).length") == 0, "la paleta no quitó la plantilla")
+    check(await t.ev("() => !!document.querySelector('.PaneEmpty')"), "el panel no se actualizó")
+    check(await t.ev("() => !document.querySelector('.Node[data-id=tp] > .Node-self').classList.contains('is-template')"), "quedó la marca de plantilla")
+
+
+@test
+async def aviso_de_version_nueva(t):
+    await t.open(simple_doc("uno"))
+    shown = await t.ev("""async () => {
+        const { api } = await import('./js/api.js'); const f = await import('./js/features.js');
+        api.getInfo = async () => ({ version: '1.0.0' });
+        const realFetch = window.fetch;
+        window.fetch = async (u) => String(u).includes('api.github.com') ? new Response(JSON.stringify({ tag_name: 'v1.2.0', html_url: 'https://github.com/benabhi/treedots/releases/tag/v1.2.0' })) : realFetch(u);
+        await f.checkForUpdates(window.treedots, true);
+        const m = document.querySelector('.Modal'); const txt = m ? m.textContent : '';
+        document.querySelectorAll('.Modal-backdrop').forEach(e => e.remove());
+        window.fetch = async (u) => new Response(JSON.stringify({ tag_name: 'v1.0.0', html_url: 'x' }));
+        await f.checkForUpdates(window.treedots, true);
+        const again = !!document.querySelector('.Modal');
+        window.fetch = realFetch;
+        return [txt, again]; }""")
+    check("1.2.0" in shown[0], f"no avisó de la versión nueva: {shown}")
+    check(not shown[1], "avisó aunque ya está en la última versión")
+
+
+@test
+async def diario(t):
+    await t.open(simple_doc("uno"))
+    await t.key("Control+Shift+J")
+    await t.wait(500)
+    title = await t.ev("() => treedots.store.doc.title")
+    check(title == "Diario", f"no abrió el Diario: {title}")
+    await t.type("algo de hoy")
+    await t.exit(); await t.flush()
+    info = await t.ev("""() => { const s = treedots.store, o = treedots.outline; const day = s.get(o.rootId);
+        const month = s.get(s.parentOf(o.rootId)); const year = s.get(s.parentOf(month.id));
+        return [year.content, month.content, day.content, s.children(day.id).map(k => s.get(k).content)]; }""")
+    import datetime
+    today = datetime.date.today()
+    check(info[0] == f"## {today.year}" and info[2] == f"!({today.isoformat()})" and info[3] == ["algo de hoy"], f"estructura del diario: {info}")
+    # la segunda vez reutiliza el mismo día
+    await t.ev("() => treedots.openDoc(treedots.docs.find(d => d.title !== 'Diario').id)")
+    await t.wait(300)
+    await t.key("Control+Shift+J")
+    await t.wait(500)
+    n = await t.ev("() => treedots.store.children(treedots.outline.rootId).length")
+    check(n == 1, f"se duplicó el día: {n} hijos")
+
+
+@test
+async def captura_rapida(t):
+    await t.open(simple_doc("uno"))
+    await t.key("Control+Alt+Space")
+    await t.wait(200)
+    check(await t.ev("() => !!document.querySelector('.QuickCapture textarea')"), "no se abrió la captura rápida")
+    await t.type("comprar pan")
+    await t.key("Enter")
+    await t.wait(500)
+    titles = await t.ev("() => treedots.docs.map(d => d.title)")
+    check("Bandeja de entrada" in titles, f"no se creó la bandeja: {titles}")
+    await t.ev("() => treedots.openDoc(treedots.docs.find(d => d.title === 'Bandeja de entrada').id)")
+    await t.wait(300)
+    check(await t.items() == ["comprar pan"], f"bandeja: {await t.items()}")
+    check(await t.items() != [], "")
+
+
+@test
+async def exportar_html(t):
+    await t.open(simple_doc("# Capítulo", "con **negrita**", "```mermaid\ngraph LR\n A --> B\n```", title="Libro"))
+    async with t.p.expect_download() as dl:
+        await t.key("Control+Shift+P")
+        await t.type("exportar documento a html")
+        await t.key("Enter")
+    d = await dl.value
+    html = open(await d.path(), encoding="utf-8").read()
+    check("<h1 class=\"title\">Libro</h1>" in html and "<b>negrita</b>" in html, "faltan el título o el formato")
+    check("<svg" in html, "el diagrama no se exportó como imagen")
+    if os.environ.get("TD_SHOTS"):
+        open("/tmp/export.html", "w", encoding="utf-8").write(html)
+
+
+PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+
+
+@test
+async def exportar_html_interactivo(t):
+    nodes = {
+        "a": node("a", "d1", "d1", 1, "Padre", note="nota del padre"),
+        "b": node("b", "d1", "a", 1, "Hijo con [foto.png](tdimg:IMG1)"),
+        "c": node("c", "d1", "b", 1, "Nieto"),
+        "e": node("e", "d1", "d1", 2, "Otro [enlace](treedots://node/c)"),
+    }
+    await t.open({"docs": [doc("d1", "Libro")], "nodes": nodes, "images": {"IMG1": PNG}, "settings": {}})
+    html = await t.ev("async () => { const m = await import('./js/features.js'); return m.buildExportHtml(window.treedots); }")
+    page = await t.p.context.new_page()
+    try:
+        await page.set_content(html)
+        ev = page.evaluate
+        check(await ev("() => document.querySelectorAll('li.has-kids').length") == 2, "no marca los ítems con hijos")
+        # colapsar con la flecha
+        await page.hover("li[data-id=a] > .row")
+        await page.click("li[data-id=a] > .row .tog")
+        check(await ev("() => document.querySelector('li[data-id=a]').classList.contains('is-collapsed') && !document.querySelector('li[data-id=b]').offsetParent"), "la flecha no colapsa")
+        await page.click("button[data-act=expand]")
+        check(await ev("() => !!document.querySelector('li[data-id=c]').offsetParent"), "expandir todo no muestra los nietos")
+        # entrar en un punto
+        await page.click("li[data-id=b] > .row .bul")
+        await page.wait_for_timeout(100)
+        check(await ev("() => document.body.classList.contains('zoomed') && document.querySelector('h1.title').textContent.includes('Hijo')"), "clic en el punto no hace zoom")
+        check(await ev("() => !document.querySelector('li[data-id=e]').offsetParent && !!document.querySelector('li[data-id=c]').offsetParent"), "el zoom no muestra solo la rama")
+        check(await ev("() => document.querySelector('.crumbs').textContent.includes('Libro') && document.querySelector('.crumbs').textContent.includes('Padre')"), "faltan las migas de pan")
+        await page.click(".crumbs a >> nth=0")
+        await page.wait_for_timeout(100)
+        check(await ev("() => !document.body.classList.contains('zoomed')"), "no vuelve a la raíz")
+        # enlace interno lleva al ítem
+        check(await ev("() => document.querySelector('li[data-id=e] .node-link').getAttribute('href') === '#c'"), "el enlace interno no apunta al ítem")
+        # adjunto: vista previa y descarga
+        check(await ev("() => { const a = document.querySelector('a.node-file'); return a && a.getAttribute('download') === 'foto.png' && a.href.startsWith('blob:'); }"), "el adjunto no se puede descargar")
+        await page.click("a.node-file")
+        check(await ev("() => document.querySelector('.lb').classList.contains('open') && !!document.querySelector('.lb-body img') && document.querySelector('.lb-dl').getAttribute('download') === 'foto.png'"), "no abre la vista previa del adjunto")
+        await page.keyboard.press("Escape")
+        check(await ev("() => !document.querySelector('.lb').classList.contains('open')"), "Esc no cierra la vista previa")
+        check(await ev("() => !document.querySelector('[contenteditable]')"), "el export no es de solo lectura")
+    finally:
+        await page.close()
+
+
+@test
+async def bienvenida_al_primer_inicio(t):
+    await t.open()
+    title = await t.ev("() => window.treedots.store.doc.title")
+    check(title == "Bienvenida a treedots", f"no abrió la guía: {title}")
+    n = len(await t.store())
+    check(n > 20, f"la guía quedó corta: {n} ítems")
+    await t.p.reload()
+    await t.p.wait_for_function("window.treedots && window.treedots.outline && window.treedots.outline.store")
+    await t.wait(200)
+    check(await t.ev("() => window.treedots.docs.filter(d => d.title === 'Bienvenida a treedots').length") == 1, "la guía se duplicó al reabrir")
+    # borrar la guía no la vuelve a crear sola; el logo la recrea
+    check(await t.ev("() => !!document.querySelector('.RibbonBrand svg circle')"), "falta el logo del árbol de puntos")
+    await t.open(simple_doc("uno"))
+    await t.p.click(".RibbonBrand")
+    await t.wait(400)
+    check(await t.ev("() => window.treedots.store.doc.title") == "Bienvenida a treedots", "el logo no abre la guía")
+
+
+@test
+async def imprimir_pdf(t):
+    await t.open(simple_doc("uno", title="Libro"))
+    await t.ev("() => { window.__printed = 0; }")
+    await t.key("Control+Shift+P")
+    await t.type("pdf")
+    await t.key("Enter")
+    await t.wait(800)
+    check(await t.ev("() => { const f = document.querySelector('.PrintFrame'); return !!f && f.contentDocument.body.innerText.includes('Libro'); }"), "no se preparó la página para imprimir")
+
+
+@test
+async def indice_de_cabeceras(t):
+    nodes = {
+        "a": node("a", "d1", "d1", 1, "# Capítulo uno"),
+        "b": node("b", "d1", "a", 1, "## Sección **1.1**"),
+        "c": node("c", "d1", "b", 1, "### Detalle"),
+        "x": node("x", "d1", "b", 2, "texto común"),
+        "e": node("e", "d1", "d1", 2, "otro con formato de cabecera", heading=2),
+    }
+    await t.open({"docs": [doc("d1", "Libro")], "nodes": nodes, "images": {}, "settings": {}})
+    await t.key("Control+Shift+I")
+    await t.wait(200)
+    rows = await t.ev("() => [...document.querySelectorAll('.IndexItem')].map(e => [e.textContent, e.className.match(/level(\\d)/)[1]])")
+    check(rows == [["Capítulo uno", "1"], ["Sección 1.1", "2"], ["Detalle", "3"], ["otro con formato de cabecera", "2"]], f"índice: {rows}")
+    if os.environ.get("TD_SHOTS"): await t.p.screenshot(path="/tmp/shot_indice.png")
+    await t.p.click(".IndexItem >> text=Detalle")
+    await t.wait(150)
+    check(await t.ev("() => document.activeElement.closest('.Node')?.dataset.id") == "c", "el clic en el índice no fue al ítem")
+    # se actualiza al escribir una cabecera nueva
+    await t.edit("texto común")
+    await t.key("Home")
+    await t.type("### ")
+    await t.wait(500)
+    n = await t.ev("() => document.querySelectorAll('.IndexItem').length")
+    check(n == 5, f"el índice no se actualizó: {n}")
+
+
+@test
+async def vista_rapida_con_ctrl_clic(t):
+    nodes = {
+        "a": node("a", "d1", "d1", 1, "en el primero"),
+        "b": node("b", "d2", "d2", 1, "contenido del segundo"),
+        "c": node("c", "d2", "b", 1, "hijo del segundo"),
+    }
+    await t.open({"docs": [doc("d1", "Primero"), doc("d2", "Segundo", 2)], "nodes": nodes, "images": {}, "settings": {}})
+    await t.p.click('.DocumentItem-header[data-id="d2"]', modifiers=["Control"])
+    await t.wait(400)
+    txt = await t.ev("() => document.querySelector('.Peek')?.innerText || ''")
+    check("Segundo" in txt and "hijo del segundo" in txt, f"vista rápida: {txt!r}")
+    check(await t.items() == ["en el primero"], "cambió el documento abierto")
+    if os.environ.get("TD_SHOTS"): await t.p.screenshot(path="/tmp/shot_peek.png")
+    await t.key("Escape")
+    await t.wait(300)
+    check(await t.ev("() => !document.querySelector('.Peek')"), "Esc no cerró la vista rápida")
+    await t.p.click('.DocumentItem-header[data-id="d2"]', modifiers=["Control"])
+    await t.wait(300)
+    await t.p.click(".Peek .Btn")
+    await t.wait(400)
+    check(await t.items() == ["contenido del segundo", "hijo del segundo"], f"Abrir no abrió: {await t.items()}")
+
+
+@test
+async def pasar_item_a_documento_nuevo(t):
+    await t.open(tree_doc())
+    await t.p.hover('.Node[data-id="h2"] > .Node-self')
+    await t.p.click('.Node[data-id="h2"] > .Node-self [data-action="menu"]', force=True)
+    await t.wait(150)
+    await t.p.click(".Menu-item >> text=Pasar a documento nuevo")
+    await t.wait(600)
+    s = await t.store()
+    got = [x["content"] for x in s]
+    check(len(got) == 4 and got[2].startswith("[hijo 2](treedots://doc/"), f"documento original: {got}")
+    titles = await t.ev("() => [...document.querySelectorAll('.DocumentItem-title')].map(e => e.textContent)")
+    check("hijo 2" in titles, f"no apareció el documento nuevo: {titles}")
+    await t.p.click(".node-link >> text=hijo 2")
+    await t.wait(500)
+    check(await t.items() == ["nieto"], f"el documento nuevo no tiene los hijos: {await t.items()}")
+
+
+@test
+async def corrector_ortografico_se_puede_apagar(t):
+    await t.open(simple_doc("hola"))
+    await t.edit("hola")
+    check(await t.ev("() => document.activeElement.spellcheck") is True, "el corrector no está activo por defecto")
+    await t.exit()
+    await t.ev("() => { treedots.settings.spellcheck = false; }")
+    await t.edit("hola")
+    check(await t.ev("() => document.activeElement.spellcheck") is False, "el corrector sigue activo")
+
+
+@test
+async def clic_en_punto_de_padre_colapsa(t):
+    await t.open(tree_doc())
+    await t.p.locator('.Node[data-id="p"] > .Node-self .Node-bullet').click()
+    await t.wait(150)
+    check(await t.items() == ["padre", "otro"], f"no colapsó: {await t.items()}")
+    await t.p.locator('.Node[data-id="p"] > .Node-self .Node-bullet').click()
+    await t.wait(150)
+    check(len(await t.items()) == 5, "no se expandió")
+
+
+@test
+async def clic_en_punto_de_hoja_hace_zoom(t):
+    await t.open(tree_doc())
+    await t.p.locator('.Node[data-id="h1"] > .Node-self .Node-bullet').click()
+    await t.wait(200)
+    title = await t.ev("() => document.querySelector('.Document-title, .Document-titleSelf').innerText")
+    check("hijo 1" in title, f"no hizo zoom: {title}")
+    crumbs = await t.ev("() => document.querySelector('.DocumentBreadcrumb').innerText")
+    check("Árbol" in crumbs and "padre" in crumbs, f"breadcrumb: {crumbs}")
+
+
+@test
+async def zoom_con_teclado_y_volver(t):
+    await t.open(tree_doc())
+    await t.edit("hijo 2")
+    await t.key("Control+BracketRight")
+    await t.wait(150)
+    check(await t.items() == ["nieto"], f"zoom: {await t.items()}")
+    await t.key("Control+BracketLeft")
+    await t.wait(150)
+    check(await t.items() == ["hijo 1", "hijo 2", "nieto"], f"Ctrl+[ debe subir un nivel: {await t.items()}")
+    await t.key("Control+BracketLeft")
+    await t.wait(150)
+    check(len(await t.items()) == 5, f"no volvió al documento: {await t.items()}")
+
+
+@test
+async def anidado_muy_profundo(t):
+    nodes = {}
+    parent = "d1"
+    for i in range(60):
+        nodes[f"z{i}"] = node(f"z{i}", "d1", parent, 1, f"nivel {i}")
+        parent = f"z{i}"
+    await t.open({"docs": [doc("d1", "Profundo")], "nodes": nodes, "images": {}, "settings": {}})
+    check(len(await t.items()) == 60, "no se dibujaron los 60 niveles")
+    # a 60 niveles el texto no entra: tiene que haber scroll horizontal para llegar (no quedar cortado)
+    r = await t.ev("""() => { const c = document.querySelector('.DocumentContainer'); c.scrollLeft = 1e9;
+        const last = [...document.querySelectorAll('.Node-renderedContent')].pop().getBoundingClientRect(), cr = c.getBoundingClientRect();
+        return [getComputedStyle(c).overflowX, last.left >= cr.left - 1 && last.left < cr.right, last.width]; }""")
+    check(r[0] == "auto" and r[1], f"el texto del nivel 60 queda fuera de la vista: {r}")
+    check(r[2] >= 100, f"el texto del nivel 60 quedó demasiado angosto: {r[2]}px")
+    await t.edit("nivel 59")
+    await t.key("Control+BracketRight")
+    await t.wait(200)
+    crumbs = await t.ev("() => document.querySelector('.DocumentBreadcrumb').scrollWidth <= document.querySelector('.DocumentBreadcrumb').clientWidth + 1")
+    check(crumbs, "el breadcrumb se desborda")
+
+
+@test
+async def seleccion_arrastrando_el_mouse(t):
+    await t.open(simple_doc("uno", "dos", "tres", "cuatro"))
+    a = await t.p.locator(".Document-children .Node-renderedContent").nth(0).bounding_box()
+    c = await t.p.locator(".Document-children .Node-renderedContent").nth(2).bounding_box()
+    await t.p.mouse.move(a["x"] + 10, a["y"] + 8)
+    await t.p.mouse.down()
+    for k in range(1, 11):
+        await t.p.mouse.move(a["x"] + 10, a["y"] + 8 + (c["y"] - a["y"]) * k / 10)
+    await t.p.mouse.up()
+    sel = await t.ev("() => window.treedots.outline.selection.length")
+    check(sel == 3, f"seleccionó {sel} ítems")
+
+
+@test
+async def ctrl_a_selecciona_texto_item_y_todo(t):
+    await t.open(simple_doc("uno", "dos", "tres"))
+    await t.edit("dos")
+    await t.key("Control+a")
+    check(await t.ev("() => window.treedots.outline.selection.length") == 0, "la primera Ctrl+A debe seleccionar texto")
+    await t.key("Control+a")
+    check(await t.ev("() => window.treedots.outline.selection.length") == 1, "la segunda Ctrl+A debe seleccionar el ítem")
+    await t.key("Control+a")
+    check(await t.ev("() => window.treedots.outline.selection.length") == 3, "la tercera Ctrl+A debe seleccionar todo")
+
+
+@test
+async def borrar_y_mover_una_seleccion(t):
+    await t.open(simple_doc("a", "b", "c", "d"))
+    await t.edit("b")
+    await t.key("Shift+ArrowDown")
+    check(await t.ev("() => window.treedots.outline.selection.length") == 2, "Shift+↓ no seleccionó 2")
+    await t.key("Tab")
+    s = await t.store()
+    check([x["depth"] for x in s] == [0, 1, 1, 0], f"Tab sobre la selección: {[x['depth'] for x in s]}")
+    await t.key("Delete")
+    s = await t.store()
+    check([x["content"] for x in s] == ["a", "d"], f"borrar selección: {[x['content'] for x in s]}")
+
+
+@test
+async def copiar_y_pegar_items(t):
+    await t.open(tree_doc())
+    await t.edit("padre")
+    await t.key("Escape")
+    await t.key("Control+c")
+    await t.edit("otro")
+    await t.key("End", "Enter")
+    # el portapapeles interno guarda el árbol: pegamos con el mismo texto
+    await t.ev("""() => { const dt = new DataTransfer(); dt.setData('text/plain', 'padre\\n    hijo 1\\n    hijo 2\\n        nieto');
+        document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }""")
+    await t.wait(150)
+    s = await t.store()
+    check(len(s) == 9, f"no se pegó el árbol completo ({len(s)} ítems)")
+
+
+@test
+async def menu_del_item_color_y_titulo(t):
+    await t.open(simple_doc("algo"))
+    await t.p.locator(".Document-children .Node-self").first.hover()
+    await t.p.locator('.Document-children .Node-self [data-action="menu"]').first.click()
+    await t.wait(150)
+    check(await t.ev("() => !!document.querySelector('.Menu')"), "no se abrió el menú")
+    await t.p.locator(".Menu-color").nth(2).click()
+    await t.wait(100)
+    s = await t.store()
+    check(s[0]["color"] == 3, f"color: {s[0]['color']}")
+    await t.p.locator(".Document-children .Node-self").first.hover()
+    await t.p.locator('.Document-children .Node-self [data-action="menu"]').first.click()
+    await t.p.locator(".Menu-heading").nth(0).click()
+    s = await t.store()
+    check(s[0]["heading"] == 1, f"título: {s[0]['heading']}")
+
+
+@test
+async def menu_del_item_entra_en_la_ventana(t):
+    await t.open(simple_doc(*[f"ítem {i}" for i in range(30)]), height=600)
+    last = t.p.locator(".Document-children .Node-self").nth(29)
+    await last.scroll_into_view_if_needed()
+    await last.hover()
+    await t.p.locator('.Document-children .Node-self [data-action="menu"]').nth(29).click()
+    await t.wait(150)
+    r = await t.ev("() => { const m = document.querySelector('.Menu').getBoundingClientRect(); return [m.top, m.bottom, innerHeight, document.querySelector('.Menu').scrollHeight > document.querySelector('.Menu').clientHeight]; }")
+    check(r[0] >= 0 and r[1] <= r[2], f"el menú se sale de la ventana: {r}")
+
+
+@test
+async def ordenar_hijos(t):
+    nodes = {"p": node("p", "d1", "d1", 1, "lista")}
+    for i, w in enumerate(["pera", "Ánana", "banana", "zapallo", "ajo"]):
+        nodes[f"k{i}"] = node(f"k{i}", "d1", "p", i + 1, w)
+    await t.open({"docs": [doc("d1", "Orden")], "nodes": nodes, "images": {}, "settings": {}})
+    await t.ev("() => window.treedots.outline.sortChildren('p', 'az')")
+    s = await t.store()
+    check([x["content"] for x in s[1:]] == ["ajo", "Ánana", "banana", "pera", "zapallo"], f"orden: {[x['content'] for x in s[1:]]}")
+
+
+@test
+async def filtro_ctrl_f(t):
+    await t.open(simple_doc("manzana roja", "pera", "manzana verde"))
+    await t.key("Control+f")
+    await t.type("manzana")
+    await t.wait(300)
+    check(await t.items() == ["manzana roja", "manzana verde"], f"filtro: {await t.items()}")
+    check(await t.ev("() => document.querySelectorAll('mark, .hit, .node-hit').length") >= 2, "no resaltó las coincidencias")
+    await t.key("Escape")
+    await t.wait(200)
+    check(len(await t.items()) == 3, "al cerrar el filtro no volvieron todos")
+
+
+@test
+async def busqueda_en_todos_los_documentos(t):
+    data = simple_doc("aguja en el primero", "nada")
+    data["docs"].append(doc("d2", "Segundo", 2))
+    data["nodes"]["x"] = node("x", "d2", "d2", 1, "otra aguja acá")
+    await t.open(data)
+    await t.key("Control+Shift+o")
+    await t.type("aguja")
+    await t.wait(400)
+    n = await t.ev("() => document.querySelectorAll('.Finder-item').length")
+    check(n == 2, f"resultados: {n}")
+    await t.p.locator(".Finder-item").nth(1).click()
+    await t.wait(300)
+    check(await t.ev("() => window.treedots.outline.store.id") == "d2", "no abrió el otro documento")
+
+
+# ================================================================ DOCUMENTOS Y BARRA LATERAL
+
+
+@test
+async def crear_documento_y_renombrar(t):
+    await t.open(simple_doc("x"))
+    await t.ev("() => window.treedots.newDoc('doc')")
+    await t.wait(200)
+    await t.type("Mi documento nuevo")
+    await t.key("Enter")
+    await t.wait(300)
+    names = await t.ev("() => [...document.querySelectorAll('.DocumentItem-title')].map(e => e.innerText)")
+    check("Mi documento nuevo" in names, f"sidebar: {names}")
+
+
+@test
+async def muchisimos_documentos_en_la_barra_lateral(t):
+    data = simple_doc("x")
+    for i in range(400):
+        data["docs"].append(doc(f"m{i}", f"Documento número {i:03d}", i + 2))
+    await t.open(data, height=700)
+    r = await t.ev("""() => { const c = document.querySelector('.Pane-content');
+        return { sh: c.scrollHeight, ch: c.clientHeight, oy: getComputedStyle(c).overflowY, rows: c.querySelectorAll('.DocumentItem-header').length,
+                 pageScroll: document.documentElement.scrollHeight > innerHeight + 1 }; }""")
+    check(r["rows"] == 401, f"filas: {r['rows']}")
+    check(r["sh"] > r["ch"] and r["oy"] in ("auto", "scroll"), f"la barra lateral no tiene scroll: {r}")
+    check(not r["pageScroll"], "la ventana entera se desborda")
+    await t.ev("() => document.querySelector('.Pane-content').scrollTop = 1e9")
+    await t.wait(100)
+    last = await t.ev("""() => { const rows = document.querySelectorAll('.DocumentItem-header'); const l = rows[rows.length - 1].getBoundingClientRect();
+        const c = document.querySelector('.Pane-content').getBoundingClientRect(); return l.bottom <= c.bottom + 1 && l.top >= c.top; }""")
+    check(last, "el último documento no se llega a ver con scroll")
+
+
+@test
+async def titulo_de_documento_larguisimo(t):
+    data = simple_doc("x", title="Un título larguísimo " * 20)
+    await t.open(data)
+    r = await t.ev("""() => { const e = document.querySelector('.DocumentItem-title'); const p = document.querySelector('.Pane');
+        return [e.scrollWidth > e.clientWidth, getComputedStyle(e).textOverflow, p.scrollWidth <= p.clientWidth + 1]; }""")
+    check(r[1] == "ellipsis", f"sin puntos suspensivos: {r}")
+    check(r[2], "el panel lateral se desborda a lo ancho")
+    ox = await t.visible_overflow_x(".DocumentContainer")
+    check(ox <= 0, f"el título del documento genera scroll horizontal ({ox}px)")
+
+
+@test
+async def carpetas_anidadas(t):
+    data = simple_doc("x")
+    data["docs"].append(doc("f1", "Carpeta", 2, kind="folder"))
+    data["docs"].append(doc("f2", "Subcarpeta", 1, parent="f1", kind="folder"))
+    data["docs"].append(doc("d3", "Adentro", 1, parent="f2"))
+    await t.open(data)
+    names = await t.ev("() => [...document.querySelectorAll('.DocumentItem-title')].filter(e => e.offsetParent).map(e => e.innerText)")
+    check(names == ["Prueba", "Carpeta", "Subcarpeta", "Adentro"], f"árbol de archivos: {names}")
+    await t.p.locator('.DocumentItem-header[data-id="f1"]').click()
+    await t.wait(150)
+    names = await t.ev("() => [...document.querySelectorAll('.DocumentItem-title')].filter(e => e.offsetParent).map(e => e.innerText)")
+    check(names == ["Prueba", "Carpeta"], f"no colapsó la carpeta: {names}")
+
+
+@test
+async def borrar_documento(t):
+    data = simple_doc("x")
+    data["docs"].append(doc("d2", "Borrame", 2))
+    await t.open(data)
+    await t.p.locator('.DocumentItem-header[data-id="d2"]').click(button="right")
+    await t.wait(150)
+    await t.p.locator(".Menu-item", has_text="Eliminar").first.click()
+    await t.wait(150)
+    btn = t.p.locator(".Modal .Btn.is-danger, .Modal .Btn.is-primary").first
+    if await btn.count():
+        await btn.click()
+    await t.wait(300)
+    names = await t.ev("() => [...document.querySelectorAll('.DocumentItem-title')].map(e => e.innerText)")
+    check("Borrame" not in names, f"no se borró: {names}")
+
+
+@test
+async def marcadores(t):
+    await t.open(tree_doc())
+    await t.ev("() => window.treedots.addBookmark('d1', 'n')")
+    await t.ev("() => window.treedots.togglePane('bookmarks')")
+    await t.wait(150)
+    rows = t.p.locator(".Pane-content .DocumentItem-header, .Pane-content [class*=Bookmark]")
+    check(await rows.count() >= 1, "no aparece el marcador")
+    await rows.first.click()
+    await t.wait(250)
+    check(await t.ev("() => window.treedots.outline.zoomId") == "n", "el marcador no lleva al ítem")
+
+
+@test
+async def muchisimos_tags_en_el_panel(t):
+    await t.open(simple_doc(*[f"ítem #etiqueta{i:03d}" for i in range(300)]), height=650)
+    await t.ev("() => window.treedots.togglePane('tags')")
+    await t.wait(300)
+    r = await t.ev("""() => { const c = document.querySelector('.Pane-content');
+        return [c.querySelectorAll('.TagItem').length, c.scrollHeight > c.clientHeight, getComputedStyle(c).overflowY]; }""")
+    check(r[0] == 300 and r[1] and r[2] in ("auto", "scroll"), f"panel de tags: {r}")
+
+
+@test
+async def ayuda_con_ventana_baja(t):
+    await t.open(simple_doc("x"), height=480)
+    await t.key("Control+Slash")
+    await t.wait(150)
+    r = await t.ev("""() => { const h = document.querySelector('.HelpPane'); const s = getComputedStyle(h);
+        const inner = [h, ...h.querySelectorAll('*')].find(e => ['auto', 'scroll'].includes(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight);
+        return [h.getBoundingClientRect().bottom <= innerHeight + 1, !!inner]; }""")
+    check(r[0] and r[1], f"la ayuda no entra o no tiene scroll: {r}")
+
+
+@test
+async def configuracion_con_ventana_baja(t):
+    await t.open(simple_doc("x"), width=900, height=420)
+    await t.key("Control+Comma")
+    await t.wait(150)
+    r = await t.ev("""() => { const m = document.querySelector('.Modal').getBoundingClientRect();
+        const body = document.querySelector('.Modal-body');
+        return [m.top >= 0, m.bottom <= innerHeight + 1, body.scrollHeight <= body.clientHeight + 1 || ['auto', 'scroll'].includes(getComputedStyle(body).overflowY)]; }""")
+    check(all(r), f"la configuración se sale de la ventana o no se puede recorrer: {r}")
+
+
+@test
+async def buscador_con_muchos_resultados(t):
+    await t.open(simple_doc(*[f"resultado número {i}" for i in range(400)]), height=600)
+    await t.key("Control+Shift+o")
+    await t.type("resultado")
+    await t.wait(400)
+    r = await t.ev("""() => { const m = document.querySelector('.Modal').getBoundingClientRect();
+        const list = [...document.querySelectorAll('.Modal *')].find(e => ['auto', 'scroll'].includes(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight);
+        return [document.querySelectorAll('.Finder-item').length, m.bottom <= innerHeight + 1, !!list]; }""")
+    check(r[0] >= 50 and r[1] and r[2], f"buscador con muchos resultados: {r}")
+
+
+# ================================================================ VOLUMEN Y TEXTOS EXTREMOS
+
+
+@test
+async def documento_con_5000_items(t):
+    nodes = {}
+    for i in range(500):
+        nodes[f"g{i}"] = node(f"g{i}", "d1", "d1", i + 1, f"grupo {i} con algo de **texto** #tag{i % 7}")
+        for j in range(9):
+            nodes[f"g{i}_{j}"] = node(f"g{i}_{j}", "d1", f"g{i}", j + 1, f"hijo {j} del grupo {i}")
+    t0 = time.time()
+    await t.open({"docs": [doc("d1", "Grande")], "nodes": nodes, "images": {}, "settings": {}})
+    took = time.time() - t0
+    n = await t.ev("() => document.querySelectorAll('.Document-children .Node').length")
+    check(n == 5000, f"se dibujaron {n} ítems")
+    check(took < 8, f"tardó {took:.1f} s en abrir")
+    t0 = time.time()
+    await t.edit("hijo 4 del grupo 250")
+    await t.key("End", "Enter")
+    await t.type("nuevo")
+    took = time.time() - t0
+    check(took < 2, f"escribir en un documento grande tardó {took:.1f} s")
+    sh = await t.ev("() => { const c = document.querySelector('.DocumentContainer'); return c.scrollHeight > c.clientHeight; }")
+    check(sh, "el documento grande no tiene scroll")
+
+
+@test
+async def texto_enorme_en_un_item(t):
+    big = ("palabra " * 4000).strip()
+    await t.open(simple_doc(big, "siguiente"))
+    ox = await t.visible_overflow_x(".DocumentContainer")
+    check(ox <= 0, f"texto largo genera scroll horizontal ({ox}px)")
+    await t.edit(0, "end")
+    await t.type(" fin")
+    await t.exit()
+    s = await t.store()
+    check(s[0]["content"].endswith("fin"), "no se pudo editar el final del texto largo")
+
+
+@test
+async def cadena_larguisima_sin_espacios(t):
+    await t.open(simple_doc("https://ejemplo.com/" + "x" * 600, "a" * 800))
+    ox = await t.visible_overflow_x(".DocumentContainer")
+    check(ox <= 0, f"una palabra/URL larguísima genera scroll horizontal ({ox}px)")
+
+
+@test
+async def unicode_emojis_y_acentos(t):
+    await t.open(simple_doc("ñandú 🎉 café — “comillas” 日本語 #añoNuevo"))
+    await t.edit(0)
+    await t.type(" ✓")
+    await t.exit()
+    s = await t.store()
+    check(s[0]["content"] == "ñandú 🎉 café — “comillas” 日本語 #añoNuevo ✓", f"texto: {s[0]['content']!r}")
+    check(await t.ev("() => document.querySelector('.node-tag').dataset.tag") == "#añonuevo", "tag con ñ")
+
+
+@test
+async def documento_vacio(t):
+    await t.open({"docs": [doc("d1", "Vacío")], "nodes": {}, "images": {}, "settings": {}})
+    n = await t.ev("() => document.querySelectorAll('.Document-children .Node').length")
+    check(n == 1, f"un documento vacío debe mostrar un ítem vacío para escribir (hay {n})")
+    await t.p.locator(".Document-children .Node-self").first.click()
+    await t.type("primero")
+    await t.exit()
+    s = await t.store()
+    check(any(x["content"] == "primero" for x in s), f"no se pudo escribir en un documento vacío: {s}")
+
+
+@test
+async def sin_documentos(t):
+    await t.open({"docs": [], "nodes": {}, "images": {}, "settings": {"welcomed": "true"}}, wait_store=False)
+    await t.wait(300)
+    check(await t.ev("() => !document.querySelector('.EmptyState').classList.contains('u-hidden')"), "no muestra el aviso de 'sin documentos'")
+    await t.p.get_by_text("Nuevo documento").last.click()
+    await t.wait(300)
+    check(await t.ev("() => !!(window.treedots.outline.store)"), "el botón no creó un documento")
+
+
+# ================================================================ ARCHIVOS
+
+
+async def insert_files(t, files, choice):
+    await t.edit(0)
+    async with t.p.expect_file_chooser() as fc:
+        await t.ev("() => window.treedots.outline.pickFiles()")
+    await (await fc.value).set_files([str(MEDIA / f) for f in files])
+    await t.wait(300)
+    if choice:
+        await t.p.get_by_text(choice).click()
+    await t.wait(300)
+    await t.exit()
+    await t.wait(300)
+
+
+@test
+async def archivos_en_la_app(t):
+    await t.open(simple_doc("archivos:"))
+    await insert_files(t, ["tono.wav", "clip.mp4", "manual.pdf", "datos.zip"], "en la app")
+    kinds = await t.ev("() => [...document.querySelectorAll('.node-image,.node-embed,.node-file')].map(e => e.className.split(' ').pop() + ':' + e.dataset.name)")
+    check(kinds == ["node-audio:tono.wav", "node-video:clip.mp4", "node-pdf:manual.pdf", "node-file:datos.zip"], f"tipos: {kinds}")
+    await t.p.wait_for_function("document.querySelector('.node-embed video').readyState >= 1", timeout=5000)
+
+
+@test
+async def archivos_como_adjunto_y_cambiar(t):
+    await t.open(simple_doc("archivos:"))
+    await insert_files(t, ["tono.wav"], "Adjuntar")
+    check(await t.ev("() => !!document.querySelector('.node-file')"), "no quedó como adjunto")
+    await t.p.locator(".node-file").click()
+    await t.p.get_by_text("Mostrar en la app").click()
+    await t.wait(200)
+    check(await t.ev("() => !!document.querySelector('.node-audio audio')"), "no cambió a reproductor")
+    await t.p.locator(".node-embed-caption").click()
+    await t.p.get_by_text("Quitar del ítem").click()
+    await t.wait(200)
+    s = await t.store()
+    check("tdimg" not in s[0]["content"], f"no se quitó: {s[0]['content']!r}")
+
+
+@test
+async def imagen_pegada(t):
+    await t.open(simple_doc("foto:"))
+    await t.edit(0)
+    await t.ev("""async () => { const c = document.createElement('canvas'); c.width = 40; c.height = 30; c.getContext('2d').fillRect(0, 0, 40, 30);
+        const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+        const dt = new DataTransfer(); dt.items.add(new File([blob], 'captura.png', { type: 'image/png' }));
+        document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }""")
+    await t.wait(400)
+    await t.exit()
+    check(await t.ev("() => { const i = document.querySelector('.node-image'); return i && i.naturalWidth; }") == 40, "la imagen pegada no se ve")
+
+
+@test
+async def video_desde_enlace_de_youtube(t):
+    await t.open(simple_doc("![YouTube](https://www.youtube.com/watch?v=dQw4w9WgXcQ) y ![x](https://e.com/a.mp3)"))
+    src = await t.ev("() => [...document.querySelectorAll('.node-embed iframe, .node-embed audio')].map(e => e.getAttribute('src'))")
+    check(src == ["https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ", "https://e.com/a.mp3"], f"embeds: {src}")
+
+
+# ================================================================ INTERFAZ
+
+
+@test
+async def tema_oscuro_persiste(t):
+    await t.open(simple_doc("x"))
+    await t.ev("() => window.treedots.toggleTheme()")
+    await t.wait(300)
+    await t.p.reload()
+    await t.p.wait_for_function("window.treedots && window.treedots.outline.store")
+    check(await t.ev("() => document.body.classList.contains('theme-dark')"), "el tema oscuro no persiste")
+    bg = await t.ev("() => getComputedStyle(document.body).backgroundColor")
+    check(bg != "rgb(255, 255, 255)", f"fondo: {bg}")
+
+
+@test
+async def zoom_de_la_interfaz(t):
+    await t.open(simple_doc("x"))
+    await t.key("Control+Equal")
+    check(await t.ev("() => document.documentElement.style.zoom") == "1.1", "Ctrl+= no acercó")
+    await t.key("Control+Minus", "Control+Minus")
+    check(await t.ev("() => document.documentElement.style.zoom") == "0.9", "Ctrl+- no alejó")
+    await t.key("Control+0")
+    check(await t.ev("() => document.documentElement.style.zoom") in ("1", ""), "Ctrl+0 no volvió al 100%")
+
+
+@test
+async def ayuda_y_configuracion(t):
+    await t.open(simple_doc("x"))
+    await t.key("Control+Slash")
+    await t.wait(150)
+    check(await t.ev("() => !document.querySelector('.HelpPane').classList.contains('u-hidden')"), "Ctrl+/ no abrió la ayuda")
+    await t.key("Control+Comma")
+    await t.wait(150)
+    check(await t.ev("() => !!document.querySelector('.Modal')"), "Ctrl+, no abrió la configuración")
+
+
+@test
+async def documento_corto_sin_scroll(t):
+    await t.open(simple_doc("a", "b"))
+    r = await t.ev("() => { const c = document.querySelector('.DocumentContainer'); return [c.scrollHeight, c.clientHeight]; }")
+    check(r[0] <= r[1], f"hay scroll sin necesidad: {r}")
+
+
+@test
+async def ventana_angosta(t):
+    await t.open(tree_doc(), width=660, height=500)
+    pw = await t.ev("() => document.documentElement.scrollWidth <= innerWidth + 1")
+    check(pw, "la ventana angosta se desborda a lo ancho")
+    ox = await t.visible_overflow_x(".DocumentContainer")
+    check(ox <= 0, f"el documento tiene scroll horizontal en ventana angosta ({ox}px)")
+
+
+@test
+async def exportar_markdown_y_opml(t):
+    await t.open(tree_doc())
+    md = await t.ev("() => window.treedots && import('./js/api.js').then(m => m.api.exportDoc('d1', 'd1', 'Árbol', 'markdown'))")
+    check("padre" in md and "nieto" in md, f"markdown: {md[:200]}")
+    opml = await t.ev("() => import('./js/api.js').then(m => m.api.exportDoc('d1', 'd1', 'Árbol', 'opml'))")
+    check('text="nieto"' in opml, f"opml: {opml[:200]}")
+
+
+# ---------------------------------------------------------------- ejecución
+
+
+def make_media():
+    """Archivos de prueba chicos (se generan una vez)."""
+    MEDIA.mkdir(exist_ok=True)
+    import struct, math, wave, zipfile
+    if not (MEDIA / "tono.wav").exists():
+        w = wave.open(str(MEDIA / "tono.wav"), "w")
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000)
+        w.writeframes(b"".join(struct.pack("<h", int(8000 * math.sin(2 * math.pi * 440 * i / 8000))) for i in range(8000)))
+        w.close()
+    if not (MEDIA / "datos.zip").exists():
+        with zipfile.ZipFile(MEDIA / "datos.zip", "w") as z:
+            z.writestr("hola.txt", "hola")
+    if not (MEDIA / "manual.pdf").exists():
+        pdf = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF"
+        (MEDIA / "manual.pdf").write_bytes(pdf)
+    check(MEDIA.joinpath("clip.mp4").exists(), "falta tests/e2e/media/clip.mp4")
+
+
+async def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    headed = "--headed" in sys.argv
+    make_media()
+    httpd, url = serve()
+    if OUT.exists():
+        shutil.rmtree(OUT)
+    selected = [f for f in TESTS if not args or any(a.lower() in f.__name__ for a in args)]
+    results = []
+    async with async_playwright() as pw:
+        browser = None
+        for opts in ({"channel": "chrome"}, {"channel": "msedge"}, {"executable_path": "/usr/bin/google-chrome"}, {}):
+            try:
+                browser = await pw.chromium.launch(headless=not headed, args=["--autoplay-policy=no-user-gesture-required"], **opts)
+                break
+            except Exception:
+                continue
+        if not browser:
+            print("No encontré Chrome/Edge ni Chromium de Playwright")
+            return 2
+        for fn in selected:
+            ctx = await browser.new_context()
+            page = await ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
+            t = T(page, url)
+            start = time.time()
+            try:
+                await asyncio.wait_for(fn(t), timeout=60)
+                check(not errors, "errores de JavaScript: " + " | ".join(errors[:3]))
+                results.append((fn.__name__, True, "", time.time() - start))
+                print(f"  OK    {fn.__name__}  ({time.time() - start:.1f}s)")
+            except Exception as e:
+                msg = str(e) if isinstance(e, Fail) else traceback.format_exception_only(type(e), e)[-1].strip()
+                if errors:
+                    msg += "  [JS: " + " | ".join(errors[:2]) + "]"
+                results.append((fn.__name__, False, msg, time.time() - start))
+                print(f"  FALLA {fn.__name__}: {msg[:300]}")
+                OUT.mkdir(exist_ok=True)
+                try:
+                    await page.screenshot(path=str(OUT / f"{fn.__name__}.png"))
+                except Exception:
+                    pass
+            await ctx.close()
+        await browser.close()
+    httpd.shutdown()
+    ok = sum(1 for r in results if r[1])
+    print(f"\n{ok}/{len(results)} pruebas OK")
+    (Path(__file__).resolve().parent / "resultado.json").write_text(
+        json.dumps([{"prueba": n, "ok": o, "detalle": m, "segundos": round(s, 2)} for n, o, m, s in results], ensure_ascii=False, indent=1),
+        encoding="utf-8")
+    return 0 if ok == len(results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))

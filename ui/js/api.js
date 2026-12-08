@@ -1,0 +1,159 @@
+// Puente con el backend en Rust (Tauri). Si se abre en un navegador común,
+// usa un backend simulado en localStorage para poder probar la interfaz.
+
+const tauri = window.__TAURI__;
+export const isTauri = !!(tauri && tauri.core);
+const isWindows = navigator.userAgent.includes('Windows');
+
+function invoke(cmd, args = {}, options) {
+  return tauri.core.invoke(cmd, args, options);
+}
+
+// ---------------- Backend simulado (solo para pruebas en navegador) ----------------
+const LS = 'treedots-mock';
+function mockLoad() {
+  try { return JSON.parse(localStorage.getItem(LS)) || null; } catch { return null; }
+}
+let mock = null;
+function mockDb() {
+  if (mock) return mock;
+  mock = mockLoad();
+  if (!mock) mock = { docs: [], nodes: {}, images: {}, settings: {} };
+  return mock;
+}
+function mockSave() { try { localStorage.setItem(LS, JSON.stringify(mock)); } catch (e) { console.warn(e); } }
+
+function download(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+const mockApi = {
+  async getInfo() { return { db_path: '(navegador: localStorage)', data_dir: '-', version: 'dev' }; },
+  async listDocs() { return mockDb().docs.slice().sort((a, b) => a.position - b.position); },
+  async saveDoc(doc) {
+    const db = mockDb(); const i = db.docs.findIndex(d => d.id === doc.id);
+    if (i >= 0) db.docs[i] = doc; else db.docs.push(doc); mockSave();
+  },
+  async deleteDoc(id) {
+    const db = mockDb(); const kill = new Set([id]); let grew = true;
+    while (grew) { grew = false; for (const d of db.docs) if (d.parent_id && kill.has(d.parent_id) && !kill.has(d.id)) { kill.add(d.id); grew = true; } }
+    db.docs = db.docs.filter(d => !kill.has(d.id));
+    for (const k in db.nodes) if (kill.has(db.nodes[k].doc_id)) delete db.nodes[k];
+    mockSave();
+  },
+  async loadDoc(docId) { return Object.values(mockDb().nodes).filter(n => n.doc_id === docId).sort((a, b) => a.position - b.position); },
+  async saveNodes(docId, upserts, deletes) {
+    const db = mockDb(); const now = Date.now(); const gap = window.__tdHistoryGap ?? 600000;
+    db.history ||= {};
+    for (const n of upserts) {
+      const old = db.nodes[n.id];
+      if (old && (old.content || old.note) && (old.content !== n.content || old.note !== n.note)) {
+        const h = (db.history[n.id] ||= []);
+        if (!h.length || now - h[0].ts >= gap) { h.unshift({ ts: now, content: old.content, note: old.note }); h.length = Math.min(h.length, 50); }
+      }
+      db.nodes[n.id] = n;
+    }
+    for (const id of deletes) { delete db.nodes[id]; if (db.history) delete db.history[id]; }
+    mockSave();
+  },
+  async nodeHistory(nodeId) { return (mockDb().history || {})[nodeId] || []; },
+  async autoBackup() { const db = mockDb(); db.backups = (db.backups || 0) + 1; mockSave(); return '(navegador) copia ' + db.backups; },
+  async pickFolder() { return null; },
+  async openFolder() {},
+  onQuickCapture(cb) { window.addEventListener('td-quick-capture', cb); },
+  async search(query) {
+    const db = mockDb(); const terms = query.toLowerCase().split(/\s+/).filter(Boolean); const out = [];
+    for (const d of db.docs) for (const n of Object.values(db.nodes)) {
+      if (n.doc_id !== d.id) continue;
+      const t = (n.content + '\n' + n.note).toLowerCase();
+      if (terms.every(x => t.includes(x))) out.push({ doc_id: d.id, doc_title: d.title, node_id: n.id, content: n.content, note: n.note });
+      if (out.length >= 500) return out;
+    }
+    return out;
+  },
+  async getSettings() { return Object.entries(mockDb().settings); },
+  async setSetting(key, value) { mockDb().settings[key] = value; mockSave(); },
+  async saveImage(id, mime, data) { mockDb().images[id] = `data:${mime};base64,${data}`; mockSave(); },
+  imageUrl(id) { return mockBlobs.get(id)?.url || (mockDb().images[id]) || ''; },
+  async saveBlob(id, file) {
+    mockBlobs.set(id, { url: URL.createObjectURL(file), name: file.name });
+    // los archivos chicos también quedan guardados para la próxima vez
+    if (file.size < 1.5e6) {
+      const r = new FileReader();
+      await new Promise(ok => { r.onload = ok; r.readAsDataURL(file); });
+      mockDb().images[id] = r.result; mockSave();
+    }
+  },
+  async pickFiles() { return null; },
+  async saveFileAs(id, name) {
+    const a = document.createElement('a'); a.href = this.imageUrl(id); a.download = name; a.click(); return name;
+  },
+  async openFile(id) { window.open(this.imageUrl(id), '_blank'); },
+  async exportDoc(docId, rootId, title, format) {
+    const nodes = await this.loadDoc(docId);
+    const kids = {}; nodes.forEach(n => (kids[n.parent_id] ||= []).push(n));
+    const lines = [];
+    const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const walk = (pid, d) => (kids[pid] || []).forEach(n => {
+      if (format === 'opml') lines.push(`${'  '.repeat(d + 2)}<outline text="${esc(n.content)}"${n.note ? ` _note="${esc(n.note)}"` : ''}>`);
+      else lines.push(`${'    '.repeat(d)}- ${n.content}`);
+      walk(n.id, d + 1);
+      if (format === 'opml') lines.push(`${'  '.repeat(d + 2)}</outline>`);
+    });
+    walk(rootId, 0);
+    if (format === 'opml') return `<?xml version="1.0" encoding="utf-8"?>\n<opml version="2.0">\n  <head><title>${esc(title)}</title></head>\n  <body>\n${lines.join('\n')}\n  </body>\n</opml>\n`;
+    return (format === 'markdown' ? `# ${title}\n\n` : '') + lines.join('\n') + '\n';
+  },
+  async saveTextFile(name, content) { download(name, content); return name; },
+  async exportBackup() {
+    const db = mockDb();
+    download('treedots-backup.json', JSON.stringify({ app: 'treedots', version: 1, exported_at: Date.now(), docs: db.docs, nodes: Object.values(db.nodes), images: [], settings: Object.entries(db.settings) }));
+    return 'treedots-backup.json';
+  },
+  async importBackup() { alert('Disponible en la app de escritorio'); return false; },
+  async importFile() { alert('Disponible en la app de escritorio'); return null; },
+  async copyDatabase() { alert('Disponible en la app de escritorio'); return null; },
+  async openDatabase() { alert('Disponible en la app de escritorio'); return null; },
+  async openUrl(url) { window.open(url, '_blank'); },
+};
+
+const mockBlobs = new Map();
+
+// ---------------- Backend real ----------------
+const tauriApi = {
+  getInfo: () => invoke('get_info'),
+  listDocs: () => invoke('list_docs'),
+  saveDoc: (doc) => invoke('save_doc', { doc }),
+  deleteDoc: (id) => invoke('delete_doc', { id }),
+  loadDoc: (docId) => invoke('load_doc', { docId }),
+  saveNodes: (docId, upserts, deletes) => invoke('save_nodes', { docId, upserts, deletes }),
+  search: (query) => invoke('search', { query }),
+  getSettings: () => invoke('get_settings'),
+  setSetting: (key, value) => invoke('set_setting', { key, value }),
+  saveImage: (id, mime, data) => invoke('save_image', { id, mime, data }),
+  saveBlob: async (id, file) => invoke('save_blob', new Uint8Array(await file.arrayBuffer()), {
+    headers: { 'x-id': id, 'x-mime': encodeURIComponent(file.type || ''), 'x-name': encodeURIComponent(file.name || '') },
+  }),
+  pickFiles: (imagesOnly = false) => invoke('pick_files', { imagesOnly }),
+  saveFileAs: (id, name) => invoke('save_file_as', { id, name }),
+  openFile: (id, name) => invoke('open_file', { id, name }),
+  imageUrl: (id) => isWindows ? `http://tdimg.localhost/${id}` : `tdimg://localhost/${id}`,
+  exportDoc: (docId, rootId, title, format) => invoke('export_doc', { docId, rootId, title, format }),
+  saveTextFile: (defaultName, content, ext) => invoke('save_text_file', { defaultName, content, ext }),
+  exportBackup: () => invoke('export_backup'),
+  importBackup: () => invoke('import_backup'),
+  importFile: () => invoke('import_file'),
+  copyDatabase: () => invoke('copy_database'),
+  openDatabase: (create) => invoke('open_database', { create }),
+  nodeHistory: (nodeId) => invoke('node_history', { nodeId }),
+  autoBackup: (dir, keep) => invoke('auto_backup', { dir: dir || null, keep }),
+  pickFolder: () => invoke('pick_folder'),
+  openFolder: (path) => invoke('open_folder', { path }),
+  onQuickCapture: (cb) => tauri.event.listen('quick-capture', cb),
+  openUrl: (url) => tauri.opener ? tauri.opener.openUrl(url) : invoke('plugin:opener|open_url', { url }),
+};
+
+export const api = isTauri ? tauriApi : mockApi;

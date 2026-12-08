@@ -1,0 +1,1150 @@
+// treedots — arranque de la interfaz, panel lateral, ajustes, ayuda y atajos globales.
+import { api, isTauri } from './api.js';
+import { icons } from './icons.js';
+import { DocStore, uid } from './store.js';
+import { Outline } from './outline.js';
+import { plain, extractTags, mdHeading, render } from './markup.js';
+import { drawMermaidIn } from './mermaid.js';
+import { openPalette, startAutoBackup, backupSettingsRows, toggleFocus, openJournal, quickCapture, exportHtml, printPdf, openWelcome, templateSettingsRows, useTemplate, removeTemplate, checkForUpdates, startUpdateChecks } from './features.js';
+import { h, showMenu, isMenuOpen, modal, confirmDialog, toast, tooltip, lightbox } from './ui.js';
+
+const isMac = navigator.platform.includes('Mac');
+const mod = (e) => (isMac ? e.metaKey : e.ctrlKey);
+
+const FONT_SIZES = {
+  small: { fs: 14, lh: 18, note: 13, noteLh: 16, title: 24, titleLh: 30, small: 13, bullet: 20 },
+  medium: { fs: 16, lh: 20, note: 14, noteLh: 17, title: 26, titleLh: 32, small: 14, bullet: 21 },
+  normal: { fs: 18, lh: 22, note: 15, noteLh: 18, title: 28, titleLh: 34, small: 16, bullet: 22 },
+  large: { fs: 20, lh: 25, note: 17, noteLh: 21, title: 31, titleLh: 38, small: 17, bullet: 24 },
+};
+const FONTS = {
+  default: 'Whitney, "Source Sans 3", "Segoe UI", sans-serif',
+  source: '"Source Sans 3", "Segoe UI", sans-serif',
+  segoe: '"Segoe UI", "Source Sans 3", sans-serif',
+  system: 'system-ui, -apple-system, "Segoe UI", sans-serif',
+  serif: 'Georgia, "Times New Roman", serif',
+};
+
+class App {
+  constructor() {
+    this.docs = [];
+    this.store = null;
+    this.stores = new Map();
+    this.settings = { theme: 'light', fontSize: 'normal', font: 'default', showChecked: true, paneWidth: 230, pane: 'files', paneOpen: true, lastDoc: null, zooms: {}, bookmarks: [], threading: true, spellcheck: true };
+    this.paneEl = document.getElementById('pane');
+    this.paneContent = this.paneEl.querySelector('.Pane-content');
+    this.ribbon = document.getElementById('ribbon');
+    this.status = document.getElementById('status');
+    this.help = document.getElementById('help');
+    this.saveState = 'saved';
+    this.tagCache = null;
+  }
+
+  async init() {
+    try {
+      const rows = await api.getSettings();
+      for (const [k, v] of rows) { try { this.settings[k] = JSON.parse(v); } catch { this.settings[k] = v; } }
+    } catch (e) { console.error(e); }
+    this.applyAppearance();
+    this.applyZoom();
+    this.outline = new Outline(this);
+    this.buildRibbon();
+    this.buildStatus();
+    this.bindGlobalKeys();
+    this.bindPaneResize();
+    await this.reloadDocs();
+    if (!this.docs.length && !this.settings.welcomed) {
+      this.setSetting('welcomed', true);
+      try { await openWelcome(this); } catch (e) { console.error(e); }
+    }
+    const first = this.docs.find(d => d.id === this.settings.lastDoc && d.kind === 'doc') || this.docs.find(d => d.kind === 'doc');
+    if (this.store) { /* ya abierto (bienvenida) */ }
+    else if (first) await this.openDoc(first.id);
+    else this.showEmpty();
+    this.renderPane();
+    startAutoBackup(this);
+    startUpdateChecks(this);
+    try { api.onQuickCapture(() => quickCapture(this)); } catch (e) { console.warn(e); }
+    window.addEventListener('beforeunload', () => { if (this.store) this.store.flush(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.store) this.store.flush(); });
+  }
+
+  setSetting(key, value) {
+    this.settings[key] = value;
+    api.setSetting(key, JSON.stringify(value)).catch(console.error);
+  }
+
+  // ---------------- Apariencia ----------------
+
+  applyAppearance() {
+    const s = this.settings;
+    document.body.classList.toggle('theme-dark', s.theme === 'dark');
+    document.body.classList.toggle('theme-light', s.theme !== 'dark');
+    document.body.classList.toggle('has-threading', s.threading !== false);
+    document.getElementById('hl-theme').href = s.theme === 'dark' ? 'vendor/hl-dark.css' : 'vendor/hl-light.css';
+    const f = FONT_SIZES[s.fontSize] || FONT_SIZES.normal;
+    const root = document.documentElement.style;
+    root.setProperty('--fs', f.fs + 'px'); root.setProperty('--lh', f.lh + 'px');
+    root.setProperty('--note-fs', f.note + 'px'); root.setProperty('--note-lh', f.noteLh + 'px');
+    root.setProperty('--title-fs', f.title + 'px'); root.setProperty('--title-lh', f.titleLh + 'px');
+    root.setProperty('--small-fs', f.small + 'px'); root.setProperty('--bullet', f.bullet + 'px');
+    root.setProperty('--font', FONTS[s.font] || FONTS.default);
+    this.paneEl.style.width = (s.paneWidth || 230) + 'px';
+    this.paneEl.classList.toggle('is-collapsed', !s.paneOpen);
+    document.getElementById('pane-resizer').classList.toggle('is-hidden', !s.paneOpen);
+    if (this.ribbonButtons) this.updateRibbon();
+  }
+
+  /** Zoom general de la ventana (dir: 1 acercar, -1 alejar, 0 restablecer). */
+  zoomUi(dir) {
+    const steps = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
+    const cur = Number(this.settings.uiZoom) || 1;
+    let i = steps.findIndex(s => Math.abs(s - cur) < 0.001);
+    if (i < 0) i = steps.indexOf(1);
+    const next = dir === 0 ? 1 : steps[Math.max(0, Math.min(steps.length - 1, i + dir))];
+    this.setSetting('uiZoom', next);
+    this.applyZoom(true);
+  }
+
+  applyZoom(announce = false) {
+    const z = Number(this.settings.uiZoom) || 1;
+    const wv = window.__TAURI__ && window.__TAURI__.webview;
+    if (wv && wv.getCurrentWebview) {
+      wv.getCurrentWebview().setZoom(z).catch(() => { document.documentElement.style.zoom = z; });
+    } else {
+      document.documentElement.style.zoom = z;
+    }
+    if (announce) toast(`Zoom ${Math.round(z * 100)}%`, 900);
+  }
+
+  toggleTheme() {
+    this.setSetting('theme', this.settings.theme === 'dark' ? 'light' : 'dark');
+    this.applyAppearance();
+  }
+
+  // ---------------- Barra lateral (ribbon) ----------------
+
+  buildRibbon() {
+    const top = this.ribbon.querySelector('.Ribbon-top');
+    const bottom = this.ribbon.querySelector('.Ribbon-bottom');
+    const btn = (icon, title, action, key) => {
+      const b = h('div', { class: 'RibbonButton', html: icons[icon] });
+      b.addEventListener('click', (e) => action(e, b));
+      tooltip(b, title);
+      if (key) this.ribbonButtons[key] = b;
+      return b;
+    };
+    this.ribbonButtons = {};
+    const brand = btn('logo', 'treedots · Guía de bienvenida', () => openWelcome(this), null);
+    brand.classList.add('RibbonBrand');
+    top.append(brand,
+      btn('files', 'Archivos (Ctrl+Shift+F)', () => this.togglePane('files'), 'files'),
+      btn('star', 'Marcadores (Ctrl+Shift+B)', () => this.togglePane('bookmarks'), 'bookmarks'),
+      btn('tag', 'Tags', () => this.togglePane('tags'), 'tags'),
+      btn('headings', 'Índice del documento (Ctrl+Shift+I)', () => this.togglePane('index'), 'index'),
+      btn('template', 'Plantillas', () => this.togglePane('templates'), 'templates'),
+      btn('search', 'Buscar en todos los documentos (Ctrl+Shift+O)', () => this.itemFinder(''), null),
+      btn('journal', 'Diario: hoy (Ctrl+Shift+J)', () => openJournal(this), null),
+      btn('command', 'Comandos (Ctrl+Shift+P)', () => openPalette(this), null),
+    );
+    bottom.append(
+      btn('help', 'Atajos y formato (Ctrl+/)', () => this.toggleHelp(), 'help'),
+      btn('database', 'Datos: exportar, importar, copia de seguridad', (e, b) => this.dataMenu(b.getBoundingClientRect()), null),
+      btn(this.settings.theme === 'dark' ? 'sun' : 'moon', 'Cambiar tema claro/oscuro', () => this.toggleTheme(), 'theme'),
+      btn('gear', 'Configuración (Ctrl+,)', () => this.openSettings(), null),
+    );
+    this.updateRibbon();
+  }
+
+  updateRibbon() {
+    const b = this.ribbonButtons;
+    for (const k of ['files', 'bookmarks', 'tags', 'index', 'templates']) b[k] && b[k].classList.toggle('is-active', this.settings.paneOpen && this.settings.pane === k);
+    b.help && b.help.classList.toggle('is-active', !this.help.classList.contains('u-hidden'));
+    if (b.theme) b.theme.innerHTML = this.settings.theme === 'dark' ? icons.sun : icons.moon;
+  }
+
+  togglePane(which) {
+    if (this.settings.paneOpen && this.settings.pane === which) this.setSetting('paneOpen', false);
+    else { this.setSetting('paneOpen', true); this.setSetting('pane', which); }
+    this.applyAppearance();
+    this.renderPane();
+  }
+
+  bindPaneResize() {
+    const rz = document.getElementById('pane-resizer');
+    rz.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      const startX = e.clientX, startW = this.paneEl.getBoundingClientRect().width;
+      const move = (ev) => { const w = Math.max(160, Math.min(500, startW + ev.clientX - startX)); this.paneEl.style.width = w + 'px'; };
+      const up = () => {
+        document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+        this.setSetting('paneWidth', Math.round(this.paneEl.getBoundingClientRect().width));
+      };
+      document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+    });
+  }
+
+  // ---------------- Panel: archivos / marcadores / tags ----------------
+
+  async reloadDocs() {
+    this.docs = await api.listDocs();
+  }
+
+  renderPane() {
+    const pane = this.settings.pane;
+    const header = this.paneEl.querySelector('.Pane-headerText');
+    const tb = this.paneEl.querySelector('.Pane-headerToolbar');
+    tb.innerHTML = '';
+    const tbtn = (icon, title, fn) => { const b = h('span', { class: 'Pane-headerButton', html: icons[icon], onclick: fn }); tooltip(b, title); return b; };
+    if (pane === 'bookmarks') {
+      header.textContent = 'Marcadores';
+      tb.append(tbtn('collapsePane', 'Ocultar panel', () => this.togglePane('bookmarks')));
+      this.renderBookmarks();
+    } else if (pane === 'index') {
+      header.textContent = 'Índice';
+      tb.append(tbtn('collapsePane', 'Ocultar panel (Ctrl+Shift+I)', () => this.togglePane('index')));
+      this.renderIndex();
+    } else if (pane === 'templates') {
+      header.textContent = 'Plantillas';
+      tb.append(tbtn('collapsePane', 'Ocultar panel', () => this.togglePane('templates')));
+      this.renderTemplates();
+    } else if (pane === 'tags') {
+      header.textContent = 'Tags';
+      tb.append(tbtn('collapsePane', 'Ocultar panel', () => this.togglePane('tags')));
+      this.renderTags();
+    } else {
+      header.textContent = 'Mis archivos';
+      tb.append(
+        tbtn('plus', 'Nuevo documento', () => this.newDoc('doc')),
+        tbtn('newFolder', 'Nueva carpeta', () => this.newDoc('folder')),
+        tbtn('search', 'Buscar archivo (Ctrl+O)', () => this.fileFinder()),
+        tbtn('collapsePane', 'Ocultar panel (Ctrl+Shift+F)', () => this.togglePane('files')),
+      );
+      this.renderFiles();
+    }
+  }
+
+  childrenDocs(parentId) {
+    return this.docs.filter(d => (d.parent_id || null) === (parentId || null)).sort((a, b) => a.position - b.position);
+  }
+
+  renderFiles() {
+    const c = this.paneContent;
+    c.innerHTML = '';
+    const walk = (parentId, depth) => {
+      for (const d of this.childrenDocs(parentId)) {
+        const isFolder = d.kind === 'folder';
+        const row = h('div', { class: 'DocumentItem-header' + (this.store && this.store.id === d.id ? ' is-active' : ''), 'data-id': d.id, draggable: 'true', title: isFolder ? null : 'Clic: abrir · Ctrl+clic: vista rápida a la derecha', style: { paddingLeft: (6 + depth * 16) + 'px' } },
+          h('span', { class: 'DocumentItem-arrow' + (d.collapsed ? ' is-collapsed' : ''), html: isFolder ? icons.arrowDown : '' }),
+          h('span', { class: 'DocumentItem-icon', html: isFolder ? (d.collapsed ? icons.folder : icons.folderOpen) : icons.doc }),
+          h('span', { class: 'DocumentItem-title', text: d.title || 'Sin título' }),
+          h('span', { class: 'DocumentItem-menuTrigger', html: icons.more }));
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('.DocumentItem-menuTrigger')) { this.docMenu(d, e.target.closest('.DocumentItem-menuTrigger').getBoundingClientRect()); return; }
+          if (row.querySelector('input')) return;
+          if (isFolder) { d.collapsed = !d.collapsed; api.saveDoc(d); this.renderFiles(); }
+          else if (e.ctrlKey || e.metaKey) this.peekDoc(d.id);
+          else this.openDoc(d.id);
+        });
+        row.addEventListener('dblclick', (e) => { e.preventDefault(); this.inlineRename(d, row); });
+        row.addEventListener('contextmenu', (e) => { e.preventDefault(); this.docMenu(d, { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }); });
+        this.bindDocDrag(row, d);
+        c.append(row);
+        if (isFolder && !d.collapsed) walk(d.id, depth + 1);
+      }
+    };
+    walk(null, 0);
+    if (!this.docs.length) c.append(h('div', { class: 'PaneEmpty', text: 'No hay documentos. Creá uno con el botón +.' }));
+  }
+
+  bindDocDrag(row, d) {
+    row.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/treedots-doc', d.id); e.dataTransfer.effectAllowed = 'move'; });
+    const clear = () => row.classList.remove('is-dragover', 'is-dropbefore', 'is-dropafter');
+    row.addEventListener('dragover', (e) => {
+      if (![...e.dataTransfer.types].includes('text/treedots-doc')) return;
+      e.preventDefault();
+      clear();
+      const r = row.getBoundingClientRect();
+      const y = e.clientY - r.top;
+      if (d.kind === 'folder' && y > r.height * 0.25 && y < r.height * 0.75) row.classList.add('is-dragover');
+      else row.classList.add(y < r.height / 2 ? 'is-dropbefore' : 'is-dropafter');
+    });
+    row.addEventListener('dragleave', clear);
+    row.addEventListener('drop', async (e) => {
+      const id = e.dataTransfer.getData('text/treedots-doc');
+      const mode = row.classList.contains('is-dragover') ? 'inside' : row.classList.contains('is-dropbefore') ? 'before' : 'after';
+      clear();
+      if (!id || id === d.id) return;
+      e.preventDefault();
+      const moving = this.docs.find(x => x.id === id);
+      // evitar meter una carpeta dentro de sí misma
+      let p = d.id; while (p) { if (p === id) return; p = (this.docs.find(x => x.id === p) || {}).parent_id; }
+      if (mode === 'inside') {
+        moving.parent_id = d.id;
+        moving.position = (Math.max(0, ...this.childrenDocs(d.id).map(x => x.position)) + 1);
+        d.collapsed = false; await api.saveDoc(d);
+      } else {
+        moving.parent_id = d.parent_id || null;
+        const sibs = this.childrenDocs(moving.parent_id).filter(x => x.id !== id);
+        const idx = sibs.indexOf(d) + (mode === 'after' ? 1 : 0);
+        sibs.splice(idx, 0, moving);
+        for (let i = 0; i < sibs.length; i++) { if (sibs[i].position !== i + 1 || sibs[i] === moving) { sibs[i].position = i + 1; await api.saveDoc(sibs[i]); } }
+      }
+      await api.saveDoc(moving);
+      this.renderFiles();
+    });
+  }
+
+  inlineRename(d, row) {
+    const t = row.querySelector('.DocumentItem-title');
+    const input = h('input', { value: d.title });
+    t.innerHTML = ''; t.append(input);
+    input.focus(); input.select();
+    const done = (save) => {
+      if (save && input.value.trim() !== d.title) this.renameDoc(d, input.value.trim());
+      else this.renderFiles();
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(true); } if (e.key === 'Escape') { e.preventDefault(); done(false); } e.stopPropagation(); });
+    input.addEventListener('blur', () => done(true));
+  }
+
+  renameDoc(d, title, { fromTitle = false } = {}) {
+    d.title = title;
+    const local = this.docs.find(x => x.id === d.id);
+    if (local && local !== d) local.title = title;
+    clearTimeout(this.renameTimer);
+    this.renameTimer = setTimeout(() => api.saveDoc(local || d).catch(console.error), fromTitle ? 400 : 0);
+    if (!fromTitle) {
+      if (this.store && this.store.id === d.id && this.outline) this.outline.renderAll();
+    }
+    if (this.settings.pane === 'files') {
+      const row = this.paneContent.querySelector(`.DocumentItem-header[data-id="${d.id}"] .DocumentItem-title`);
+      if (row && !row.querySelector('input')) row.textContent = title || 'Sin título';
+      else if (!fromTitle) this.renderFiles();
+    }
+    this.updateTitle();
+  }
+
+  docMenu(d, rect) {
+    const isFolder = d.kind === 'folder';
+    showMenu([
+      !isFolder ? { label: 'Abrir', icon: 'doc', action: () => this.openDoc(d.id) } : null,
+      !isFolder ? { label: 'Vista rápida a la derecha', icon: 'open', shortcut: 'Ctrl+clic', action: () => this.peekDoc(d.id) } : null,
+      { label: 'Renombrar', icon: 'note', action: () => { const row = this.paneContent.querySelector(`.DocumentItem-header[data-id="${d.id}"]`); if (row) this.inlineRename(d, row); } },
+      isFolder ? { label: 'Nuevo documento aquí', icon: 'plus', action: () => this.newDoc('doc', d.id) } : null,
+      isFolder ? { label: 'Nueva carpeta aquí', icon: 'newFolder', action: () => this.newDoc('folder', d.id) } : null,
+      !isFolder ? { label: 'Duplicar', icon: 'copy', action: () => this.duplicateDoc(d) } : null,
+      !isFolder ? { label: 'Exportar…', icon: 'export', action: () => this.exportDialog(d, d.id) } : null,
+      !isFolder ? { label: 'Exportar a HTML', icon: 'export', action: () => exportHtml(this, d.id) } : null,
+      !isFolder ? { label: 'Imprimir o guardar como PDF', icon: 'export', action: () => printPdf(this, d.id) } : null,
+      '-',
+      { label: 'Eliminar', icon: 'trash', action: () => this.deleteDoc(d) },
+    ], rect);
+  }
+
+  async newDoc(kind, parentId = null) {
+    const sibs = this.childrenDocs(parentId);
+    const d = { id: uid(), parent_id: parentId, kind, title: kind === 'folder' ? 'Nueva carpeta' : 'Sin título', position: (Math.max(0, ...sibs.map(x => x.position)) + 1), collapsed: false, created: Date.now(), modified: Date.now() };
+    await api.saveDoc(d);
+    if (parentId) { const p = this.docs.find(x => x.id === parentId); if (p && p.collapsed) { p.collapsed = false; await api.saveDoc(p); } }
+    await this.reloadDocs();
+    if (!this.settings.paneOpen || this.settings.pane !== 'files') { this.setSetting('paneOpen', true); this.setSetting('pane', 'files'); this.applyAppearance(); }
+    if (kind === 'doc') {
+      await this.openDoc(d.id);
+      this.renderPane();
+      // editar el título directamente
+      this.outline.edit(d.id, 'content', 0, d.title.length);
+    } else {
+      this.renderPane();
+      const row = this.paneContent.querySelector(`.DocumentItem-header[data-id="${d.id}"]`);
+      if (row) this.inlineRename(this.docs.find(x => x.id === d.id), row);
+    }
+  }
+
+  async duplicateDoc(d) {
+    const nodes = await api.loadDoc(d.id);
+    const nd = { ...d, id: uid(), title: d.title + ' (copia)', position: d.position + 0.5, created: Date.now(), modified: Date.now() };
+    const map = new Map(nodes.map(n => [n.id, uid()]));
+    const copies = nodes.map(n => ({ ...n, id: map.get(n.id), doc_id: nd.id, parent_id: n.parent_id === d.id ? nd.id : map.get(n.parent_id) || nd.id }));
+    await api.saveDoc(nd);
+    await api.saveNodes(nd.id, copies, []);
+    await this.reloadDocs();
+    this.renderPane();
+    toast('Documento duplicado');
+  }
+
+  async deleteDoc(d) {
+    const ok = await confirmDialog(d.kind === 'folder' ? `¿Eliminar la carpeta "${d.title}" y todo su contenido?` : `¿Eliminar el documento "${d.title}"?`, { okLabel: 'Eliminar', danger: true });
+    if (!ok) return;
+    if (this.store) await this.store.flush();
+    await api.deleteDoc(d.id);
+    this.stores.delete(d.id);
+    await this.reloadDocs();
+    if (this.store && !this.docs.some(x => x.id === this.store.id)) {
+      this.store = null;
+      const next = this.docs.find(x => x.kind === 'doc');
+      if (next) await this.openDoc(next.id); else this.showEmpty();
+    }
+    this.settings.bookmarks = (this.settings.bookmarks || []).filter(b => this.docs.some(x => x.id === b.doc));
+    this.setSetting('bookmarks', this.settings.bookmarks);
+    this.renderPane();
+  }
+
+  renderBookmarks() {
+    const c = this.paneContent;
+    c.innerHTML = '';
+    const bms = this.settings.bookmarks || [];
+    if (!bms.length) { c.append(h('div', { class: 'PaneEmpty', text: 'Sin marcadores. Usá "Agregar a marcadores" en el menú de un ítem.' })); return; }
+    bms.forEach((b, i) => {
+      const row = h('div', { class: 'DocumentItem-header', title: 'Clic: ir · Ctrl+clic: vista rápida a la derecha', style: { paddingLeft: '10px' } },
+        h('span', { class: 'DocumentItem-icon', html: icons.star }),
+        h('span', { class: 'DocumentItem-title', text: b.title }),
+        h('span', { class: 'DocumentItem-menuTrigger', html: icons.more }));
+      row.addEventListener('click', (e) => {
+        if (e.target.closest('.DocumentItem-menuTrigger')) {
+          showMenu([{ label: 'Quitar marcador', icon: 'trash', action: () => { bms.splice(i, 1); this.setSetting('bookmarks', bms); this.renderBookmarks(); } }], e.target.closest('.DocumentItem-menuTrigger').getBoundingClientRect());
+          return;
+        }
+        if (e.ctrlKey || e.metaKey) this.peekDoc(b.doc, b.node);
+        else this.goTo(b.doc, b.node, { zoom: true });
+      });
+      c.append(row);
+    });
+  }
+
+  renderTemplates() {
+    const c = this.paneContent;
+    c.innerHTML = '';
+    c.dataset.view = 'templates';
+    const list = this.settings.templates || [];
+    if (!list.length) { c.append(h('div', { class: 'PaneEmpty', text: 'Sin plantillas. En el menú del punto de un ítem elegí "Guardar como plantilla": sus hijos se copian cada vez que la uses.' })); return; }
+    list.forEach((t) => {
+      const d = this.docs.find(x => x.id === t.doc);
+      const row = h('div', { class: 'DocumentItem-header TemplateItem', title: 'Clic: usar en el documento abierto' },
+        h('span', { class: 'DocumentItem-icon', html: icons.template }),
+        h('span', { class: 'TemplateItem-text' },
+          h('span', { class: 'DocumentItem-title', text: t.name }),
+          h('span', { class: 'TemplateItem-sub', text: '/' + t.name.split(/\s+/)[0].toLowerCase() + (d ? ' · ' + (d.title || 'Sin título') : '') })),
+        h('span', { class: 'DocumentItem-menuTrigger', html: icons.more, title: 'Opciones' }));
+      row.addEventListener('mousedown', (e) => e.preventDefault()); // no saca el foco del ítem que se edita
+      row.addEventListener('click', (e) => {
+        const trig = e.target.closest('.DocumentItem-menuTrigger');
+        if (trig) {
+          showMenu([
+            { label: 'Usar en el documento abierto', icon: 'plus', action: () => useTemplate(this, t) },
+            { label: 'Ir a la plantilla', icon: 'zoomIn', action: () => this.goTo(t.doc, t.node, { zoom: true }) },
+            '-',
+            { label: 'Quitar de plantillas', icon: 'trash', action: () => removeTemplate(this, t.node) },
+          ], trig.getBoundingClientRect());
+          return;
+        }
+        useTemplate(this, t);
+      });
+      c.append(row);
+    });
+  }
+
+  addBookmark(docId, nodeId) {
+    const store = this.stores.get(docId);
+    const n = store && store.get(nodeId);
+    const title = n ? (plain(n.content).trim() || 'Ítem') : 'Ítem';
+    const bms = this.settings.bookmarks || [];
+    if (bms.some(b => b.node === nodeId)) { toast('Ya está en marcadores'); return; }
+    bms.push({ doc: docId, node: nodeId, title: title.slice(0, 80) });
+    this.setSetting('bookmarks', bms);
+    toast('Agregado a marcadores');
+    if (this.settings.pane === 'bookmarks') this.renderBookmarks();
+  }
+
+  async allTags(force = false) {
+    if (!this.tagCache || force || Date.now() - this.tagCache.time > 30000) {
+      const map = new Map();
+      try {
+        // un ítem con # y @ aparece en las dos búsquedas: contarlo una sola vez
+        const seen = new Set();
+        for (const q of ['#', '@']) for (const r of await api.search(q)) {
+          const key = r.doc_id + '/' + r.node_id;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          extractTags(r.content, map); extractTags(r.note, map);
+        }
+      } catch { /* nada */ }
+      this.tagCache = { time: Date.now(), map };
+    }
+    // fusionar con los tags del documento actual (cambios recientes sin guardar)
+    const merged = new Map(this.tagCache.map);
+    if (this.outline) {
+      const local = this.outline.collectTags(new Map());
+      for (const [k, v] of local) if (!merged.has(k)) merged.set(k, v);
+    }
+    return merged;
+  }
+
+  async renderTags() {
+    const c = this.paneContent;
+    c.innerHTML = '';
+    if (this.store) await this.store.flush();
+    const tags = await this.allTags(true);
+    const list = [...tags.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es'));
+    if (!list.length) { c.append(h('div', { class: 'PaneEmpty', text: 'Todavía no hay tags. Escribí #algo o @alguien en un ítem.' })); return; }
+    for (const [t, n] of list) {
+      const row = h('div', { class: 'TagItem' }, h('span', { text: t }), h('span', { class: 'TagItem-count', text: n }));
+      row.addEventListener('click', () => this.itemFinder(t));
+      c.append(row);
+    }
+  }
+
+  // ---------------- Índice (cabeceras del documento) ----------------
+
+  renderIndexSoon() {
+    clearTimeout(this.indexTimer);
+    this.indexTimer = setTimeout(() => { if (this.settings.paneOpen && this.settings.pane === 'index') this.renderIndex(); }, 300);
+  }
+
+  renderIndex() {
+    const c = this.paneContent;
+    const s = this.store;
+    const out = this.outline;
+    const list = [];
+    // ítem actual: el que se edita o la raíz del zoom; el índice marca la cabecera que lo contiene
+    const cur = out && out.editing ? out.editing.id : (out && out.rootId !== (s && s.id) ? out.rootId : null);
+    let current = null;
+    if (s) {
+      const walk = (pid, depth) => {
+        for (const id of s.children(pid)) {
+          const n = s.get(id);
+          const [md, text] = mdHeading(n.content);
+          const level = n.heading || md;
+          if (level) list.push({ id, level, title: plain(text).trim() || 'Sin título', kids: s.children(id).length });
+          if (id === cur) current = list.length ? list[list.length - 1].id : null;
+          walk(id, depth + 1);
+        }
+      };
+      walk(s.id, 0);
+    }
+    const key = JSON.stringify([list, current, s && s.doc.title]);
+    if (this.indexKey === key && c.querySelector('.IndexItem, .PaneEmpty') && c.dataset.view === 'index') return;
+    this.indexKey = key;
+    c.innerHTML = '';
+    c.dataset.view = 'index';
+    if (!list.length) { c.append(h('div', { class: 'PaneEmpty', text: s ? 'Este documento no tiene cabeceras. Empezá un ítem con #, ## o ### para que aparezca acá.' : 'Abrí un documento para ver su índice.' })); return; }
+    const top = h('div', { class: 'IndexDoc', title: 'Ir al principio del documento' },
+      h('span', { class: 'IndexDoc-icon', html: icons.doc }), h('span', { class: 'IndexDoc-title', text: s.doc.title || 'Sin título' }),
+      h('span', { class: 'IndexDoc-count', text: String(list.length) }));
+    top.addEventListener('click', () => { if (out.rootId !== s.id) out.zoom(null); const m = document.getElementById('main'); if (m) m.scrollTop = 0; });
+    c.append(top);
+    const min = Math.min(...list.map(x => x.level));
+    const box = h('div', { class: 'IndexList' });
+    for (const it of list) {
+      const depth = it.level - min;
+      const row = h('div', { class: `IndexItem is-level${it.level}` + (it.id === current ? ' is-current' : ''), title: it.title },
+        h('span', { class: 'IndexItem-mark' }),
+        h('span', { class: 'IndexItem-title', text: it.title }));
+      row.style.setProperty('--depth', depth);
+      row.addEventListener('click', () => this.goTo(s.id, it.id));
+      box.append(row);
+    }
+    c.append(box);
+  }
+
+  // ---------------- Vista rápida de un documento (panel a la derecha) ----------------
+
+  async peekDoc(docId, nodeId = null) {
+    const d = this.docs.find(x => x.id === docId);
+    if (!d || d.kind !== 'doc') return;
+    let store = this.stores.get(docId);
+    if (!store) store = new DocStore(d, await api.loadDoc(docId));
+    const rootId = nodeId && store.get(nodeId) ? nodeId : store.id;
+    this.closePeek(true);
+    const ctx = this.outline.imageCtx();
+    const body = h('div', { class: 'Peek-body' });
+    const build = (id) => {
+      const n = store.get(id);
+      const [md, text] = mdHeading(n.content);
+      const level = n.heading || md;
+      const kids = store.children(id);
+      const node = h('div', { class: 'Peek-node' + (n.checked ? ' is-checked' : '') });
+      const bullet = h('span', { class: 'Peek-bullet' + (kids.length ? ' has-children' : '') + (n.collapsed && kids.length ? ' is-collapsed' : '') });
+      const self = h('div', { class: 'Peek-self' + (level ? ` is-heading${level}` : '') }, bullet,
+        h('div', { class: 'Peek-text' }, h('div', { class: 'Peek-content', html: render(text, ctx) }), n.note ? h('div', { class: 'Peek-note', html: render(n.note, ctx) }) : null));
+      const children = h('div', { class: 'Peek-children' + (n.collapsed ? ' u-hidden' : '') });
+      kids.forEach(k => children.append(build(k)));
+      if (kids.length) bullet.addEventListener('click', () => { children.classList.toggle('u-hidden'); bullet.classList.toggle('is-collapsed'); });
+      node.append(self, children);
+      return node;
+    };
+    const title = rootId === store.id ? (d.title || 'Sin título') : plain(mdHeading(store.get(rootId).content)[1]);
+    const kids = store.children(rootId);
+    kids.forEach(k => body.append(build(k)));
+    if (!kids.length) body.append(h('div', { class: 'PaneEmpty', text: 'Documento vacío.' }));
+    const open = h('button', { class: 'Btn', text: 'Abrir', onclick: () => { this.closePeek(); nodeId ? this.goTo(docId, nodeId, { zoom: true }) : this.openDoc(docId); } });
+    const close = h('span', { class: 'Peek-close', text: '×', title: 'Cerrar (Esc)', onclick: () => this.closePeek() });
+    const panel = h('aside', { class: 'Peek' },
+      h('div', { class: 'Peek-header' }, h('span', { class: 'Peek-title', text: title }), open, close),
+      body);
+    body.addEventListener('click', (e) => {
+      const link = e.target.closest('.node-link');
+      if (link) { e.preventDefault(); const href = link.dataset.href; if (href && href.startsWith('treedots://') && (e.ctrlKey || e.metaKey)) this.peekLink(href); else { this.closePeek(); this.openLink(href); } return; }
+      const img = e.target.closest('.node-image');
+      if (img) lightbox(img.src);
+    });
+    document.getElementById('app').append(panel);
+    drawMermaidIn(panel);
+    this.peekEl = panel;
+    requestAnimationFrame(() => panel.classList.add('is-open'));
+  }
+
+  /** Ctrl+clic en un enlace interno: lo muestra en la vista rápida. */
+  peekLink(href) {
+    const m = /^treedots:\/\/node\/([^?#\s]+)(?:\?doc=([^&#\s]+))?/.exec(href);
+    if (m) { this.peekDoc(m[2] || (this.store && this.store.id), m[1]); return true; }
+    const dm = /^treedots:\/\/doc\/([^?#\s]+)/.exec(href);
+    if (dm) { this.peekDoc(dm[1]); return true; }
+    return false;
+  }
+
+  closePeek(now = false) {
+    const p = this.peekEl;
+    if (!p) return;
+    this.peekEl = null;
+    if (now) { p.remove(); return; }
+    p.classList.remove('is-open');
+    setTimeout(() => p.remove(), 200);
+  }
+
+  // ---------------- Pasar un ítem a un documento nuevo ----------------
+
+  async itemToNewDoc(nodeId) {
+    const s = this.store;
+    const n = s && s.get(nodeId);
+    if (!n) return;
+    await s.flush();
+    const title = plain(mdHeading(n.content)[1]).trim().slice(0, 200) || 'Sin título';
+    const cur = this.docs.find(x => x.id === s.id);
+    const parentId = cur ? cur.parent_id || null : null;
+    const sibs = this.childrenDocs(parentId);
+    const d = { id: uid(), parent_id: parentId, kind: 'doc', title, position: cur ? cur.position + 0.5 : Math.max(0, ...sibs.map(x => x.position)) + 1, collapsed: false, created: Date.now(), modified: Date.now() };
+    await api.saveDoc(d);
+    const target = new DocStore(d, []);
+    target.onSaveState = (st, err) => this.setSaveState(st, err);
+    this.stores.set(d.id, target);
+    const trees = s.children(nodeId).map(k => s.cloneTree(k));
+    if (n.note) trees.unshift({ content: n.note, note: '', children: [] });
+    trees.forEach((t, i) => target.insertTree(target.id, i, t));
+    await target.flush();
+    // en el documento original el ítem queda como enlace al documento nuevo
+    this.outline.op(() => {
+      for (const k of [...s.children(nodeId)]) s.remove(k);
+      s.update(nodeId, { content: `[${title.replace(/[\[\]]/g, '')}](treedots://doc/${d.id})`, note: '', collapsed: false });
+    });
+    await this.reloadDocs();
+    this.renderPane();
+    toast('Ítem pasado a un documento nuevo');
+  }
+
+  // ---------------- Documentos ----------------
+
+  async openDoc(id, { zoom = undefined } = {}) {
+    const d = this.docs.find(x => x.id === id);
+    if (!d || d.kind !== 'doc') return;
+    if (this.store) await this.store.flush();
+    let store = this.stores.get(id);
+    if (!store) {
+      const nodes = await api.loadDoc(id);
+      store = new DocStore(d, nodes);
+      store.onSaveState = (s, err) => this.setSaveState(s, err);
+      this.stores.set(id, store);
+    }
+    store.doc = d;
+    this.store = store;
+    document.querySelector('.EmptyState').classList.add('u-hidden');
+    this.docElVisible(true);
+    const z = zoom !== undefined ? zoom : (this.settings.zooms || {})[id] || null;
+    this.outline.setStore(store, z);
+    if (!store.children(store.id).length) this.outline.addFirstChild();
+    this.setSetting('lastDoc', id);
+    if (this.settings.pane === 'files') {
+      this.paneContent.querySelectorAll('.DocumentItem-header').forEach(r => r.classList.toggle('is-active', r.dataset.id === id));
+    }
+    if (this.settings.pane === 'index') this.renderIndex();
+    this.updateTitle();
+  }
+
+  docElVisible(v) {
+    document.querySelector('.Document').classList.toggle('u-hidden', !v);
+    document.querySelector('.DocumentTools').classList.toggle('u-hidden', !v);
+  }
+
+  showEmpty() {
+    this.docElVisible(false);
+    const e = document.querySelector('.EmptyState');
+    e.classList.remove('u-hidden');
+    e.innerHTML = '';
+    e.append(h('span', { html: icons.dots }), h('div', { text: 'Creá un documento para empezar.' }));
+    const b = h('button', { class: 'Btn', text: 'Nuevo documento', style: { marginTop: '14px' }, onclick: () => this.newDoc('doc') });
+    e.append(b);
+    this.updateStats();
+  }
+
+  rememberZoom(docId, zoomId) {
+    const z = this.settings.zooms || {};
+    if (zoomId) z[docId] = zoomId; else delete z[docId];
+    this.setSetting('zooms', z);
+  }
+
+  async goTo(docId, nodeId, { zoom = false } = {}) {
+    if (!this.store || this.store.id !== docId) await this.openDoc(docId, { zoom: null });
+    const s = this.store;
+    if (!s || s.id !== docId) return;
+    if (!nodeId || !s.get(nodeId)) return;
+    if (zoom) { this.outline.zoom(nodeId); return; }
+    // expandir ancestros y si hace falta salir del zoom
+    const anc = s.ancestors(nodeId);
+    if (this.outline.zoomId && !anc.includes(this.outline.zoomId) && this.outline.zoomId !== nodeId) this.outline.zoomId = null;
+    let changed = false;
+    for (const a of anc) if (s.get(a).collapsed) { s.update(a, { collapsed: false }); changed = true; }
+    if (this.outline.filter) this.outline.closeSearch();
+    if (changed || true) this.outline.renderAll();
+    this.outline.edit(nodeId, 'content', 'end');
+    const el = this.outline.selfOf(nodeId);
+    if (el) { el.scrollIntoView({ block: 'center' }); el.animate([{ background: 'var(--select)' }, { background: 'transparent' }], { duration: 1200 }); }
+  }
+
+  openLink(href) {
+    if (!href) return;
+    const m = /^treedots:\/\/node\/([^?#\s]+)(?:\?doc=([^&#\s]+))?/.exec(href);
+    if (m) {
+      const nodeId = m[1];
+      let docId = m[2] || (this.store && this.store.id);
+      this.goTo(docId, nodeId, { zoom: true });
+      return;
+    }
+    const dm = /^treedots:\/\/doc\/([^?#\s]+)/.exec(href);
+    if (dm) { this.openDoc(dm[1]); return; }
+    let url = href;
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = 'https://' + url;
+    api.openUrl(url).catch(e => toast('No se pudo abrir el enlace: ' + e));
+  }
+
+  // ---------------- Estado y estadísticas ----------------
+
+  buildStatus() {
+    this.statusSaved = h('span', { class: 'saved' });
+    this.statusWords = h('span'); this.statusItemsW = h('span'); this.statusNotesW = h('span'); this.statusItems = h('span');
+    this.status.append(this.statusSaved, this.statusWords, this.statusItemsW, this.statusNotesW, this.statusItems);
+    this.setSaveState('saved');
+  }
+
+  setSaveState(s, err) {
+    this.saveState = s;
+    const txt = { saved: 'Guardado', pending: 'Guardando…', saving: 'Guardando…', error: 'Error al guardar: ' + (err || '') }[s] || '';
+    this.statusSaved.textContent = txt;
+    this.statusSaved.style.color = s === 'error' ? '#c0392b' : '';
+    if (s === 'saved') this.tagCache = null;
+  }
+
+  updateStatsSoon() {
+    clearTimeout(this.statsTimer);
+    this.statsTimer = setTimeout(() => this.updateStats(), 400);
+  }
+
+  updateStats() {
+    if (this.settings.paneOpen && this.settings.pane === 'index') this.renderIndexSoon();
+    const st = this.outline && this.store ? this.outline.stats() : null;
+    const f = (n) => n.toLocaleString('es-AR');
+    if (!st) { [this.statusWords, this.statusItemsW, this.statusNotesW, this.statusItems].forEach(e => e.textContent = ''); return; }
+    this.statusWords.textContent = `${f(st.words)} palabras`;
+    this.statusItemsW.textContent = `${f(st.wItems)} en ítems`;
+    this.statusNotesW.textContent = `${f(st.wNotes)} en notas`;
+    this.statusItems.textContent = `${f(st.items)} ítems`;
+  }
+
+  updateTitle() {
+    const t = this.store ? (this.store.doc.title || 'Sin título') : '';
+    document.title = t ? `${t} - treedots` : 'treedots';
+  }
+
+  // ---------------- Buscadores ----------------
+
+  fileFinder() {
+    const input = h('input', { class: 'Finder-input', placeholder: 'Buscar documento…' });
+    const list = h('div');
+    let items = [], idx = 0;
+    const draw = () => {
+      const q = input.value.toLowerCase().trim();
+      items = this.docs.filter(d => d.kind === 'doc' && (!q || d.title.toLowerCase().includes(q))).slice(0, 50);
+      idx = Math.min(idx, Math.max(0, items.length - 1));
+      list.innerHTML = '';
+      items.forEach((d, i) => {
+        const folder = d.parent_id ? (this.docs.find(x => x.id === d.parent_id) || {}).title : '';
+        const row = h('div', { class: 'Finder-item' + (i === idx ? ' is-active' : '') }, h('span', { html: icons.doc, style: { width: '16px', color: 'var(--muted)' } }), h('span', { class: 'hit', text: d.title || 'Sin título' }), folder ? h('small', { text: folder }) : null);
+        row.addEventListener('click', () => { m.close(); this.openDoc(d.id); });
+        list.append(row);
+      });
+    };
+    const m = modal({ title: 'Abrir documento', body: h('div', {}, input, list), width: 520 });
+    input.addEventListener('input', () => { idx = 0; draw(); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); idx = Math.min(items.length - 1, idx + 1); draw(); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); idx = Math.max(0, idx - 1); draw(); }
+      if (e.key === 'Enter' && items[idx]) { e.preventDefault(); m.close(); this.openDoc(items[idx].id); }
+    });
+    draw();
+    setTimeout(() => input.focus(), 0);
+  }
+
+  itemFinder(initial = '', { title = 'Buscar en todos los documentos', onPick = null, extra = null } = {}) {
+    const input = h('input', { class: 'Finder-input', placeholder: 'Buscar ítems… (tags con # o @)', value: initial });
+    const list = h('div');
+    let items = [], idx = 0, seq = 0;
+    const draw = () => {
+      list.innerHTML = '';
+      if (!items.length && input.value.trim()) list.append(h('div', { class: 'Autocomplete-empty', text: 'Sin resultados' }));
+      items.forEach((it, i) => {
+        const row = h('div', { class: 'Finder-item' + (i === idx ? ' is-active' : '') }, h('span', { class: 'hit', text: it.label }), h('small', { text: it.sub }));
+        row.addEventListener('click', () => pick(i));
+        list.append(row);
+      });
+      const act = list.querySelector('.is-active'); act && act.scrollIntoView({ block: 'nearest' });
+    };
+    const pick = (i) => {
+      const it = items[i]; if (!it) return;
+      m.close();
+      if (onPick) onPick(it); else this.goTo(it.doc, it.node);
+    };
+    const run = async () => {
+      const my = ++seq;
+      const q = input.value.trim();
+      if (this.store) await this.store.flush();
+      let res = [];
+      if (extra) res = extra(q);
+      if (q) {
+        const hits = await api.search(q);
+        res = res.concat(hits.map(r => ({ doc: r.doc_id, node: r.node_id, label: plain(r.content).slice(0, 140) || '(vacío)', sub: r.doc_title })));
+      }
+      if (my !== seq) return;
+      items = res.slice(0, 200); idx = 0; draw();
+    };
+    const m = modal({ title, body: h('div', {}, input, h('div', { style: { maxHeight: '50vh', overflowY: 'auto' } }, list)), width: 640 });
+    let t;
+    input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 120); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); idx = Math.min(items.length - 1, idx + 1); draw(); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); idx = Math.max(0, idx - 1); draw(); }
+      if (e.key === 'Enter') { e.preventDefault(); pick(idx); }
+    });
+    run();
+    setTimeout(() => { input.focus(); input.select(); }, 0);
+  }
+
+  showReferences(docId, nodeId) {
+    this.itemFinder(`treedots://node/${nodeId}`, { title: 'Referencias a este ítem' });
+  }
+
+  /** Mover ítems a otro lugar (otro ítem o la raíz de cualquier documento). */
+  moveTo(ids) {
+    const out = this.outline;
+    const s = this.store;
+    const tops = out.topLevel(ids).filter(id => id !== s.id && id !== out.rootId);
+    if (!tops.length) return;
+    const docTargets = (q) => this.docs.filter(d => d.kind === 'doc' && (!q || d.title.toLowerCase().includes(q.toLowerCase())))
+      .slice(0, 8).map(d => ({ doc: d.id, node: null, label: '📄 ' + (d.title || 'Sin título') + ' (raíz)', sub: 'documento' }));
+    this.itemFinder('', {
+      title: `Mover ${tops.length === 1 ? 'ítem' : tops.length + ' ítems'} a…`,
+      extra: docTargets,
+      onPick: async (it) => {
+        if (it.node && tops.some(t => t === it.node || (it.doc === s.id && s.isDescendant(it.node, t)))) { toast('No se puede mover un ítem dentro de sí mismo'); return; }
+        const trees = tops.map(id => s.cloneTree(id));
+        if (it.doc === s.id) {
+          out.op(() => tops.forEach(id => s.move(id, it.node || s.id, s.children(it.node || s.id).length)));
+        } else {
+          let target = this.stores.get(it.doc);
+          if (!target) {
+            const d = this.docs.find(x => x.id === it.doc);
+            target = new DocStore(d, await api.loadDoc(it.doc));
+            target.onSaveState = (st, err) => this.setSaveState(st, err);
+            this.stores.set(it.doc, target);
+          }
+          const parent = it.node || target.id;
+          trees.forEach(tr => target.insertTree(parent, target.children(parent).length, tr));
+          await target.flush();
+          out.op(() => tops.forEach(id => s.remove(id)));
+        }
+        toast('Movido');
+      },
+    });
+  }
+
+  // ---------------- Exportar / importar ----------------
+
+  exportDialog(doc, rootId) {
+    const title = rootId === doc.id ? doc.title : plain((this.stores.get(doc.id) || {}).get?.(rootId)?.content || doc.title);
+    let format = 'markdown';
+    const ta = h('textarea', { class: 'Export-text', readonly: true, spellcheck: 'false' });
+    const tabs = h('div', { class: 'Export-tabs' });
+    const formats = [['markdown', 'Markdown'], ['text', 'Texto plano'], ['opml', 'OPML']];
+    const load = async () => {
+      tabs.querySelectorAll('.Export-tab').forEach(t => t.classList.toggle('is-active', t.dataset.f === format));
+      if (this.store) await this.store.flush();
+      ta.value = await api.exportDoc(doc.id, rootId, title, format);
+    };
+    formats.forEach(([f, label]) => { const t = h('span', { class: 'Export-tab', 'data-f': f, text: label, onclick: () => { format = f; load(); } }); tabs.append(t); });
+    modal({
+      title: 'Exportar', width: 680,
+      body: h('div', {}, tabs, ta),
+      buttons: [
+        { label: 'Copiar', action: () => { navigator.clipboard.writeText(ta.value).then(() => toast('Copiado')); return false; } },
+        { label: 'Guardar archivo…', primary: true, action: () => {
+          const ext = format === 'markdown' ? 'md' : format === 'opml' ? 'opml' : 'txt';
+          const name = (title || 'documento').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80) + '.' + ext;
+          api.saveTextFile(name, ta.value, ext).then(p => { if (p) toast('Guardado en ' + p); }).catch(e => toast(String(e)));
+          return false;
+        } },
+      ],
+    });
+    load();
+  }
+
+  dataMenu(rect) {
+    showMenu([
+      { label: 'Exportar documento actual…', icon: 'export', disabled: !this.store, action: () => this.exportDialog(this.store.doc, this.outline.rootId) },
+      { label: 'Importar OPML / Markdown / texto…', icon: 'upload', action: () => this.importFile() },
+      '-',
+      { label: 'Copia de seguridad completa (JSON)…', icon: 'download', action: () => this.backup() },
+      { label: 'Restaurar copia de seguridad…', icon: 'upload', action: () => this.restore() },
+      '-',
+      { label: 'Guardar copia de la base de datos…', icon: 'database', action: () => this.copyDb() },
+      { label: 'Abrir otra base de datos…', icon: 'folderOpen', action: () => this.openDb(false) },
+      { label: 'Crear base de datos nueva…', icon: 'plus', action: () => this.openDb(true) },
+    ], rect, { side: 'right' });
+  }
+
+  async backup() {
+    try {
+      if (this.store) await this.store.flush();
+      const p = await api.exportBackup();
+      if (p) toast('Copia guardada en ' + p, 3500);
+    } catch (e) { toast('Error: ' + e, 4000); }
+  }
+
+  async restore() {
+    const ok = await confirmDialog('Restaurar una copia reemplaza TODO el contenido actual por el de la copia. ¿Continuar?', { okLabel: 'Elegir archivo…', danger: true });
+    if (!ok) return;
+    try {
+      if (this.store) await this.store.flush();
+      if (await api.importBackup()) await this.reloadAll('Copia restaurada');
+    } catch (e) { toast('Error: ' + e, 4000); }
+  }
+
+  async copyDb() {
+    try {
+      if (this.store) await this.store.flush();
+      const p = await api.copyDatabase();
+      if (p) toast('Base de datos copiada a ' + p, 3500);
+    } catch (e) { toast('Error: ' + e, 4000); }
+  }
+
+  async openDb(create) {
+    try {
+      if (this.store) await this.store.flush();
+      const p = await api.openDatabase(create);
+      if (p) await this.reloadAll('Usando ' + p);
+    } catch (e) { toast('Error: ' + e, 4000); }
+  }
+
+  async reloadAll(msg) {
+    this.stores.clear();
+    this.store = null;
+    const rows = await api.getSettings();
+    for (const [k, v] of rows) { try { this.settings[k] = JSON.parse(v); } catch { this.settings[k] = v; } }
+    this.applyAppearance();
+    await this.reloadDocs();
+    if (!this.docs.length && !this.settings.welcomed) {
+      this.setSetting('welcomed', true);
+      try { await openWelcome(this); } catch (e) { console.error(e); }
+    }
+    const first = this.docs.find(d => d.id === this.settings.lastDoc && d.kind === 'doc') || this.docs.find(d => d.kind === 'doc');
+    if (first) await this.openDoc(first.id); else this.showEmpty();
+    this.renderPane();
+    if (msg) toast(msg, 3500);
+  }
+
+  async importFile() {
+    try {
+      const res = await api.importFile();
+      if (!res) return;
+      const d = { id: uid(), parent_id: null, kind: 'doc', title: res.name, position: Math.max(0, ...this.childrenDocs(null).map(x => x.position)) + 1, collapsed: false, created: Date.now(), modified: Date.now() };
+      await api.saveDoc(d);
+      const store = new DocStore(d, []);
+      store.onSaveState = (s, err) => this.setSaveState(s, err);
+      const add = (parent, items) => items.forEach((it, i) => {
+        const { children, ...fields } = it;
+        const n = store.create(parent, i, fields);
+        add(n.id, children || []);
+      });
+      add(d.id, res.items);
+      await store.flush();
+      await this.reloadDocs();
+      this.stores.set(d.id, store);
+      await this.openDoc(d.id);
+      this.renderPane();
+      toast(`Importado: ${res.name}`);
+    } catch (e) { toast('Error al importar: ' + e, 4000); }
+  }
+
+  // ---------------- Configuración ----------------
+
+  async openSettings() {
+    const s = this.settings;
+    const info = await api.getInfo().catch(() => ({ db_path: '?', version: '?' }));
+    const sel = (key, options, onChange) => {
+      const el = h('select', {}, options.map(([v, l]) => h('option', { value: v, text: l, selected: s[key] === v ? 'selected' : null })));
+      el.addEventListener('change', () => { this.setSetting(key, el.value); this.applyAppearance(); onChange && onChange(); });
+      return el;
+    };
+    const row = (label, ctl, sub) => h('div', { class: 'Settings-row' }, h('div', { class: 'Settings-label' }, label, sub ? h('small', { text: sub }) : null), ctl);
+    const onOff = (key, after) => {
+      const el = h('select', {}, [['1', 'Activado'], ['0', 'Desactivado']].map(([v, l]) => h('option', { value: v, text: l, selected: ((s[key] !== false) ? '1' : '0') === v ? 'selected' : null })));
+      el.addEventListener('change', () => { this.setSetting(key, el.value === '1'); after && after(); });
+      return el;
+    };
+    const checked = h('select', {}, [['1', 'Mostrar'], ['0', 'Ocultar']].map(([v, l]) => h('option', { value: v, text: l, selected: (s.showChecked ? '1' : '0') === v ? 'selected' : null })));
+    checked.addEventListener('change', () => { this.setSetting('showChecked', checked.value === '1'); this.outline.renderAll(); });
+    const body = h('div', {},
+      h('div', { class: 'Settings-section', text: 'Apariencia' }),
+      row('Tema', sel('theme', [['light', 'Claro'], ['dark', 'Oscuro']])),
+      row('Tamaño de letra', sel('fontSize', [['small', 'Chico'], ['medium', 'Mediano'], ['normal', 'Normal'], ['large', 'Grande']], () => this.outline.renderAll())),
+      row('Fuente', sel('font', [['default', 'Whitney / Source Sans 3'], ['source', 'Source Sans 3'], ['segoe', 'Segoe UI'], ['system', 'Del sistema'], ['serif', 'Serif']]), 'Si tenés Whitney instalada se usa esa, igual que Dynalist.'),
+      row('Ítems completados', checked),
+      h('div', { class: 'Settings-section', text: 'Edición' }),
+      row('Hilo de bullets', onOff('threading', () => { this.applyAppearance(); this.outline.scheduleThread(); }), 'Resalta la línea desde los ítems padre hasta el ítem activo'),
+      h('div', { class: 'Settings-section', text: 'Plantillas' }),
+      ...templateSettingsRows(this, row),
+      h('div', { class: 'Settings-section', text: 'Copias de seguridad' }),
+      ...backupSettingsRows(this, row),
+      h('div', { class: 'Settings-section', text: 'Corrector' }),
+      row('Corrector ortográfico', onOff('spellcheck', () => { const ed = this.outline.editing; if (ed) ed.el.spellcheck = this.settings.spellcheck; }), 'El del sistema; marca en rojo las palabras mal escritas'),
+      h('div', { class: 'Settings-section', text: 'Datos' }),
+      row('Base de datos', h('button', { class: 'Btn', text: 'Opciones…', onclick: (e) => this.dataMenu(e.target.getBoundingClientRect()) }), info.db_path),
+      h('div', { class: 'Settings-section', text: 'Acerca de' }),
+      row('treedots', h('span', { text: 'v' + info.version, style: { color: 'var(--muted)' } }), isTauri ? 'Rust + Tauri · datos 100% locales' : 'Modo navegador (pruebas)'),
+      row('Avisar si hay versiones nuevas', onOff('checkUpdates'), 'Consulta GitHub una vez por día; no envía ningún dato tuyo'),
+      row('Buscar actualizaciones', h('button', { class: 'Btn', text: 'Buscar ahora', onclick: () => checkForUpdates(this, true) }), 'Código y descargas: github.com/benabhi/treedots'),
+    );
+    modal({ title: 'Configuración', body, width: 560 });
+  }
+
+  // ---------------- Ayuda ----------------
+
+  toggleHelp() {
+    if (this.help.classList.contains('u-hidden')) { this.buildHelp(); this.help.classList.remove('u-hidden'); }
+    else this.help.classList.add('u-hidden');
+    this.updateRibbon();
+  }
+
+  buildHelp() {
+    const c = isMac ? (k) => k.replace(/Ctrl/g, '⌘') : (k) => k;
+    const row = (a, b, isKbd = true) => h('div', { class: 'HelpPane-row' }, h('span', { text: a }), isKbd ? h('kbd', { text: c(b) }) : h('span', { html: b }));
+    const sec = (t) => h('h4', { text: t });
+    this.help.innerHTML = '';
+    this.help.append(
+      h('span', { class: 'HelpPane-close', text: '×', onclick: () => this.toggleHelp() }),
+      h('h3', { text: 'Disparadores' }),
+      row('Autocompletar tag', '@ o #'),
+      row('Elegir fecha', '!'),
+      row('Enlace a otro ítem', '[['),
+      h('h3', { text: 'Formato' }),
+      row('**Negrita**', '<b>negrita</b>', false),
+      row('__Itálica__', '<i>Itálica</i>', false),
+      row('~~Tachado~~', '<span class="node-strike">Tachado</span>', false),
+      row('==Resaltado==', '<span class="node-highlight">Resaltado</span>', false),
+      row('`código`', '<span class="node-inline-code">código</span>', false),
+      row('```rust ...```', '<span class="node-inline-code" style="color:var(--text)">bloque</span>', false),
+      row('# Título', '<b>Título</b>', false),
+      row('[texto](url)', '<span class="node-link">texto</span>', false),
+      row('![imagen](url)', 'imagen', false),
+      row('Pegar / soltar archivo', 'se guarda', false),
+      row('![nombre](archivo)', 'se ve en la app', false),
+      row('[nombre](archivo)', 'adjunto 📎', false),
+      row('Clic derecho en un archivo', 'opciones', false),
+      h('h3', { text: 'Atajos' }),
+      sec('Básicos'),
+      row('Indentar', 'Tab'), row('Desindentar', 'Shift+Tab'), row('Expandir/colapsar', 'Ctrl+.'),
+      row('Zoom', 'Ctrl+]'), row('Salir del zoom', 'Ctrl+['), row('Eliminar ítem', 'Ctrl+Shift+⌫'),
+      sec('General'),
+      row('Mostrar ayuda', 'Ctrl+/'), row('Configuración', 'Ctrl+,'), row('Panel de archivos', 'Ctrl+Shift+F'),
+      row('Panel de marcadores', 'Ctrl+Shift+B'), row('Índice del documento', 'Ctrl+Shift+I'), row('Vista rápida de un documento', 'Ctrl+clic'),
+      row('Comandos', 'Ctrl+Shift+P'), row('Diario: hoy', 'Ctrl+Shift+J'), row('Modo foco', 'F11'), row('Captura rápida (global)', 'Ctrl+Alt+Espacio'), row('Usar una plantilla', '/ en ítem vacío'), row('Guardar', 'Ctrl+S'), row('Tema claro/oscuro', 'Ctrl+Shift+D'),
+      row('Acercar / alejar', 'Ctrl + / Ctrl -'), row('Zoom normal', 'Ctrl+0'),
+      sec('Listas'),
+      row('Ítem ↔ nota', 'Shift+↵'), row('Marcar completado', 'Ctrl+↵'), row('Expandir/colapsar todo', 'Ctrl+Shift+.'),
+      row('Checkbox', 'Ctrl+Shift+C'), row('Lista numerada', 'Ctrl+Shift+X'), row('Seleccionar con anterior', 'Shift+↑'),
+      row('Seleccionar con siguiente', 'Shift+↓'), row('Seleccionar todo', 'Ctrl+Shift+A'), row('Deshacer', 'Ctrl+Z'), row('Rehacer', 'Ctrl+Y'),
+      sec('Navegar y mover'),
+      row('Mover ítem a…', 'Ctrl+Shift+M'), row('Subir', 'Ctrl+↑'), row('Bajar', 'Ctrl+↓'),
+      row('Zoom al anterior', 'Ctrl+Shift+['), row('Zoom al siguiente', 'Ctrl+Shift+]'),
+      row('Ir al primer ítem', 'Ctrl+Home'), row('Ir al último ítem', 'Ctrl+End'),
+      sec('Buscar'),
+      row('Buscar en el documento', 'Ctrl+F'), row('Buscar en todo', 'Ctrl+Shift+O'), row('Abrir documento', 'Ctrl+O'),
+      sec('Formato'),
+      row('Negrita', 'Ctrl+B'), row('Itálica', 'Ctrl+I'), row('Resaltado', 'Ctrl+U'), row('Código', 'Ctrl+`'),
+      row('Enlace', 'Ctrl+K'), row('Fecha', 'Ctrl+D'), row('Nueva línea en el ítem', 'Ctrl+Shift+↵'),
+      row('Cambiar título (H1-H3)', 'Ctrl+Shift+H'), row('Cambiar color', 'Ctrl+Shift+L'),
+    );
+  }
+
+  // ---------------- Atajos globales ----------------
+
+  bindGlobalKeys() {
+    document.addEventListener('keydown', (e) => {
+      if (e.defaultPrevented) return;
+      if (isMenuOpen()) return;
+      if (document.querySelector('.Modal-backdrop')) return;
+      const ctrl = mod(e);
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const out = this.outline;
+      const inEditor = out && out.editing && e.target === out.editing.el;
+
+      if (ctrl && !e.shiftKey && key === 'z') { if (out && this.store) { e.preventDefault(); out.undo(); } return; }
+      if (ctrl && ((key === 'y' && !e.shiftKey) || (key === 'z' && e.shiftKey))) { if (out && this.store) { e.preventDefault(); out.redo(); } return; }
+      // Zoom de la interfaz: Ctrl + / Ctrl - / Ctrl 0
+      if (ctrl && !e.altKey && (key === '+' || key === '=' || e.code === 'NumpadAdd' || e.code === 'Equal' || e.code === 'BracketRight' && key === '+')) { e.preventDefault(); this.zoomUi(1); return; }
+      if (ctrl && !e.altKey && (key === '-' || e.code === 'NumpadSubtract' || e.code === 'Minus' || e.code === 'Slash' && key === '-')) { e.preventDefault(); this.zoomUi(-1); return; }
+      if (ctrl && !e.altKey && !e.shiftKey && (key === '0' || e.code === 'Numpad0' || e.code === 'Digit0')) { e.preventDefault(); this.zoomUi(0); return; }
+      if (ctrl && key === 's') { e.preventDefault(); if (this.store) this.store.flush().then(() => toast('Guardado')); return; }
+      if (ctrl && (key === '/' || e.code === 'Slash')) { e.preventDefault(); this.toggleHelp(); return; }
+      if (ctrl && (key === ',' || e.code === 'Comma')) { e.preventDefault(); this.openSettings(); return; }
+      if (ctrl && e.shiftKey && key === 'f') { e.preventDefault(); this.togglePane('files'); return; }
+      if (ctrl && e.shiftKey && key === 'b') { e.preventDefault(); this.togglePane('bookmarks'); return; }
+      if (ctrl && e.shiftKey && key === 'i') { e.preventDefault(); this.togglePane('index'); return; }
+      if (ctrl && e.shiftKey && key === 'p') { e.preventDefault(); openPalette(this); return; }
+      if (ctrl && !e.shiftKey && key === 'k' && !inEditor) { e.preventDefault(); openPalette(this); return; }
+      if (ctrl && e.shiftKey && key === 'j') { e.preventDefault(); openJournal(this); return; }
+      if (key === 'F11') { e.preventDefault(); toggleFocus(this); return; }
+      if (ctrl && e.altKey && e.code === 'Space' && !isTauri) { e.preventDefault(); quickCapture(this); return; }
+      if (key === 'Escape' && document.body.classList.contains('is-focus') && !inEditor && !(out && out.selection && out.selection.length)) { e.preventDefault(); toggleFocus(this, false); return; }
+      if (key === 'Escape' && this.peekEl && !document.querySelector('#layer > *')) { e.preventDefault(); this.closePeek(); return; }
+      if (ctrl && e.shiftKey && key === 'd') { e.preventDefault(); this.toggleTheme(); return; }
+      if (ctrl && e.shiftKey && key === 'o') { e.preventDefault(); this.itemFinder(''); return; }
+      if (ctrl && !e.shiftKey && key === 'o') { e.preventDefault(); this.fileFinder(); return; }
+      if (ctrl && !e.shiftKey && key === 'f') { if (this.store) { e.preventDefault(); out.openSearch(); } return; }
+      if (inEditor) return; // el editor maneja el resto
+      if (out && out.onSelectionKey(e)) return;
+      if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]')) return;
+      if (!this.store) return;
+      // Sin nada enfocado: Enter o flechas empiezan a editar
+      if (key === 'Enter' || key === 'ArrowDown' || key === 'ArrowUp') {
+        const v = out.visibleIds();
+        const target = key === 'ArrowUp' ? v[v.length - 1] : v[1] || v[0];
+        if (target) { e.preventDefault(); out.edit(target, 'content', 'end'); }
+      } else if (ctrl && e.code === 'BracketLeft') { e.preventDefault(); out.zoomOut(); }
+    });
+  }
+}
+
+const app = new App();
+window.treedots = app;
+app.init().catch(e => {
+  console.error(e);
+  document.body.append(h('div', { class: 'Toast', text: 'Error al iniciar: ' + e }));
+});
