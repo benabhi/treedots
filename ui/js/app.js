@@ -30,7 +30,7 @@ const FONT_LIST = [
   ['lato', 'Lato', 'Lato, ' + SANS, 'Sans serif'],
   ['segoe', 'Segoe UI (Windows)', '"Segoe UI", ' + SANS, 'Sans serif'],
   ['system', 'Del sistema', 'system-ui, -apple-system, "Segoe UI", sans-serif', 'Sans serif'],
-  ['times', 'Tinos (estilo Times New Roman)', 'Tinos, "Times New Roman", Times, ' + SERIF, 'Serif'],
+  ['times', 'Tinos', 'Tinos, "Times New Roman", Times, ' + SERIF, 'Serif'],
   ['sourceserif', 'Source Serif 4', SERIF, 'Serif'],
   ['merriweather', 'Merriweather', 'Merriweather, ' + SERIF, 'Serif'],
   ['lora', 'Lora', 'Lora, ' + SERIF, 'Serif'],
