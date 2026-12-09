@@ -228,6 +228,7 @@ export class Outline {
       root.style.paddingBottom = need ? '40vh' : '0px';
     };
     new ResizeObserver(() => { fitBottom(); this.scheduleThread(); }).observe(this.docEl);
+    this.initFormatBar();
     watchMermaid(this.docEl);
     window.addEventListener('resize', fitBottom);
     this.store = null;
@@ -592,6 +593,7 @@ export class Outline {
     if (!ed) return;
     this.editing = null;
     this.closeAutocomplete();
+    this.hideFormatBar();
     if (save) {
       let text = getText(ed.el);
       // un ítem no termina ni empieza con líneas vacías (restos de saltos de línea colados)
@@ -1070,6 +1072,43 @@ export class Outline {
     if (this.editing) return [this.editing.id];
     return [];
   }
+
+  // ---------------- Barra de formato al seleccionar texto ----------------
+
+  initFormatBar() {
+    const btn = (cls, title, html, fn) => h('button', { class: 'FormatBar-btn ' + cls, title, html,
+      onmousedown: (e) => e.preventDefault(),
+      onclick: (e) => { e.preventDefault(); fn(); this.updateFormatBar(); } });
+    this.formatBar = h('div', { class: 'FormatBar u-hidden' },
+      btn('is-bold', 'Negrita (Ctrl+B)', 'B', () => this.wrapSelection('**')),
+      btn('is-italic', 'Itálica (Ctrl+I)', 'I', () => this.wrapSelection('__')),
+      btn('is-strike', 'Tachado', 'S', () => this.wrapSelection('~~')),
+      btn('is-mark', 'Resaltado (Ctrl+U)', '<span>A</span>', () => this.wrapSelection('==')),
+      btn('is-code', 'Código (Ctrl+`)', '&lt;/&gt;', () => this.wrapSelection('`')),
+      btn('is-link', 'Enlace (Ctrl+K)', icons.link, () => { this.hideFormatBar(); this.addLink(); }));
+    document.getElementById('layer').append(this.formatBar);
+    let t = null;
+    document.addEventListener('selectionchange', () => { clearTimeout(t); t = setTimeout(() => this.updateFormatBar(), 80); });
+    this.container.addEventListener('scroll', () => this.hideFormatBar(), { passive: true });
+  }
+
+  updateFormatBar() {
+    const ed = this.editing;
+    const sel = window.getSelection();
+    if (!ed || ed.code || this.app.settings.formatBar === false || !sel || sel.isCollapsed || !sel.rangeCount
+        || !ed.el.contains(sel.anchorNode) || !ed.el.contains(sel.focusNode)) return this.hideFormatBar();
+    const r = sel.getRangeAt(0).getBoundingClientRect();
+    if (!r.width && !r.height) return this.hideFormatBar();
+    const bar = this.formatBar;
+    bar.classList.remove('u-hidden');
+    const bw = bar.offsetWidth, bh = bar.offsetHeight;
+    let top = r.top - bh - 8;
+    if (top < 4) top = r.bottom + 8;
+    bar.style.left = Math.max(4, Math.min(window.innerWidth - bw - 4, r.left + r.width / 2 - bw / 2)) + 'px';
+    bar.style.top = top + 'px';
+  }
+
+  hideFormatBar() { if (this.formatBar) this.formatBar.classList.add('u-hidden'); }
 
   /** Envuelve la selección de texto con marcas (negrita, itálica, código...). */
   wrapSelection(left, right = left) {

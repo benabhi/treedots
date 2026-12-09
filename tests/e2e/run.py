@@ -734,6 +734,24 @@ async def anotar_pdf(t):
 
 
 @test
+async def barra_de_formato(t):
+    await t.open(simple_doc("hola mundo"))
+    await t.edit("hola mundo")
+    await t.key("End")
+    for _ in range(5):
+        await t.key("Shift+ArrowLeft")
+    await t.wait(250)
+    check(await t.ev("() => !document.querySelector('.FormatBar').classList.contains('u-hidden')"), "no apareció la barra al seleccionar")
+    await t.p.click(".FormatBar-btn.is-bold")
+    await t.wait(100)
+    await t.p.click(".FormatBar-btn.is-mark")
+    await t.exit(); await t.wait(100)
+    c = await t.ev("() => window.treedots.store.get('n0').content")
+    check(c == "hola **==mundo==**", f"contenido: {c}")
+    check(await t.ev("() => document.querySelector('.FormatBar').classList.contains('u-hidden')"), "la barra quedó visible al salir")
+
+
+@test
 async def modo_foco(t):
     await t.open(tree_doc())
     await t.key("F11")

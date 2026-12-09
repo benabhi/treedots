@@ -1043,6 +1043,7 @@ class App {
       row('Fuente', fontSel, fontPreview),
       row('Ítems completados', checked),
       h('div', { class: 'Settings-section', text: 'Edición' }),
+      row('Barra de formato', onOff('formatBar'), 'Al seleccionar texto aparece una barra con negrita, itálica, tachado, resaltado, código y enlace'),
       row('Hilo de bullets', onOff('threading', () => { this.applyAppearance(); this.outline.scheduleThread(); }), 'Resalta la línea desde los ítems padre hasta el ítem activo'),
       h('div', { class: 'Settings-section', text: 'Plantillas' }),
       ...templateSettingsRows(this, row),

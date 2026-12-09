@@ -36,6 +36,7 @@
 - Ítems anidados sin límite, con notas debajo de cada ítem (`Shift+Enter`).
 - Checkboxes, listas numeradas, ítems completados y etiquetas de color.
 - Fechas con selector (`!` o `Ctrl+D`), etiquetas `#tag` y `@persona`.
+- Barra de formato al seleccionar texto: negrita, itálica, tachado, resaltado, código y enlace con un clic.
 - Plantillas: guardá un ítem como plantilla y escribí `/` en un ítem vacío para insertarla.
 - Historial por ítem: recuperá versiones anteriores del texto desde el menú del bullet.
 

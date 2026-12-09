@@ -853,3 +853,21 @@ body.theme-dark .History-tag { background: #23405c; color: #cfe4f7; }
 .PdfBar-btn:hover { text-decoration: underline; }
 body.theme-dark .PdfPanel-btn.is-active { background: #23405c; border-color: #2f5a80; }
 body.theme-dark .PdfPage { filter: none; }
+
+/* ---------------- Barra de formato al seleccionar texto ---------------- */
+.FormatBar {
+  position: fixed; z-index: 900; display: flex; gap: 1px; padding: 3px;
+  background: #2b2b2b; border-radius: 6px; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+}
+.FormatBar-btn {
+  min-width: 28px; height: 26px; padding: 0 6px; border: 0; border-radius: 4px; background: none; color: #f2f2f2;
+  font: 15px/26px Georgia, "Times New Roman", serif; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+.FormatBar-btn:hover { background: rgba(255, 255, 255, 0.16); }
+.FormatBar-btn.is-bold { font-weight: 700; }
+.FormatBar-btn.is-italic { font-style: italic; }
+.FormatBar-btn.is-strike { text-decoration: line-through; }
+.FormatBar-btn.is-mark span { background: #fef2c0; color: #222; padding: 0 4px; border-radius: 2px; line-height: 18px; font-family: var(--font); font-size: 13px; }
+.FormatBar-btn.is-code { font: 12px Consolas, monospace; }
+.FormatBar-btn svg { width: 15px; height: 15px; stroke: currentColor; }
+body.theme-dark .FormatBar { background: #3a3a3a; border: 1px solid #4a4a4a; }
