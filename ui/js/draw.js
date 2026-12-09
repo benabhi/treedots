@@ -214,6 +214,8 @@ const drawingMethods = {
     const anchor = this.anchorId || await findAnchorLazy(this);
     const st = this.app.store;
     if (!anchor || !st) { toast('No encuentro el ítem de la imagen'); return null; }
+    const layer = this.viewState().activeLayer;
+    if (layer && !sh.layer) sh.layer = layer;
     const a = { id: uid(), file_id: this.fileId, page: 0, kind: 'shape', rects: JSON.stringify(sh), text: sh.text || '', color: sh.color, node_id: anchor, doc_id: st.id, created: Date.now() };
     this.shapes.push(a);
     this.undoStack.push({ type: 'add', id: a.id });
@@ -250,6 +252,42 @@ const drawingMethods = {
     a.rects = JSON.stringify(sh); a.color = sh.color;
     this.saveShape(a);
     this.renderShapes();
+  },
+
+  /** Clic derecho en un dibujo: su capa, y borrarlo. */
+  shapeMenu(a, x, y) {
+    this.select(a.id);
+    document.querySelectorAll('.PdfBar').forEach(b => b.remove());
+    const bar = h('div', { class: 'PdfBar' });
+    const close = () => { bar.remove(); document.removeEventListener('mousedown', outside, true); };
+    const outside = (ev) => { if (!bar.contains(ev.target)) close(); };
+    const cur = this.shapeOf(a)?.layer || null;
+    const setLayer = (name) => {
+      const sh = this.shapeOf(a);
+      this.undoStack.push({ type: 'edit', id: a.id, prev: a.rects });
+      if (name) sh.layer = name; else delete sh.layer;
+      a.rects = JSON.stringify(sh);
+      this.saveShape(a);
+      this.refresh();
+    };
+    bar.append(h('span', { class: 'PdfBar-label', text: 'Capa:' }));
+    const pick = (name, label) => bar.append(h('button', { class: 'PdfBar-btn' + (name === cur ? ' is-active' : ''), text: label, onclick: () => { close(); setLayer(name); } }));
+    pick(null, 'Sin capa');
+    this.layers().forEach(l => pick(l.name, l.name));
+    bar.append(h('button', { class: 'PdfBar-btn', text: '+ Nueva', onclick: async () => {
+      close();
+      const { promptDialog } = await import('./ui.js');
+      const name = ((await promptDialog('Nombre de la capa', '', 'Ciudades, Peligros, Rutas…')) || '').replace(/[\[\]\n]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!name) return;
+      const v = this.viewState();
+      this.setView({ layers: [...new Set([...(v.layers || []), name])] });
+      setLayer(name);
+    } }));
+    bar.append(h('button', { class: 'PdfBar-btn', text: 'Borrar', onclick: () => { close(); this.deleteShape(a.id); } }));
+    document.getElementById('layer').append(bar);
+    bar.style.left = Math.min(window.innerWidth - bar.offsetWidth - 8, x) + 'px';
+    bar.style.top = Math.min(window.innerHeight - 40, y + 8) + 'px';
+    setTimeout(() => document.addEventListener('mousedown', outside, true), 0);
   },
 
   /** Editar un texto existente, en el mismo lugar. */

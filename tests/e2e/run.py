@@ -980,6 +980,16 @@ async def dibujar_en_imagen(t):
     await drag(corner[0], corner[1], corner[0] + 40, corner[1] + 30)
     after = await t.ev(rect)
     check(after[1][0] > before[1][0] and after[1][1] > before[1][1] and after[0] == before[0], f"no cambió el tamaño: {before} → {after}")
+    # dibujo en una capa: clic derecho → Capa → Nueva; ocultar la capa oculta el dibujo
+    await t.p.click(".MapTools-btn[data-tool=move]")
+    await t.p.mouse.click(X(0.3), Y(0.275)); await t.wait(100)
+    await t.p.mouse.click(X(0.3), Y(0.275), button="right"); await t.wait(100)
+    await t.p.click(".PdfBar >> text=+ Nueva"); await t.wait(150)
+    await t.p.keyboard.type("Rutas"); await t.p.keyboard.press("Enter"); await t.wait(150)
+    check(await t.ev("() => window.treedots.pdfPanel.layers().map(l => l.name).join('|')") == "Rutas", "capa del dibujo")
+    await t.ev("() => window.treedots.pdfPanel.setView({ hiddenLayers: ['Rutas'] })"); await t.wait(100)
+    check(await t.ev("() => document.querySelectorAll('.MapView-draw .DrawShape').length") == 2, "no ocultó el dibujo de la capa")
+    await t.ev("() => window.treedots.pdfPanel.setView({ hiddenLayers: [] })"); await t.wait(100)
     # ocultar dibujos
     await t.p.click(".MapTools >> text=Dibujos"); await t.wait(100)
     check(await t.ev("() => getComputedStyle(document.querySelector('.MapView-draw')).display") == "none", "no ocultó los dibujos")

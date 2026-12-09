@@ -203,6 +203,7 @@ class MapPanel {
   layers() {
     const names = new Set(this.viewState().layers || []);
     for (const a of this.liveAnns()) { const l = this.layerOf(a); if (l) names.add(l); }
+    for (const a of this.shapes || []) { const l = this.shapeOf(a)?.layer; if (l) names.add(l); }
     return [...names].sort((x, y) => x.localeCompare(y)).map(name => ({ id: name, name }));
   }
 
@@ -230,6 +231,13 @@ class MapPanel {
     const mine = pins.filter(a => this.app.stores.get(a.doc_id) === st);
     if (mine.length) this.app.outline.op(() => mine.forEach(a => { const n = st.get(a.node_id); st.update(a.node_id, { content: withLayer(n.content, name) }); }));
     pins.filter(a => !mine.includes(a)).forEach(a => this.setPinLayer(a, name));
+    for (const a of this.shapes || []) {
+      const sh = this.shapeOf(a);
+      if (!sh || sh.layer !== oldName) continue;
+      if (name) sh.layer = name; else delete sh.layer;
+      a.rects = JSON.stringify(sh);
+      api.savePdfAnnotation(a).catch(() => {});
+    }
     const swap = (list) => [...new Set((list || []).map(x => x === oldName ? name : x).filter(Boolean))];
     this.setView({ layers: swap(v.layers), hiddenLayers: swap(v.hiddenLayers), activeLayer: v.activeLayer === oldName ? (name || null) : v.activeLayer });
   }
@@ -294,7 +302,7 @@ class MapPanel {
     const hl = (v.hiddenLayers || []).length;
     this.layersBtn.classList.toggle('is-active', hl > 0);
     const active = this.layers().find(l => l.id === v.activeLayer);
-    this.layersBtn.title = 'Capas' + (active ? ` · los pines nuevos van a "${active.name}"` : '');
+    this.layersBtn.title = 'Capas' + (active ? ` · los pines y dibujos nuevos van a "${active.name}"` : '');
     this.list.classList.toggle('u-hidden', !v.showList);
   }
 
@@ -324,7 +332,7 @@ class MapPanel {
     const close = () => { box.remove(); document.removeEventListener('mousedown', outside, true); };
     const outside = (ev) => { if (!box.contains(ev.target) && ev.target !== anchorEl) close(); };
     const layers = this.layers();
-    box.append(h('div', { class: 'MapLayers-head' }, h('span', { text: 'Ver' }), h('span', { text: 'Capa' }), h('span', { text: 'Pines nuevos' })));
+    box.append(h('div', { class: 'MapLayers-head' }, h('span', { text: 'Ver' }), h('span', { text: 'Capa' }), h('span', { text: 'Lo nuevo va acá' })));
     const row = (id, name) => {
       const vis = h('input', { type: 'checkbox' }); vis.checked = !id || !hidden.has(id); vis.disabled = !id;
       vis.addEventListener('change', () => { vis.checked ? hidden.delete(id) : hidden.add(id); this.setView({ hiddenLayers: [...hidden] }); });
@@ -346,7 +354,7 @@ class MapPanel {
       const name = cleanName((await promptDialog('Nombre de la capa', '', 'Ciudades, Peligros, Rutas…')) || '');
       if (name) this.addLayer(name);
     } }));
-    if (!layers.length) box.append(h('div', { class: 'MapLayers-hint', text: 'La capa queda guardada en el enlace de cada pin: podés mover sus ítems a donde quieras.' }));
+    if (!layers.length) box.append(h('div', { class: 'MapLayers-hint', text: 'Las capas agrupan pines y dibujos. En los pines va en su enlace: podés mover sus ítems a donde quieras.' }));
     document.getElementById('layer').append(box);
     const r = anchorEl.getBoundingClientRect();
     box.style.left = Math.min(window.innerWidth - box.offsetWidth - 8, r.left) + 'px';
@@ -357,7 +365,7 @@ class MapPanel {
   addLayer(name) {
     const v = this.viewState();
     this.setView({ layers: [...new Set([...(v.layers || []), name])], activeLayer: name });
-    toast(`Los pines nuevos van a "${name}"`);
+    toast(`Los pines y dibujos nuevos van a "${name}"`);
   }
 
   pos(a) { try { const r = JSON.parse(a.rects)[0]; return { x: r[0], y: r[1] }; } catch { return { x: 0.5, y: 0.5 }; } }
@@ -469,6 +477,9 @@ class MapPanel {
       document.addEventListener('mouseup', up);
     });
     this.view.addEventListener('contextmenu', (e) => {
+      const g = e.target.closest('.DrawShape, .DrawHandle');
+      const sa = g && this.shapes.find(x => x.id === g.dataset.ann);
+      if (sa) { e.preventDefault(); this.shapeMenu(sa, e.clientX, e.clientY); return; }
       const pin = e.target.closest('.MapPin');
       if (!pin) return;
       e.preventDefault();
