@@ -47,10 +47,20 @@ export function openMapLink(app, href) {
   return true;
 }
 
-/** Texto del marcador: el del ítem sin el enlace 📍. */
+const PIN_LINK = /\[📍\s*([^\]]*)\]\((treedots:\/\/map\/[^)\s]*)\)/;
+
+/** Texto de un ítem sin el enlace 📍 (para capas y marcadores viejos). */
 function pinLabel(content) {
-  return plain(content.replace(/\[📍\]\(treedots:\/\/map\/[^)]*\)/g, '')).trim() || 'Sin nombre';
+  return plain(content.replace(new RegExp(PIN_LINK.source, 'g'), '')).trim() || 'Sin nombre';
 }
+
+/** Nombre del marcador: el que va dentro del enlace [📍 Nombre](…); si no tiene, el texto del ítem. */
+function pinName(content) {
+  const m = PIN_LINK.exec(content);
+  return (m && m[1].trim()) || pinLabel(content);
+}
+
+const cleanName = (t) => t.replace(/[\[\]\n]/g, ' ').replace(/\s+/g, ' ').trim();
 
 class MapPanel {
   constructor(app, fileId, name) {
@@ -60,7 +70,7 @@ class MapPanel {
     this.view = h('div', { class: 'MapView' });
     this.stage = h('div', { class: 'MapView-stage' });
     this.pins = h('div', { class: 'MapView-pins' });
-    this.view.append(this.stage, this.pins, h('div', { class: 'MapView-hint', text: 'Doble clic: marcador · Clic derecho: color · Rueda: zoom' }));
+    this.view.append(this.stage, this.pins, h('div', { class: 'MapView-hint', text: 'Doble clic: marcador · Clic derecho: color y nombre · Rueda: zoom' }));
     this.buildBar();
     this.el = h('aside', { class: 'PdfPanel MapPanel' },
       h('div', { class: 'PdfPanel-resizer', title: 'Arrastrá para cambiar el ancho' }),
@@ -236,7 +246,7 @@ class MapPanel {
     if (!vis.length) { this.list.append(h('div', { class: 'MapList-empty', text: 'No hay marcadores con estos filtros.' })); return; }
     for (const a of vis) {
       const n = this.nodeOf(a);
-      const label = n ? pinLabel(n.content) : 'Marcador';
+      const label = n ? pinName(n.content) : 'Marcador';
       this.list.append(h('div', { class: 'MapList-item', onclick: () => this.goTo(a.id) },
         h('span', { class: 'MapList-dot', style: { background: PIN_COLORS[(n && n.color) || 0] } }), h('span', { text: label })));
     }
@@ -299,7 +309,7 @@ class MapPanel {
       let el = this.pins.querySelector(`.MapPin[data-ann="${a.id}"]`);
       const st = this.app.stores && this.app.stores.get(a.doc_id);
       const n = st && st.get(a.node_id);
-      const label = n ? pinLabel(n.content) : (a.text || 'Marcador');
+      const label = n ? pinName(n.content) : (a.text || 'Marcador');
       const color = PIN_COLORS[(n && n.color) || 0];
       if (!el) {
         el = h('div', { class: 'MapPin', 'data-ann': a.id }, h('span', { class: 'MapPin-icon', html: PIN_SVG }), h('span', { class: 'MapPin-label' }));
@@ -416,6 +426,19 @@ class MapPanel {
         close(); this.placePins();
       } }));
     }
+    bar.append(h('button', { class: 'PdfBar-btn', text: 'Renombrar', onclick: async () => {
+      close();
+      const n = st.get(a.node_id);
+      if (!n) return;
+      const name = cleanName((await promptDialog('Nombre del marcador', pinName(n.content), 'Nombre del lugar')) || '');
+      if (!name) return;
+      const content = PIN_LINK.test(n.content)
+        ? n.content.replace(PIN_LINK, (m0, old, link) => `[📍 ${name}](${link})`)
+        : `${n.content} [📍 ${name}](${mapLink(this.fileId, a.id)})`;
+      if (this.app.store === st) this.app.outline.op(() => st.update(a.node_id, { content }));
+      else st.update(a.node_id, { content });
+      this.placePins();
+    } }));
     document.getElementById('layer').append(bar);
     bar.style.left = Math.min(window.innerWidth - bar.offsetWidth - 8, x) + 'px';
     bar.style.top = Math.min(window.innerHeight - 40, y + 8) + 'px';
@@ -437,7 +460,7 @@ class MapPanel {
     const title = 'Nuevo lugar';
     const node = out.op(() => {
       if (parent !== s.id && s.get(parent).collapsed) s.update(parent, { collapsed: false });
-      return s.create(parent, -1, { content: `${title} [📍](${mapLink(this.fileId, id)})` });
+      return s.create(parent, -1, { content: `[📍 ${title}](${mapLink(this.fileId, id)})` });
     });
     const a = { id, file_id: this.fileId, page: 0, kind: 'pin', rects: JSON.stringify([[clamp01(p.x), clamp01(p.y), 0, 0]]), text: '', color: '', node_id: node.id, doc_id: s.id, created: Date.now() };
     this.anns.push(a);
@@ -447,7 +470,8 @@ class MapPanel {
     // si la capa estaba oculta, se muestra (si no, el pin nuevo no se vería)
     const hl = this.viewState().hiddenLayers || [];
     if (parent !== anchor && hl.includes(parent)) this.setView({ hiddenLayers: hl.filter(x => x !== parent) });
-    out.edit(node.id, 'content', 0, title.length);
+    // queda seleccionado el nombre dentro del enlace, listo para escribir
+    out.edit(node.id, 'content', 4, 4 + title.length);
   }
 
   bindResize() {

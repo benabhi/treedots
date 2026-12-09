@@ -796,9 +796,19 @@ async def anotar_mapa(t):
     await t.p.keyboard.type("Ciudad del Sol")
     await t.exit(); await t.wait(150)
     kids = await t.ev("() => { const s = window.treedots.store; return s.children('n0').map(id => [id, s.get(id).content]); }")
-    check(len(kids) == 1 and kids[0][1].startswith("Ciudad del Sol [📍](treedots://map/map1?ann="), f"ítems: {kids}")
+    check(len(kids) == 1 and kids[0][1].startswith("[📍 Ciudad del Sol](treedots://map/map1?ann="), f"ítems: {kids}")
     check(await t.ev("() => document.querySelector('.MapPin-label').textContent") == "Ciudad del Sol", "la etiqueta no tomó el nombre")
     pin_node = kids[0][0]
+    # el texto al lado del enlace no cambia el nombre del marcador
+    await t.ev(f"() => {{ const o = window.treedots.outline; o.op(() => o.store.update('{pin_node}', {{ content: o.store.get('{pin_node}').content + ' capital del reino' }})); }}")
+    await t.wait(150)
+    check(await t.ev("() => document.querySelector('.MapPin-label').textContent") == "Ciudad del Sol", "el texto del ítem cambió el nombre")
+    # renombrar desde el clic derecho
+    await t.p.locator(".MapPin-icon").click(button="right")
+    await t.p.click(".PdfBar >> text=Renombrar")
+    await t.p.fill(".Finder-input", "Ciudad de la Luna"); await t.key("Enter"); await t.wait(150)
+    check(await t.ev("() => document.querySelector('.MapPin-label').textContent") == "Ciudad de la Luna", "no renombró")
+    check((await t.ev(f"() => window.treedots.store.get('{pin_node}').content")).startswith("[📍 Ciudad de la Luna](treedots://map/map1?ann="), "el enlace no tomó el nombre nuevo")
     # clic derecho: color (el mismo que los resaltados de PDF, guardado como color del ítem)
     await t.p.locator(".MapPin-icon").click(button="right")
     await t.p.click(".PdfBar-color.c-blue")

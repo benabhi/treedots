@@ -12,6 +12,7 @@ Versión de prueba (se instala como "treedots dev", con sus datos aparte).
 - Barra de opciones del mapa: buscar marcadores (también en sus notas), mostrar u ocultar por color, capas, nombres y lista de marcadores, con contador.
 - Capas: cada ítem dentro de la imagen que agrupa pines es una capa. Se muestran u ocultan, se elige la capa activa (donde van los pines nuevos) y se crean desde el mapa.
 - La configuración de la barra queda guardada para cada mapa.
+- El nombre del marcador va dentro de su enlace (`[📍 Nombre](…)`), así el texto que escribas al lado en el ítem no lo cambia. Clic derecho en el marcador → Renombrar.
 
 ## [1.2.0-mapa.1] - 2026-12-09
 
