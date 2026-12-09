@@ -3,6 +3,16 @@ const s = (body, vb = '0 0 16 16') =>
   `<svg viewBox="${vb}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 
 export const icons = {
+  toolHand: s('<path d="M5.5 8.5V3.2a1 1 0 012 0V7.5M7.5 7V2.2a1 1 0 012 0V7.5M9.5 7.5V3.2a1 1 0 012 0v5.3M11.5 6.2a1 1 0 012 0v3.3c0 3-2 5-4.8 5-2 0-3.2-.9-4.3-2.6L2.7 9.4a1 1 0 011.6-1.1l1.2 1.3"/>'),
+  toolPin: s('<path d="M8 14.5s4.5-4.3 4.5-8a4.5 4.5 0 00-9 0c0 3.7 4.5 8 4.5 8z"/><circle cx="8" cy="6.5" r="1.6"/>'),
+  toolText: s('<path d="M3 3.5V2.5h10v1M8 2.5v11M6 13.5h4"/>'),
+  toolPen: s('<path d="M2.5 13.5l.8-3.2 8-8a1.4 1.4 0 012 2l-8 8z"/><path d="M10 3.6l2.4 2.4"/>'),
+  toolArrow: s('<path d="M3 13L13 3M7 3h6v6"/>'),
+  toolLine: s('<path d="M3 13L13 3"/>'),
+  toolRect: s('<rect x="2.5" y="3.5" width="11" height="9" rx="0.5"/>'),
+  toolEllipse: s('<ellipse cx="8" cy="8" rx="6" ry="4.5"/>'),
+  eye: s('<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>'),
+  save: s('<path d="M2.5 2.5h9l2 2v9h-11z"/><path d="M5 2.5v3.5h5.5V2.5M5 13.5v-4h6v4"/>'),
   doc: s('<path d="M4 1.5h5.5L12.5 4.5V14.5H4z"/><path d="M9.5 1.5v3h3"/><path d="M6 7.5h4.5M6 9.5h4.5M6 11.5h3"/>'),
   folder: s('<path d="M1.5 3.5h4.5l1.5 1.5h7v8.5h-13z"/>'),
   folderOpen: s('<path d="M1.5 13.5v-10h4.5l1.5 1.5h6v2"/><path d="M1.5 13.5l2-6h11l-2 6z"/>'),

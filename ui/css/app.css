@@ -951,6 +951,10 @@ body.theme-dark .MapView { background: #1e1e1e; }
   min-width: 25px; height: 25px; padding: 0 3px; border: 1px solid transparent; border-radius: 4px; background: none;
   font-size: 15px; line-height: 1; cursor: pointer; color: var(--text);
 }
+.MapTools-btn { display: inline-flex; align-items: center; justify-content: center; color: #555; }
+body.theme-dark .MapTools-btn { color: #bbb; }
+.MapTools-btn svg, .MapTools-text svg { width: 16px; height: 16px; flex: 0 0 16px; }
+.MapTools-text { display: inline-flex; align-items: center; gap: 5px; }
 .MapTools-btn:hover { background: var(--item-hover); }
 .MapTools-btn.is-active { background: #cce8ff; border-color: #8cc4f5; }
 body.theme-dark .MapTools-btn.is-active { background: #1f4a70; border-color: #2f6ea3; }

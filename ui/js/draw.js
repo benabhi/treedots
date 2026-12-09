@@ -4,20 +4,21 @@
 import { api } from './api.js';
 import { h, toast, promptDialog } from './ui.js';
 import { uid } from './store.js';
+import { icons } from './icons.js';
 
 export const DRAW_COLORS = [
   ['#ff3b4f', 'Rojo'], ['#ffd600', 'Amarillo'], ['#2fb344', 'Verde'], ['#2f7ff0', 'Azul'],
   ['#8a5cf6', 'Violeta'], ['#111111', 'Negro'], ['#ffffff', 'Blanco'],
 ];
 export const TOOLS = [
-  ['move', '✋', 'Mover y seleccionar (arrastrá para mover el mapa)'],
-  ['pin', '📍', 'Marcador (crea un ítem)'],
-  ['text', 'T', 'Texto'],
-  ['pen', '✏️', 'Lápiz a mano alzada'],
-  ['arrow', '➜', 'Flecha'],
-  ['line', '╱', 'Línea'],
-  ['rect', '▭', 'Rectángulo'],
-  ['ellipse', '○', 'Elipse'],
+  ['move', 'toolHand', 'Mover y seleccionar (V)'],
+  ['pin', 'toolPin', 'Marcador: crea un ítem (M)'],
+  ['text', 'toolText', 'Texto (T)'],
+  ['pen', 'toolPen', 'Lápiz a mano alzada (P)'],
+  ['arrow', 'toolArrow', 'Flecha (A)'],
+  ['line', 'toolLine', 'Línea (L)'],
+  ['rect', 'toolRect', 'Rectángulo (R)'],
+  ['ellipse', 'toolEllipse', 'Elipse (E)'],
 ];
 const SVGNS = 'http://www.w3.org/2000/svg';
 
@@ -113,11 +114,11 @@ const drawingMethods = {
   },
 
   buildTools() {
-    this.toolBtns = TOOLS.map(([k, icon, title]) => h('button', { class: 'MapTools-btn', 'data-tool': k, title, text: icon, onclick: () => this.setTool(k) }));
+    this.toolBtns = TOOLS.map(([k, icon, title]) => h('button', { class: 'MapTools-btn', 'data-tool': k, title, html: icons[icon], onclick: () => this.setTool(k) }));
     this.drawColorBtns = DRAW_COLORS.map(([c, label]) => h('button', { class: 'MapTools-color', title: label, 'data-color': c, style: { background: c }, onclick: () => { this.setView({ drawColor: c }); this.restyleSelected({ color: c }); } }));
     this.widthBtns = [1, 2, 3].map(w => h('button', { class: 'MapTools-width', title: ['Fino', 'Medio', 'Grueso'][w - 1], 'data-w': w, onclick: () => { this.setView({ drawWidth: w }); this.restyleSelected({ w }); } }, h('span', { style: { height: [0, 2, 4, 7][w] + 'px' } })));
-    this.drawToggle = h('button', { class: 'PdfPanel-btn', text: 'Dibujos', title: 'Mostrar u ocultar los dibujos y textos', onclick: () => this.setView({ hideDrawings: !this.viewState().hideDrawings }) });
-    this.exportBtn = h('button', { class: 'PdfPanel-btn', text: 'Guardar PNG', title: 'Guardar como imagen: crea una copia PNG con los dibujos, como hijo del ítem', onclick: () => this.exportImage().catch(e => toast('No se pudo guardar la imagen: ' + e)) });
+    this.drawToggle = h('button', { class: 'PdfPanel-btn MapTools-text', html: icons.eye + '<span>Dibujos</span>', title: 'Mostrar u ocultar los dibujos y textos', onclick: () => this.setView({ hideDrawings: !this.viewState().hideDrawings }) });
+    this.exportBtn = h('button', { class: 'PdfPanel-btn MapTools-text', html: icons.save + '<span>Guardar PNG</span>', title: 'Guardar como imagen: crea una copia PNG con los dibujos, como hijo del ítem', onclick: () => this.exportImage().catch(e => toast('No se pudo guardar la imagen: ' + e)) });
     this.tools = h('div', { class: 'MapTools' },
       h('span', { class: 'MapTools-group' }, ...this.toolBtns),
       h('span', { class: 'MapTools-group' }, ...this.drawColorBtns),
