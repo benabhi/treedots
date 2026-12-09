@@ -521,6 +521,18 @@ fn auto_backup(state: State<'_, AppState>, dir: Option<String>, keep: usize) -> 
     Ok(path.to_string_lossy().into())
 }
 
+/// Borra todos los datos (antes deja una copia completa en la carpeta de copias).
+#[tauri::command]
+fn reset_all(state: State<'_, AppState>, dir: Option<String>) -> CmdResult<String> {
+    let dir = match dir.filter(|d| !d.trim().is_empty()) {
+        Some(d) => PathBuf::from(d),
+        None => state.data_dir.join("copias"),
+    };
+    let path = lock(&state).reset_all(&dir)?;
+    log::info("base borrada por completo (copia previa guardada)");
+    Ok(path.to_string_lossy().into())
+}
+
 #[tauri::command]
 async fn pick_folder(app: AppHandle) -> CmdResult<Option<String>> {
     let picked = app.dialog().file().blocking_pick_folder();
@@ -702,6 +714,7 @@ pub fn run() {
             open_database,
             node_history,
             auto_backup,
+            reset_all,
             pick_folder,
             open_folder
         ])

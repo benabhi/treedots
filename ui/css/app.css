@@ -550,7 +550,7 @@ body.theme-dark { --star: #f0b429; }
 .Popup {
   position: fixed; background: var(--popup-bg); border: 1px solid var(--popup-border);
   box-shadow: var(--popup-shadow); border-radius: 3px; font-size: 15px; color: var(--text);
-  user-select: none; z-index: 101;
+  user-select: none; z-index: 115; /* encima de los modales (menús abiertos desde Configuración) */
 }
 /* Ítem con el menú abierto: se resalta con todos sus hijos, como en Dynalist */
 .Node.is-menuTarget { background: var(--menu-hover); }

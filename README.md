@@ -51,6 +51,7 @@
 - Barra de opciones: buscar marcadores (también en sus notas), filtrar por color, capas para mostrar u ocultar y elegir dónde caen los pines nuevos, nombres y lista.
 - Dibujos y textos encima de la imagen: lápiz, flecha, línea, rectángulo, elipse y texto, con 7 colores y 3 grosores. Las flechas y líneas se curvan arrastrando el puntito del medio, y se estiran o cambian de tamaño desde sus puntas y esquinas. El texto se escribe directo sobre la imagen. Con una escala ("esta línea = 10 km") las líneas muestran su largo. Las capas agrupan pines y dibujos. Se eligen, se mueven, se borran con `Supr` y se deshacen con `Ctrl+Z`. No crean ítems.
 - El botón "PNG" (disquete) agrega debajo del ítem una copia de la imagen con los dibujos.
+- La barra entra en una sola fila: herramientas, un botón de pincel con color y grosor, lupa, Capas y un menú "Ver" (nombres, dibujos, lista y filtro por color).
 
 **Navegación**
 - Zoom infinito: entrá en cualquier ítem y trabajá solo con esa rama.
@@ -213,6 +214,8 @@ Abrí http://localhost:8765. En este modo los datos se guardan en el `localStora
 | Negrita / itálica / resaltado / código | `Ctrl+B` / `Ctrl+I` / `Ctrl+U` / ``Ctrl+` `` |
 | Enlace / fecha | `Ctrl+K` / `Ctrl+D` |
 | Buscar en el documento / en todo | `Ctrl+F` / `Ctrl+Shift+O` |
+| Buscar marcadores en una imagen anotada | `Ctrl+F` (con la imagen enfocada) |
+| Herramientas de dibujo | `V` `M` `T` `P` `A` `L` `R` `E` |
 | Abrir documento | `Ctrl+O` |
 | Paleta de comandos | `Ctrl+Shift+P` (o `Ctrl+K` fuera del editor) |
 | Diario de hoy | `Ctrl+Shift+J` |
@@ -254,6 +257,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 - **Desde la barra izquierda** (ícono de base de datos): guardar una copia, abrir otra base de datos, copia completa en JSON y restaurarla, exportar e importar documentos.
 - Los archivos adjuntos que ya no usa ningún ítem se borran solos al abrir la base.
 - **Cifrado (opcional):** Configuración → Seguridad → Cifrar. La base y las copias nuevas quedan cifradas; las exportaciones (JSON, Markdown, OPML) no.
+- **Empezar de cero:** "Borrar todos los datos…" en el menú de datos deja treedots como recién instalado. Hay que escribir una palabra para confirmar, y antes se guarda una copia completa (`antes-de-borrar-….db`) en la carpeta de copias.
 
 ## Pruebas
 
@@ -262,7 +266,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 cd src-tauri
 cargo test --lib
 
-# Batería de 102 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
+# Batería de 103 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
 pip install playwright
 python tests/e2e/run.py              # todas
 python tests/e2e/run.py diario zoom  # solo las que contienen esas palabras
@@ -277,7 +281,7 @@ python tests/perf/rendimiento.py          # o, por ejemplo, rendimiento.py 20000
 
 Resultado de referencia con 10.000 ítems: abrir el documento tarda unos 2 s; escribir, crear, indentar y mover ítems responde en menos de 0,1 s; buscar, unos 0,3 s.
 
-GitHub ejecuta las pruebas en cada cambio, y al subir una etiqueta de versión (`git tag v1.2.0 && git push origin v1.2.0`) compila los instaladores de Windows y Linux y los publica en Releases.
+GitHub ejecuta las pruebas en cada cambio, y al subir una etiqueta de versión (`git tag v1.0.1 && git push origin v1.0.1`) compila los instaladores de Windows y Linux y los publica en Releases.
 
 Las pruebas de la interfaz usan el modo navegador, así que nunca tocan tu base de datos. Si alguna falla, la captura de pantalla queda en `tests/e2e/fallas/`.
 
@@ -303,6 +307,9 @@ treedots/
 │   ├── js/map.js         Imágenes anotadas: zoom, marcadores, capas y filtros
 │   ├── js/draw.js        Dibujos y textos sobre imágenes
 │   ├── js/scratch.js     Anotador de cada documento
+│   ├── js/search.js      Filtros de búsqueda
+│   ├── js/security.js    Cifrado: desbloqueo y contraseña
+│   ├── js/i18n.js        Idiomas (los textos traducidos están en js/locales/)
 │   ├── js/api.js         Puente con Rust (y versión simulada para el navegador)
 │   ├── fonts/            Source Sans 3 y fuentes extra (extra/)
 │   └── vendor/           highlight.js, Mermaid y PDF.js
@@ -312,7 +319,7 @@ treedots/
 
 ## Arquitectura
 
-- **Backend:** Rust con Tauri 2. La base es un único archivo SQLite (rusqlite); los adjuntos se guardan como blobs y se sirven a la interfaz con un protocolo propio que admite pedidos por rango (para audio y video).
+- **Backend:** Rust con Tauri 2. La base es un único archivo SQLite (rusqlite, con SQLCipher para el cifrado opcional); los adjuntos se guardan como blobs y se sirven a la interfaz con un protocolo propio que admite pedidos por rango (para audio y video).
 - **Interfaz:** HTML, CSS y JavaScript con módulos ES, sin frameworks ni paso de compilación. Usa el WebView del sistema, por eso el ejecutable pesa pocos MB.
 - **Guardado:** los cambios se agrupan y se envían a Rust en lotes; el historial y las copias se manejan del lado de Rust.
 - **Modo navegador:** `api.js` detecta si corre fuera de Tauri y usa una versión simulada guardada en `localStorage`, que es la que usan las pruebas.
@@ -328,6 +335,7 @@ treedots se distribuye bajo la [licencia MIT](LICENSE). Los cambios de cada vers
 - **highlight.js** (BSD-3) en `ui/vendor/`.
 - **Mermaid** (MIT) en `ui/vendor/`.
 - **PDF.js** (Apache-2.0) en `ui/vendor/pdfjs/`, con su licencia.
+- **SQLCipher** (BSD) y **OpenSSL** (Apache-2.0), compilados dentro del ejecutable para el cifrado opcional.
 - **Tauri** y **rusqlite** (MIT / Apache-2.0).
 
 La fuente Whitney no se distribuye con el proyecto porque es comercial. Si tenés licencia, poné tus archivos en `ui/fonts/whitney/` (carpeta ignorada por git) y treedots la usa; si no, usa Source Sans 3.

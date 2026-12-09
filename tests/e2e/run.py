@@ -1186,6 +1186,29 @@ async def idiomas(t):
 
 
 @test
+async def borrar_todos_los_datos(t):
+    data = simple_doc("uno", "dos")
+    data["docs"].append(doc("d2", "Otro", 2))
+    data["settings"] = {"welcomed": "true"}
+    await t.open(data)
+    await t.key("Control+,"); await t.wait(200)
+    await t.p.click(".Modal button:has-text('Opciones…')"); await t.wait(150)
+    # el menú tiene que quedar encima del modal (antes quedaba detrás)
+    top = await t.ev("""() => { const it = [...document.querySelectorAll('.Menu-item')].find(e => e.textContent.includes('Borrar todos los datos'));
+        const r = it.getBoundingClientRect(); const el = document.elementFromPoint(r.x + 10, r.y + r.height / 2); return !!el && it.contains(el); }""")
+    check(top, "el menú de datos quedó detrás de Configuración")
+    await t.p.click(".Menu-item >> text=Borrar todos los datos"); await t.wait(150)
+    # sin escribir la palabra no borra
+    await t.p.click(".Modal .Btn.is-danger"); await t.wait(150)
+    check(await t.ev("() => window.treedots.docs.length") == 2, "borró sin confirmar")
+    await t.p.fill(".Modal .Finder-input", "borrar")
+    await t.p.click(".Modal .Btn.is-danger"); await t.wait(600)
+    titles = await t.ev("() => window.treedots.docs.map(d => d.title)")
+    check(titles == ["Bienvenida a treedots"], f"no quedó como recién instalado: {titles}")
+    check(await t.ev("() => document.querySelectorAll('.Modal-backdrop').length") == 0, "quedó un modal abierto")
+
+
+@test
 async def cifrado_opcional(t):
     await t.open(simple_doc("secreto"))
     await t.ev("() => sessionStorage.clear()")

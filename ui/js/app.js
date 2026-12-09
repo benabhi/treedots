@@ -1078,7 +1078,47 @@ class App {
       { label: tr('Guardar copia de la base de datos…'), icon: 'database', action: () => this.copyDb() },
       { label: tr('Abrir otra base de datos…'), icon: 'folderOpen', action: () => this.openDb(false) },
       { label: tr('Crear base de datos nueva…'), icon: 'plus', action: () => this.openDb(true) },
+      '-',
+      { label: tr('Borrar todos los datos…'), icon: 'trash', action: () => this.resetAll() },
     ], rect, { side: 'right' });
+  }
+
+  /** Borra todo, con aviso y escribiendo una palabra para confirmar. Antes guarda una copia. */
+  async resetAll() {
+    const word = tr('BORRAR');
+    const input = h('input', { class: 'Finder-input', placeholder: word, spellcheck: 'false' });
+    const body = h('div', { class: 'Cipher-body' },
+      h('p', { text: tr('Se borran todos los documentos, ítems, archivos, anotaciones, anotadores, historial y configuración. treedots queda como recién instalado.') }),
+      h('p', { text: tr('Antes se guarda una copia completa en la carpeta de copias de seguridad, por si te arrepentís (se abre con "Abrir otra base de datos…").') }),
+      h('p', { class: 'Cipher-warn', text: tr('Para confirmar, escribí {0}:', word) }),
+      input);
+    const ok = await new Promise((resolve) => {
+      let done = false;
+      const m = modal({
+        title: tr('Borrar todos los datos'),
+        body,
+        buttons: [
+          { label: tr('Cancelar'), action: () => { done = true; resolve(false); } },
+          { label: tr('Borrar todo'), danger: true, action: () => {
+            if (input.value.trim().toUpperCase() !== word.toUpperCase()) { input.focus(); input.classList.add('is-error'); toast(tr('Escribí {0} para confirmar.', word)); return false; }
+            done = true; resolve(true);
+          } },
+        ],
+        width: 460,
+        onClose: () => { if (!done) resolve(false); },
+      });
+      setTimeout(() => input.focus(), 50);
+      return m;
+    });
+    if (!ok) return;
+    try {
+      if (this.store) await this.store.flush();
+      const copy = await api.resetAll(this.settings.backupDir);
+      document.querySelectorAll('.Modal-backdrop').forEach(el => el.remove());
+      if (this.pdfPanel) { try { this.pdfPanel.close(); } catch { /* nada */ } }
+      this.settings = {};
+      await this.reloadAll(tr('Datos borrados. Copia previa: ') + copy);
+    } catch (e) { toast(tr('Error: ') + e, 5000); }
   }
 
   async backup() {

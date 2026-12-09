@@ -588,6 +588,24 @@ impl Db {
         Ok(dest)
     }
 
+    /// Borra todo el contenido (documentos, ítems, archivos, anotaciones, anotadores, historial y
+    /// configuración). Antes guarda una copia completa en `dir` ("antes-de-borrar-…"), que no se
+    /// rota con las copias automáticas. Devuelve la ruta de esa copia.
+    pub fn reset_all(&mut self, dir: &Path) -> Result<PathBuf> {
+        std::fs::create_dir_all(dir).map_err(err)?;
+        let dest = dir.join(format!("antes-de-borrar-{}.db", chrono::Local::now().format("%Y-%m-%d_%H%M%S")));
+        self.copy_to(&dest)?;
+        let tx = self.conn.transaction().map_err(err)?;
+        tx.execute_batch(
+            "DELETE FROM nodes; DELETE FROM docs; DELETE FROM images; DELETE FROM pdf_annotations;
+             DELETE FROM doc_scratch; DELETE FROM node_history; DELETE FROM settings;",
+        )
+        .map_err(err)?;
+        tx.commit().map_err(err)?;
+        let _ = self.conn.execute_batch("VACUUM");
+        Ok(dest)
+    }
+
     // ---------- Búsqueda ----------
 
     /// Busca ítems que tengan todas las palabras. Con `all`, una búsqueda sin palabras devuelve
@@ -844,6 +862,23 @@ mod tests {
         assert!(db.node_history("h1").unwrap().is_empty());
         drop(db);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn reset_all_keeps_a_copy() {
+        let dir = std::env::temp_dir().join(format!("td-reset-{}", now_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut db = Db::open(&dir.join("t.db")).unwrap();
+        let docs_before = db.list_docs().unwrap().len();
+        db.upsert_doc(&Doc { id: "r1".into(), parent_id: None, kind: "doc".into(), title: "Borrar".into(), position: 1.0, collapsed: false, created: 0, modified: 0 }).unwrap();
+        db.set_setting("x", "1").unwrap();
+        let copy = db.reset_all(&dir.join("copias")).unwrap();
+        assert!(copy.exists());
+        assert!(db.list_docs().unwrap().is_empty());
+        assert!(db.settings().unwrap().is_empty());
+        let old = Db::open(&copy).unwrap();
+        assert_eq!(old.list_docs().unwrap().len(), docs_before + 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
