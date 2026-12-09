@@ -61,6 +61,26 @@ function pinName(content) {
   return (m && m[1].trim()) || pinLabel(content);
 }
 
+/** Capa del marcador: va en su enlace (…?ann=x&capa=Nombre), no depende de dónde esté el ítem. */
+function linkLayer(content) {
+  const m = PIN_LINK.exec(content || '');
+  if (!m) return null;
+  const q = m[2].split('?')[1] || '';
+  return (new URLSearchParams(q).get('capa') || '').trim() || null;
+}
+
+const encLayer = (name) => encodeURIComponent(name).replace(/[()!'*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+
+/** Cambia (o quita, con null) la capa dentro del enlace del marcador. */
+function withLayer(content, name) {
+  return content.replace(PIN_LINK, (m0, label, link) => {
+    const [base, q = ''] = link.split('?');
+    const parts = q.split('&').filter(x => x && !x.startsWith('capa='));
+    if (name) parts.push('capa=' + encLayer(name));
+    return `[📍${label ? ' ' + label.trim() : ''}](${base}${parts.length ? '?' + parts.join('&') : ''})`;
+  });
+}
+
 const cleanName = (t) => t.replace(/[\[\]\n]/g, ' ').replace(/\s+/g, ' ').trim();
 
 class MapPanel {
@@ -109,6 +129,7 @@ class MapPanel {
     this.anns = all.filter(a => a.kind === 'pin');
     this.shapes = all.filter(a => a.kind === 'shape');
     this.anchorId = await findAnchor(this.app, this.fileId);
+    this.migrateLayers();
     this.syncBar();
     this.fit();
   }
@@ -172,24 +193,58 @@ class MapPanel {
     return plain(out.join(' ')).toLowerCase();
   }
 
-  // ---------------- Capas: los ítems hijos de la imagen que no son marcadores ----------------
+  // ---------------- Capas: van en el enlace de cada marcador (&capa=Nombre) ----------------
 
   store() { return this.anns[0] ? this.app.stores.get(this.anns[0].doc_id) : this.app.store; }
 
+  /** Nombres de capa: las guardadas en la vista (aunque estén vacías) y las que usan los marcadores. */
   layers() {
-    const st = this.app.store;
-    if (!st || !this.anchorId || !st.get(this.anchorId)) return [];
-    const pinNodes = new Set(this.anns.map(a => a.node_id));
-    return st.children(this.anchorId).filter(id => !pinNodes.has(id)).map(id => ({ id, name: pinLabel(st.get(id).content) }));
+    const names = new Set(this.viewState().layers || []);
+    for (const a of this.liveAnns()) { const l = this.layerOf(a); if (l) names.add(l); }
+    return [...names].sort((x, y) => x.localeCompare(y)).map(name => ({ id: name, name }));
   }
 
-  /** Capa del marcador: el hijo de la imagen que lo contiene (o null si cuelga directo de la imagen). */
   layerOf(a) {
+    const n = this.nodeOf(a);
+    return n ? linkLayer(n.content) : null;
+  }
+
+  /** Cambia la capa de un marcador (null = sin capa). */
+  setPinLayer(a, name) {
     const st = this.app.stores && this.app.stores.get(a.doc_id);
-    if (!st || !this.anchorId) return null;
-    let id = a.node_id, prev = null;
-    while (id && id !== this.anchorId && id !== st.id) { prev = id; id = st.parentOf(id); }
-    return id === this.anchorId && prev !== a.node_id ? prev : null;
+    const n = st && st.get(a.node_id);
+    if (!n) return;
+    const content = PIN_LINK.test(n.content) ? withLayer(n.content, name) : `${n.content} ${withLayer(`[📍](${mapLink(this.fileId, a.id)})`, name)}`;
+    if (content === n.content) return;
+    if (this.app.store === st) this.app.outline.op(() => st.update(a.node_id, { content }));
+    else st.update(a.node_id, { content });
+  }
+
+  /** Renombra una capa en todos sus marcadores (null = quitar la capa). */
+  renameLayer(oldName, name) {
+    const v = this.viewState();
+    const pins = this.liveAnns().filter(a => this.layerOf(a) === oldName);
+    const st = this.app.store;
+    const mine = pins.filter(a => this.app.stores.get(a.doc_id) === st);
+    if (mine.length) this.app.outline.op(() => mine.forEach(a => { const n = st.get(a.node_id); st.update(a.node_id, { content: withLayer(n.content, name) }); }));
+    pins.filter(a => !mine.includes(a)).forEach(a => this.setPinLayer(a, name));
+    const swap = (list) => [...new Set((list || []).map(x => x === oldName ? name : x).filter(Boolean))];
+    this.setView({ layers: swap(v.layers), hiddenLayers: swap(v.hiddenLayers), activeLayer: v.activeLayer === oldName ? (name || null) : v.activeLayer });
+  }
+
+  /** Marcadores de antes, que tenían la capa en el ítem padre: pasa ese nombre a su enlace. */
+  migrateLayers() {
+    const st = this.app.store;
+    if (!st || !this.anchorId || !st.get(this.anchorId)) return;
+    const pinNodes = new Set(this.anns.map(a => a.node_id));
+    for (const a of this.anns) {
+      const n = st.get(a.node_id);
+      if (!n || a.doc_id !== st.id || linkLayer(n.content) || !PIN_LINK.test(n.content)) continue;
+      const parent = st.parentOf(a.node_id);
+      if (!parent || parent === this.anchorId || pinNodes.has(parent) || st.parentOf(parent) !== this.anchorId) continue;
+      const name = cleanName(pinLabel(st.get(parent).content));
+      if (name && name !== 'Sin nombre') st.update(a.node_id, { content: withLayer(n.content, name) });
+    }
   }
 
   // ---------------- Barra de opciones ----------------
@@ -273,16 +328,23 @@ class MapPanel {
       vis.addEventListener('change', () => { vis.checked ? hidden.delete(id) : hidden.add(id); this.setView({ hiddenLayers: [...hidden] }); });
       const act = h('input', { type: 'radio', name: 'mapActive' }); act.checked = (v.activeLayer || null) === id || (!id && !layers.some(l => l.id === v.activeLayer));
       act.addEventListener('change', () => this.setView({ activeLayer: id }));
-      box.append(h('label', { class: 'MapLayers-row' + (id ? '' : ' is-none') }, vis, h('span', { class: 'MapLayers-name', text: name }), act));
+      const nameEl = h('span', { class: 'MapLayers-name' }, h('span', { text: name }));
+      if (id) nameEl.append(h('button', { class: 'MapLayers-edit', text: '✎', title: 'Renombrar o quitar la capa', onclick: async (ev) => {
+        ev.preventDefault(); ev.stopPropagation(); close();
+        const nn = await promptDialog('Renombrar capa (vacío = quitar la capa, los pines quedan sin capa)', id, 'Nombre de la capa');
+        if (nn === null) return;
+        this.renameLayer(id, cleanName(nn) || null);
+      } }));
+      box.append(h('label', { class: 'MapLayers-row' + (id ? '' : ' is-none') }, vis, nameEl, act));
     };
-    row(null, 'Sin capa (directo en la imagen)');
+    row(null, 'Sin capa');
     layers.forEach(l => row(l.id, l.name));
     box.append(h('button', { class: 'Btn MapLayers-new', text: '+ Nueva capa', onclick: async () => {
       close();
-      const name = ((await promptDialog('Nombre de la capa', '', 'Ciudades, Peligros, Rutas…')) || '').trim();
+      const name = cleanName((await promptDialog('Nombre de la capa', '', 'Ciudades, Peligros, Rutas…')) || '');
       if (name) this.addLayer(name);
     } }));
-    if (!layers.length) box.append(h('div', { class: 'MapLayers-hint', text: 'Una capa es un ítem dentro de la imagen que agrupa pines.' }));
+    if (!layers.length) box.append(h('div', { class: 'MapLayers-hint', text: 'La capa queda guardada en el enlace de cada pin: podés mover sus ítems a donde quieras.' }));
     document.getElementById('layer').append(box);
     const r = anchorEl.getBoundingClientRect();
     box.style.left = Math.min(window.innerWidth - box.offsetWidth - 8, r.left) + 'px';
@@ -290,18 +352,9 @@ class MapPanel {
     setTimeout(() => document.addEventListener('mousedown', outside, true), 0);
   }
 
-  async addLayer(name) {
-    const anchor = this.anchorId || await findAnchor(this.app, this.fileId);
-    const s = this.app.store;
-    if (!anchor || !s || !s.get(anchor)) { toast('No encuentro el ítem de la imagen'); return; }
-    this.anchorId = anchor;
-    const out = this.app.outline;
-    if (out.editing) out.exitEdit();
-    const node = out.op(() => {
-      if (s.get(anchor).collapsed) s.update(anchor, { collapsed: false });
-      return s.create(anchor, -1, { content: name });
-    });
-    this.setView({ activeLayer: node.id });
+  addLayer(name) {
+    const v = this.viewState();
+    this.setView({ layers: [...new Set([...(v.layers || []), name])], activeLayer: name });
     toast(`Los pines nuevos van a "${name}"`);
   }
 
@@ -456,6 +509,21 @@ class MapPanel {
       else st.update(a.node_id, { content });
       this.placePins();
     } }));
+    bar.append(h('button', { class: 'PdfBar-btn', text: 'Capa', title: 'Elegir la capa del marcador', onclick: () => {
+      const cur = this.layerOf(a);
+      bar.textContent = '';
+      const pick = (name, label) => bar.append(h('button', { class: 'PdfBar-btn' + (name === cur ? ' is-active' : ''), text: label, onclick: () => { close(); this.setPinLayer(a, name); this.refresh(); } }));
+      pick(null, 'Sin capa');
+      this.layers().forEach(l => pick(l.name, l.name));
+      bar.append(h('button', { class: 'PdfBar-btn', text: '+ Nueva', onclick: async () => {
+        close();
+        const name = cleanName((await promptDialog('Nombre de la capa', '', 'Ciudades, Peligros, Rutas…')) || '');
+        if (!name) return;
+        const v = this.viewState();
+        this.setView({ layers: [...new Set([...(v.layers || []), name])] });
+        this.setPinLayer(a, name); this.refresh();
+      } }));
+    } }));
     document.getElementById('layer').append(bar);
     bar.style.left = Math.min(window.innerWidth - bar.offsetWidth - 8, x) + 'px';
     bar.style.top = Math.min(window.innerHeight - 40, y + 8) + 'px';
@@ -471,13 +539,13 @@ class MapPanel {
     const out = app.outline;
     if (out.editing) out.exitEdit();
     this.anchorId = anchor || this.anchorId;
-    const active = this.viewState().activeLayer;
-    const parent = active && s.get(active) ? active : (anchor || (out.rootId && s.get(out.rootId) ? out.rootId : s.id));
+    const active = this.viewState().activeLayer || null;
+    const parent = anchor && s.get(anchor) ? anchor : (out.rootId && s.get(out.rootId) ? out.rootId : s.id);
     const id = uid();
     const title = 'Nuevo lugar';
     const node = out.op(() => {
       if (parent !== s.id && s.get(parent).collapsed) s.update(parent, { collapsed: false });
-      return s.create(parent, -1, { content: `[📍 ${title}](${mapLink(this.fileId, id)})` });
+      return s.create(parent, -1, { content: withLayer(`[📍 ${title}](${mapLink(this.fileId, id)})`, active) });
     });
     const a = { id, file_id: this.fileId, page: 0, kind: 'pin', rects: JSON.stringify([[clamp01(p.x), clamp01(p.y), 0, 0]]), text: '', color: '', node_id: node.id, doc_id: s.id, created: Date.now() };
     this.anns.push(a);
@@ -486,7 +554,7 @@ class MapPanel {
     this.flash(id);
     // si la capa estaba oculta, se muestra (si no, el pin nuevo no se vería)
     const hl = this.viewState().hiddenLayers || [];
-    if (parent !== anchor && hl.includes(parent)) this.setView({ hiddenLayers: hl.filter(x => x !== parent) });
+    if (active && hl.includes(active)) this.setView({ hiddenLayers: hl.filter(x => x !== active) });
     // queda seleccionado el nombre dentro del enlace, listo para escribir
     out.edit(node.id, 'content', 4, 4 + title.length);
   }

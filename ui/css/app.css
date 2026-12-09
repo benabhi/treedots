@@ -969,3 +969,8 @@ body.theme-dark .MapTools-width.is-active { background: #1f4a70; border-color: #
 .MapView.tool-pen, .MapView.tool-arrow, .MapView.tool-line, .MapView.tool-rect, .MapView.tool-ellipse, .MapView.tool-pin { cursor: crosshair; }
 .MapView.tool-text { cursor: text; }
 .MapView.is-panning { cursor: grab; }
+.MapLayers-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.MapLayers-edit { border: 0; background: none; padding: 0 3px; cursor: pointer; color: var(--muted); font-size: 12px; visibility: hidden; }
+.MapLayers-row:hover .MapLayers-edit { visibility: visible; }
+.MapLayers-edit:hover { color: var(--text); }
+.PdfBar-btn.is-active { font-weight: 600; }

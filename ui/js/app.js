@@ -1132,7 +1132,7 @@ class App {
       row('Poner un marcador', 'doble clic en el mapa', false),
       row('Mover el mapa / zoom', 'arrastrar / rueda', false),
       row('Mover un marcador', 'arrastrarlo', false),
-      row('Color del marcador', 'clic derecho en el marcador', false),
+      row('Color, nombre y capa del marcador', 'clic derecho en el marcador', false),
       row('Dibujar (texto, lápiz, flecha, línea, rectángulo, elipse)', 'barra de herramientas del mapa', false),
       row('Elegir y mover un dibujo', '✋ + clic / arrastrar', false),
       row('Editar un texto', 'doble clic en el texto', false),

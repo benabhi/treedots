@@ -880,6 +880,11 @@ async def mapa_filtros_y_capas(t):
     await t.p.locator(".MapLayers-row", has_text="Ciudades").locator("input[type=checkbox]").uncheck()
     await t.wait(100)
     check(await t.ev(pins) == "Cueva", f"capa oculta: {await t.ev(pins)}")
+    # la capa vieja (ítem padre) pasó al enlace: mover el ítem no la cambia
+    check("capa=Ciudades" in await t.ev("() => window.treedots.store.get('p1').content"), "no pasó la capa al enlace")
+    await t.ev("() => window.treedots.outline.op(() => window.treedots.store.move('p1', 'd1', -1))")
+    await t.ev("() => window.treedots.pdfPanel.refresh()"); await t.wait(100)
+    check(await t.ev(pins) == "Cueva", f"al mover el ítem cambió de capa: {await t.ev(pins)}")
     # capa activa: los pines nuevos van ahí (y la capa vuelve a verse)
     await t.p.locator(".MapLayers-row", has_text="Ciudades").locator("input[type=radio]").check()
     await t.p.mouse.click(5, 5); await t.wait(100)
@@ -887,8 +892,13 @@ async def mapa_filtros_y_capas(t):
     await t.p.mouse.dblclick(view["x"] + view["width"] / 2, view["y"] + view["height"] * 0.3)
     await t.wait(300)
     await t.exit()
-    check(await t.ev("() => window.treedots.store.children('L1').length") == 3, "el pin nuevo no fue a la capa activa")
+    newp = await t.ev("() => { const s = window.treedots.store; return s.children('m').map(id => s.get(id).content).filter(c => c.includes('Nuevo lugar') || c.includes('capa=')); }")
+    check(len(newp) == 1 and "capa=Ciudades" in newp[0], f"el pin nuevo no fue a la capa activa: {newp}")
     check(await t.ev("() => document.querySelectorAll('.MapPin').length") == 4, "la capa no volvió a mostrarse")
+    # renombrar la capa cambia todos sus enlaces
+    await t.ev("() => window.treedots.pdfPanel.renameLayer('Ciudades', 'Pueblos (norte)')")
+    check(await t.ev("() => window.treedots.pdfPanel.layers().map(l => l.name).join('|')") == "Pueblos (norte)", "renombrar capa")
+    check("capa=Pueblos%20%28norte%29" in await t.ev("() => window.treedots.store.get('p2').content"), "enlace de la capa renombrada")
     # nombres y lista
     await t.p.click(".MapBar >> text=Nombres"); await t.wait(100)
     check(await t.ev("() => document.querySelector('.MapView').classList.contains('hide-labels')"), "no ocultó los nombres")
@@ -898,7 +908,7 @@ async def mapa_filtros_y_capas(t):
     check(await t.ev("() => !!document.querySelector('.MapPin.is-flash')"), "clic en la lista no fue al marcador")
     # queda guardado por mapa
     v = await t.ev("() => window.treedots.settings.mapView.map1")
-    check(v.get("hideLabels") and v.get("showList") and v.get("activeLayer") == "L1", f"configuración: {v}")
+    check(v.get("hideLabels") and v.get("showList") and v.get("activeLayer") == "Pueblos (norte)", f"configuración: {v}")
 
 
 @test

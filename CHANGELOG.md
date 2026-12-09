@@ -15,6 +15,7 @@ Versión de prueba (se instala como "treedots dev", con sus datos aparte).
 - Los dibujos no crean ítems: quedan guardados con la imagen. Los marcadores siguen siendo ítems.
 
 ### Cambiado
+- Las capas van en el enlace de cada marcador (`&capa=Nombre`), como el nombre: ya no dependen de que el ítem esté dentro de otro. Clic derecho en un marcador → Capa para cambiarla; en el menú Capas, ✎ renombra o quita una capa. Los marcadores que estaban dentro de un ítem-capa pasan solos a tener esa capa en el enlace.
 - El menú se llama "Anotar imagen" (y "Anotar" en el menú del archivo): sirve para mapas y para cualquier imagen.
 
 ## [1.2.0-mapa.3] - 2026-12-09
