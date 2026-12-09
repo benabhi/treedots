@@ -155,6 +155,8 @@ class MapPanel {
     if (!this.W) return;
     this.stage.style.transform = `translate(${this.tx}px, ${this.ty}px) scale(${this.s})`;
     this.placePins();
+    if (this.closeTextBox) this.closeTextBox(true);
+    if (this.selected && this.renderShapes && this.lastS !== this.s) { this.lastS = this.s; this.renderShapes(); }
   }
 
   /** Ítem del marcador, o null si se borró. */
@@ -470,7 +472,7 @@ class MapPanel {
       if (e.target.closest('.MapPin')) return;
       const g = e.target.closest('.DrawShape');
       const sa = g && this.shapes.find(x => x.id === g.dataset.ann);
-      if (sa) { e.preventDefault(); if (this.shapeOf(sa)?.t === 'text') this.editText(sa); return; }
+      if (sa || (this.lastShapeClick && Date.now() - this.lastShapeClick.time < 600) || e.target.closest('.DrawTextBox')) return;
       if (this.tool !== 'move') return;
       e.preventDefault();
       const p = this.toImage(e.clientX, e.clientY);

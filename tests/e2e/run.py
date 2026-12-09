@@ -943,6 +943,13 @@ async def dibujar_en_imagen(t):
     await t.p.mouse.click(X(0.5), Y(0.8)); await t.wait(150)
     await t.p.keyboard.type("Entrada"); await t.p.keyboard.press("Enter"); await t.wait(200)
     check(await t.ev("() => document.querySelector('.MapView-draw text')?.textContent") == "Entrada", "texto")
+    # doble clic edita el texto en el lugar
+    await t.p.click(".MapTools-btn[data-tool=move]")
+    tb = await t.ev("() => { const r = document.querySelector('.MapView-draw text').getBoundingClientRect(); return [r.x + 5, r.y + r.height / 2]; }")
+    await t.p.mouse.dblclick(tb[0], tb[1]); await t.wait(150)
+    check(await t.ev("() => document.querySelector('.DrawTextBox')?.value") == "Entrada", "no abrió el texto para editar: " + str(await t.ev("() => [document.querySelectorAll('.DrawTextBox').length, document.elementFromPoint(" + str(tb[0]) + "," + str(tb[1]) + ")?.outerHTML.slice(0,120)]")))
+    await t.p.keyboard.press("End"); await t.p.keyboard.type(" norte"); await t.p.keyboard.press("Enter"); await t.wait(150)
+    check(await t.ev("() => document.querySelector('.MapView-draw text')?.textContent") == "Entrada norte", "no editó el texto")
     # no crea ítems
     check(await t.ev("() => window.treedots.store.children('n0').length") == 0, "los dibujos no deben crear ítems")
     # seleccionar la flecha con Mover y borrarla
@@ -962,6 +969,17 @@ async def dibujar_en_imagen(t):
     check(await t.ev("() => !!document.querySelector('.MapView-draw path[d*=Q]')"), "no se dibuja la curva")
     await drag(X(0.42), Y(0.3), X(0.45), Y(0.5))
     check(not (await t.ev(arrow)).get("c"), "no volvió a quedar recta")
+    # estirar la flecha desde su punta y agrandar el rectángulo desde una esquina
+    await drag(X(0.6), Y(0.6), X(0.7), Y(0.7))
+    tip = (await t.ev(arrow))["pts"][1]
+    check(tip[0] > 0.6 and tip[1] > 0.6, f"no estiró la flecha: {tip}")
+    rect = "() => JSON.parse(window.treedots.pdfPanel.shapes.find(a => JSON.parse(a.rects).t === 'rect').rects).pts"
+    before = await t.ev(rect)
+    await t.p.mouse.click(X(0.3), Y(0.275)); await t.wait(100)
+    corner = await t.ev("() => { const r = document.querySelector('.DrawHandle[data-kind=\"1,1\"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }")
+    await drag(corner[0], corner[1], corner[0] + 40, corner[1] + 30)
+    after = await t.ev(rect)
+    check(after[1][0] > before[1][0] and after[1][1] > before[1][1] and after[0] == before[0], f"no cambió el tamaño: {before} → {after}")
     # ocultar dibujos
     await t.p.click(".MapTools >> text=Dibujos"); await t.wait(100)
     check(await t.ev("() => getComputedStyle(document.querySelector('.MapView-draw')).display") == "none", "no ocultó los dibujos")

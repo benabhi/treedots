@@ -94,6 +94,17 @@ function midPoint(sh) {
   return [(x1 + x2) / 2, (y1 + y2) / 2];
 }
 
+/** Puntitos de edición de un dibujo: [tipo, [x, y]] en coordenadas relativas. */
+function handlesOf(sh) {
+  const pts = sh.pts || [];
+  if ((sh.t === 'line' || sh.t === 'arrow') && pts.length >= 2) return [['p0', pts[0]], ['p1', pts[1]], ['c', midPoint(sh)]];
+  if ((sh.t === 'rect' || sh.t === 'ellipse') && pts.length >= 2) {
+    const [[x1, y1], [x2, y2]] = pts;
+    return [['0,0', [x1, y1]], ['1,0', [x2, y1]], ['0,1', [x1, y2]], ['1,1', [x2, y2]]];
+  }
+  return [];
+}
+
 function isLight(hex) {
   const n = parseInt(hex.slice(1), 16);
   return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 170;
@@ -172,16 +183,16 @@ const drawingMethods = {
     svgEl.textContent = '';
     for (const a of this.liveShapes()) {
       const sh = this.shapeOf(a);
-      if (!sh) continue;
+      if (!sh || a.id === this.editingText) continue;
       const g = drawShape(svgEl, sh, this.W, this.H, { hit: true, id: a.id });
       if (this.selected === a.id) {
         g.classList.add('is-selected');
         const [x1, y1, x2, y2] = bounds(sh, this.W, this.H);
         const pad = strokePx(this.W, this.H, 3);
-        if (sh.t === 'line' || sh.t === 'arrow') {
-          // puntito para curvar: arrastrarlo dobla la línea; llevarlo a la recta la endereza
-          const [mx, my] = midPoint(sh);
-          g.append(svg('circle', { class: 'DrawHandle', 'data-ann': a.id, cx: mx * this.W, cy: my * this.H, r: pad * 1.2, 'stroke-width': pad / 2.5 }));
+        // puntitos: extremos y curva (líneas y flechas), esquinas (rectángulos y elipses)
+        const r = 5.5 / this.s, sw = 1.6 / this.s;
+        for (const [kind, [hx, hy]] of handlesOf(sh)) {
+          g.append(svg('circle', { class: 'DrawHandle' + (kind === 'c' ? ' is-curve' : ''), 'data-ann': a.id, 'data-kind': kind, cx: hx * this.W, cy: hy * this.H, r, 'stroke-width': sw }));
         }
         g.prepend(svg('rect', { class: 'DrawSel', x: x1 * this.W - pad, y: y1 * this.H - pad, width: (x2 - x1) * this.W + pad * 2, height: (y2 - y1) * this.H + pad * 2, 'stroke-width': pad / 2.5, 'stroke-dasharray': `${pad} ${pad}` }));
       }
@@ -235,16 +246,64 @@ const drawingMethods = {
     this.renderShapes();
   },
 
-  async editText(a) {
+  /** Editar un texto existente, en el mismo lugar. */
+  editText(a) {
     const sh = this.shapeOf(a);
-    const text = ((await promptDialog('Texto', sh.text || '', 'Escribí el texto (\\n = nueva línea)')) ?? null);
-    if (text === null) return;
-    if (!text.trim()) { await this.deleteShape(a.id); return; }
-    this.undoStack.push({ type: 'edit', id: a.id, prev: a.rects });
-    sh.text = text.replace(/\\n/g, '\n');
-    a.rects = JSON.stringify(sh); a.text = sh.text;
-    await this.saveShape(a);
+    this.textBox(sh, (text) => {
+      if (!text.trim()) { this.deleteShape(a.id); return; }
+      if (text === sh.text) return;
+      this.undoStack.push({ type: 'edit', id: a.id, prev: a.rects });
+      sh.text = text;
+      a.rects = JSON.stringify(sh); a.text = text;
+      this.saveShape(a);
+      this.renderShapes();
+    }, a.id);
+  },
+
+  /**
+   * Cuadro para escribir directo sobre la imagen. Enter termina, Shift+Enter hace otra línea,
+   * Esc cancela; hacer clic afuera también termina.
+   */
+  textBox(sh, done, hideId = null) {
+    this.closeTextBox && this.closeTextBox(true);
+    const fs = fontPx(this.W, this.H, sh.w) * this.s;
+    const ta = h('textarea', { class: 'DrawTextBox', spellcheck: 'false', rows: 1 });
+    ta.value = sh.text || '';
+    const left = this.tx + sh.pts[0][0] * this.W * this.s, top = this.ty + sh.pts[0][1] * this.H * this.s;
+    Object.assign(ta.style, { left: left + 'px', top: top + 'px', fontSize: fs + 'px', lineHeight: '1.2', color: sh.color,
+      WebkitTextStroke: '0', textShadow: isLight(sh.color) ? '0 0 2px #222, 0 0 2px #222' : '0 0 2px #fff, 0 0 2px #fff' });
+    const fit = () => {
+      ta.style.height = 'auto'; ta.style.width = 'auto';
+      const lines = ta.value.split('\n');
+      ta.style.width = Math.max(fs * 2, Math.max(...lines.map(l => l.length)) * fs * 0.6 + fs) + 'px';
+      ta.style.height = ta.scrollHeight + 'px';
+    };
+    let finished = false;
+    const finish = (ok) => {
+      if (finished) return;
+      finished = true;
+      this.closeTextBox = null;
+      const text = ta.value.replace(/\s+$/, '');
+      ta.remove();
+      this.editingText = null;
+      if (ok) done(text); else this.renderShapes();
+      this.view.focus({ preventScroll: true });
+    };
+    this.closeTextBox = finish;
+    ta.addEventListener('input', fit);
+    ta.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+      else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finish(true); }
+    });
+    ta.addEventListener('mousedown', (e) => e.stopPropagation());
+    ta.addEventListener('blur', () => finish(true));
+    this.editingText = hideId;
     this.renderShapes();
+    this.view.append(ta);
+    fit();
+    ta.focus();
+    ta.select();
   },
 
   /** Mouse con una herramienta de dibujo. Devuelve true si lo manejó. */
@@ -257,9 +316,13 @@ const drawingMethods = {
       return true;
     }
     if (t === 'text') {
-      promptDialog('Texto', '', 'Escribí el texto (\\n = nueva línea)').then((text) => {
-        if (text && text.trim()) this.addShape({ t: 'text', pts: [[p0.x, p0.y]], color: st.color, w: st.w, text: text.replace(/\\n/g, '\n') });
-      });
+      const sh = { t: 'text', pts: [[p0.x, p0.y]], color: st.color, w: st.w, text: '' };
+      // se crea al soltar el mouse: si no, el clic le saca el foco al cuadro
+      const up = () => {
+        document.removeEventListener('mouseup', up);
+        this.textBox(sh, (text) => { if (text.trim()) this.addShape({ ...sh, text }); });
+      };
+      document.addEventListener('mouseup', up);
       return true;
     }
     if (!['pen', 'arrow', 'line', 'rect', 'ellipse'].includes(t)) return false;
@@ -302,10 +365,17 @@ const drawingMethods = {
   /** Con la herramienta Mover: clic en un dibujo lo selecciona y arrastrarlo lo mueve. */
   shapeMouseDown(e) {
     const handle = e.target.closest && e.target.closest('.DrawHandle');
-    if (handle) return this.curveDrag(e, this.shapes.find(x => x.id === handle.dataset.ann));
+    if (handle) return this.handleDrag(e, this.shapes.find(x => x.id === handle.dataset.ann), handle.dataset.kind);
     const g = e.target.closest && e.target.closest('.DrawShape');
     const a = g && this.shapes.find(x => x.id === g.dataset.ann);
     if (!a) { if (this.selected) this.select(null); return false; }
+    // doble clic propio: al elegir se vuelve a dibujar el SVG y el dblclick del navegador se pierde
+    const now = Date.now(), last = this.lastShapeClick;
+    this.lastShapeClick = { id: a.id, time: now };
+    if (last && last.id === a.id && now - last.time < 450) {
+      this.lastShapeClick = null;
+      if (this.shapeOf(a)?.t === 'text') { this.editText(a); return true; }
+    }
     this.select(a.id);
     const start = this.toImage(e.clientX, e.clientY);
     const orig = this.shapeOf(a);
@@ -329,21 +399,45 @@ const drawingMethods = {
     return true;
   },
 
-  /** Arrastrar el puntito del medio curva la línea o flecha. Cerca de la recta, vuelve a ser recta. */
-  curveDrag(e, a) {
+  /**
+   * Arrastrar un puntito: los extremos estiran la línea o flecha, el del medio la curva
+   * (cerca de la recta vuelve a ser recta) y las esquinas cambian el tamaño de rectángulos y elipses.
+   */
+  handleDrag(e, a, kind) {
     if (!a) return false;
     const orig = this.shapeOf(a), prev = a.rects;
     let moved = false;
     const move = (ev) => {
       const p = this.toImage(ev.clientX, ev.clientY);
       moved = true;
-      const sh = { ...orig, c: [p.x, p.y] };
-      const [[x1, y1], [x2, y2]] = orig.pts;
-      // distancia (en pantalla) del puntito a la recta entre los extremos
-      const ax = x1 * this.W, ay = y1 * this.H, bx = x2 * this.W, by = y2 * this.H, px = p.x * this.W, py = p.y * this.H;
-      const len = Math.hypot(bx - ax, by - ay) || 1;
-      const dist = Math.abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / len * this.s;
-      if (dist < 6) delete sh.c;
+      const sh = JSON.parse(JSON.stringify(orig));
+      if (kind === 'c') {
+        sh.c = [p.x, p.y];
+        const [[x1, y1], [x2, y2]] = orig.pts;
+        // distancia (en pantalla) del puntito a la recta entre los extremos
+        const ax = x1 * this.W, ay = y1 * this.H, bx = x2 * this.W, by = y2 * this.H, px = p.x * this.W, py = p.y * this.H;
+        const len = Math.hypot(bx - ax, by - ay) || 1;
+        if (Math.abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / len * this.s < 6) delete sh.c;
+      } else if (kind === 'p0' || kind === 'p1') {
+        const i = kind === 'p0' ? 0 : 1;
+        if (orig.c) {
+          // la curva acompaña: el punto medio se corre la mitad de lo que se corre el extremo
+          const dx = p.x - orig.pts[i][0], dy = p.y - orig.pts[i][1];
+          sh.c = [orig.c[0] + dx / 2, orig.c[1] + dy / 2];
+        }
+        sh.pts[i] = [p.x, p.y];
+      } else {
+        const [cx, cy] = kind.split(',').map(Number);
+        sh.pts[cx][0] = p.x;
+        sh.pts[cy][1] = p.y;
+        if (ev.shiftKey) {
+          // Shift: cuadrado o círculo, desde la esquina opuesta
+          const ox = sh.pts[1 - cx][0], oy = sh.pts[1 - cy][1];
+          const side = Math.max(Math.abs(p.x - ox) * this.W, Math.abs(p.y - oy) * this.H);
+          sh.pts[cx][0] = ox + Math.sign(p.x - ox || 1) * side / this.W;
+          sh.pts[cy][1] = oy + Math.sign(p.y - oy || 1) * side / this.H;
+        }
+      }
       a.rects = JSON.stringify(sh);
       this.renderShapes();
     };
