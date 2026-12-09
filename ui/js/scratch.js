@@ -17,12 +17,17 @@ export class Scratch {
       h('div', { class: 'Scratch-grip', title: 'Arrastrá para cambiar la altura' }),
       h('div', { class: 'Scratch-header' },
         h('span', { class: 'Scratch-icon', html: icons.note }), this.title, this.saved,
+        this.floatBtn = h('button', { class: 'Scratch-btn', onclick: () => this.setFloating(!this.floating) }),
         h('button', { class: 'Scratch-close', title: 'Cerrar (Ctrl+Shift+N o Esc)', text: '×', onclick: () => this.close() })),
       this.ta);
     // fija sobre el área de los ítems (#main se desplaza, por eso va afuera y sigue su tamaño)
     document.getElementById('app').append(this.el);
     const main = document.getElementById('main');
-    this.place = () => { const r = main.getBoundingClientRect(); Object.assign(this.el.style, { left: r.left + 'px', width: r.width + 'px', bottom: (window.innerHeight - r.bottom) + 'px', maxHeight: (r.height - 40) + 'px' }); };
+    this.place = () => {
+      if (this.floating) return this.placeFloating();
+      const r = main.getBoundingClientRect();
+      Object.assign(this.el.style, { left: r.left + 'px', top: '', width: r.width + 'px', bottom: (window.innerHeight - r.bottom) + 'px', maxHeight: (r.height - 40) + 'px' });
+    };
     new ResizeObserver(this.place).observe(main);
     window.addEventListener('resize', this.place);
     this.ta.addEventListener('input', () => { this.dirty = true; this.saved.textContent = ''; this.saveSoon(); });
@@ -40,7 +45,8 @@ export class Scratch {
     });
     this.ta.addEventListener('blur', () => this.flush());
     this.bindResize();
-    this.applyHeight();
+    this.bindFloat();
+    this.setFloating(!!app.settings.scratchFloat, false);
   }
 
   get isOpen() { return !this.el.classList.contains('u-hidden'); }
@@ -49,6 +55,56 @@ export class Scratch {
   applyHeight() {
     const hgt = Number(this.app.settings.scratchHeight) || 0;
     this.el.style.height = hgt ? hgt + 'px' : '42%';
+  }
+
+  /** Despegar (ventanita flotante dentro de treedots) o acoplar abajo. */
+  setFloating(on, save = true) {
+    this.floating = on;
+    this.el.classList.toggle('is-floating', on);
+    this.floatBtn.innerHTML = on ? icons.dockBottom : icons.popOut;
+    this.floatBtn.title = on ? 'Acoplar abajo' : 'Despegar como ventana flotante';
+    if (save) this.app.setSetting('scratchFloat', on);
+    if (on) this.placeFloating();
+    else { this.el.style.width = ''; this.applyHeight(); this.place(); }
+    if (this.isOpen) this.ta.focus();
+  }
+
+  /** Posición y tamaño guardados, siempre dentro de la ventana. */
+  placeFloating() {
+    const r = this.app.settings.scratchRect || {};
+    const W = window.innerWidth, H = window.innerHeight;
+    const w = Math.max(240, Math.min(W - 20, r.w || 420)), hh = Math.max(140, Math.min(H - 40, r.h || 320));
+    const x = Math.max(0, Math.min(W - w, r.x ?? W - w - 40)), y = Math.max(0, Math.min(H - hh - 20, r.y ?? 80));
+    Object.assign(this.el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: hh + 'px', bottom: '', maxHeight: '' });
+  }
+
+  saveRect() {
+    const b = this.el.getBoundingClientRect();
+    this.app.setSetting('scratchRect', { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) });
+  }
+
+  bindFloat() {
+    // flotante: se mueve arrastrando la cabecera
+    this.el.querySelector('.Scratch-header').addEventListener('mousedown', (e) => {
+      if (!this.floating || e.button !== 0 || e.target.closest('button')) return;
+      e.preventDefault();
+      const b = this.el.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
+      document.body.classList.add('is-moving');
+      const move = (ev) => {
+        this.el.style.left = Math.max(0, Math.min(window.innerWidth - b.width, b.left + ev.clientX - sx)) + 'px';
+        this.el.style.top = Math.max(0, Math.min(window.innerHeight - 40, b.top + ev.clientY - sy)) + 'px';
+      };
+      const up = () => {
+        document.removeEventListener('mousemove', move);
+        document.removeEventListener('mouseup', up);
+        document.body.classList.remove('is-moving');
+        this.saveRect();
+      };
+      document.addEventListener('mousemove', move);
+      document.addEventListener('mouseup', up);
+    });
+    // y se achica con la esquina (resize de CSS): se guarda el tamaño al soltar
+    this.el.addEventListener('mouseup', () => { if (this.floating) this.saveRect(); });
   }
 
   /** Al cambiar de documento: guarda el anterior y carga el nuevo. */

@@ -37,7 +37,7 @@
 - Checkboxes, listas numeradas, ítems completados y etiquetas de color.
 - Fechas con selector (`!` o `Ctrl+D`), etiquetas `#tag` y `@persona`.
 - Barra de formato al seleccionar texto: negrita, itálica, tachado, resaltado, código y enlace con un clic.
-- Anotador por documento (`Ctrl+Shift+N`): una hoja de texto libre que sube desde abajo, encima de los ítems, para borradores e ideas sueltas. Cada documento tiene el suyo y viaja con él.
+- Anotador por documento (`Ctrl+Shift+N`): una hoja de texto libre que sube desde abajo, encima de los ítems, para borradores e ideas sueltas. Cada documento tiene el suyo y viaja con él. Se puede despegar como ventanita flotante.
 - Plantillas: guardá un ítem como plantilla y escribí `/` en un ítem vacío para insertarla.
 - Historial por ítem: se guarda una versión al terminar de editar, y `Ctrl+S` guarda una a mano. Se recuperan desde el menú del bullet.
 

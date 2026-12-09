@@ -1223,6 +1223,7 @@ class App {
       sec('Anotador'),
       row('Abrir o cerrar el anotador del documento', 'Ctrl+Shift+N'),
       row('Cambiar su altura', 'arrastrar el borde de arriba', false),
+      row('Despegarlo como ventanita / acoplarlo', 'botón de su cabecera', false),
       row('Partes de la barra de estado', 'clic derecho en la barra', false),
       sec('Listas'),
       row('Ítem ↔ nota', 'Shift+↵'), row('Marcar completado', 'Ctrl+↵'), row('Expandir/colapsar todo', 'Ctrl+Shift+.'),

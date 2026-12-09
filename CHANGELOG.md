@@ -4,6 +4,13 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [1.2.0-mapa.5] - 2026-12-09
+
+Versión de prueba (se instala como "treedots dev", con sus datos aparte).
+
+### Agregado
+- El anotador se puede despegar como ventanita flotante dentro de treedots: se mueve arrastrando su cabecera, se achica desde la esquina y recuerda dónde estaba. Otro botón lo vuelve a acoplar abajo.
+
 ## [1.2.0-mapa.4] - 2026-12-09
 
 Versión de prueba (se instala como "treedots dev", con sus datos aparte).

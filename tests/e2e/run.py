@@ -1054,6 +1054,20 @@ async def anotador_del_documento(t):
     # al reabrir la app sigue ahí (y abierto)
     await t.p.reload(); await t.p.wait_for_function("window.treedots && window.treedots.outline && window.treedots.outline.store"); await t.wait(400)
     check(await t.ev("() => !document.querySelector('.Scratch').classList.contains('u-hidden') && document.querySelector('.Scratch-text').value.startsWith('Idea:')"), "no se conservó al reabrir")
+    # despegar como ventanita flotante, moverla, y que lo recuerde
+    await t.p.click(".Scratch-btn"); await t.wait(200)
+    b = await t.ev("() => { const r = document.querySelector('.Scratch').getBoundingClientRect(); return [r.x, r.y, r.width, r.height, document.querySelector('.Scratch').classList.contains('is-floating')]; }")
+    check(b[4] and b[2] < 600 and b[3] < 500, f"no quedó flotante: {b}")
+    await t.p.mouse.move(b[0] + 60, b[1] + 15); await t.p.mouse.down()
+    await t.p.mouse.move(b[0] - 100, b[1] + 100, steps=5); await t.p.mouse.up(); await t.wait(150)
+    r = await t.ev("() => window.treedots.settings.scratchRect")
+    check(r and abs(r["x"] - (b[0] - 160)) < 3 and abs(r["y"] - (b[1] + 85)) < 3, f"no se movió: {b} → {r}")
+    await t.p.reload(); await t.p.wait_for_function("window.treedots && window.treedots.outline && window.treedots.outline.store"); await t.wait(400)
+    b2 = await t.ev("() => { const r = document.querySelector('.Scratch').getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), document.querySelector('.Scratch').classList.contains('is-floating')]; }")
+    check(b2[2] and abs(b2[0] - r["x"]) < 2 and abs(b2[1] - r["y"]) < 2, f"no recordó la ventanita: {b2} vs {r}")
+    # acoplar de nuevo abajo
+    await t.p.click(".Scratch-btn"); await t.wait(200)
+    check(await t.ev("() => { const s = document.querySelector('.Scratch').getBoundingClientRect(), m = document.getElementById('main').getBoundingClientRect(); return !document.querySelector('.Scratch').classList.contains('is-floating') && Math.abs(s.bottom - m.bottom) < 2 && Math.abs(s.width - m.width) < 2; }"), "no volvió a acoplarse")
 
 
 @test

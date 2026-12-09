@@ -11,6 +11,8 @@ export const icons = {
   toolLine: s('<path d="M3 13L13 3"/>'),
   toolRect: s('<rect x="2.5" y="3.5" width="11" height="9" rx="0.5"/>'),
   toolEllipse: s('<ellipse cx="8" cy="8" rx="6" ry="4.5"/>'),
+  dockBottom: s('<rect x="2" y="2.5" width="12" height="11" rx="1"/><path d="M2 9.5h12"/>'),
+  popOut: s('<rect x="2" y="5" width="9" height="8.5" rx="1"/><path d="M6 2.5h7.5V10"/>'),
   eye: s('<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>'),
   save: s('<path d="M2.5 2.5h9l2 2v9h-11z"/><path d="M5 2.5v3.5h5.5V2.5M5 13.5v-4h6v4"/>'),
   doc: s('<path d="M4 1.5h5.5L12.5 4.5V14.5H4z"/><path d="M9.5 1.5v3h3"/><path d="M6 7.5h4.5M6 9.5h4.5M6 11.5h3"/>'),
