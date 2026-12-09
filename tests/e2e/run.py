@@ -892,6 +892,16 @@ async def mapa_filtros_y_capas(t):
 
 
 @test
+async def boton_mas_desaparece(t):
+    # zoom en un ítem sin hijos: se crea el primer hijo y el + no tiene que quedar
+    await t.open(simple_doc("padre"))
+    await t.ev("() => window.treedots.outline.zoom('n0')")
+    await t.wait(150)
+    check(await t.ev("() => window.treedots.store.children('n0').length") == 1, "no creó el primer hijo")
+    check(await t.ev("() => !document.querySelector('.Document-addButton')"), "el + quedó después de crear el primer ítem")
+
+
+@test
 async def modo_foco(t):
     await t.open(tree_doc())
     await t.key("F11")
