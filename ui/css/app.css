@@ -798,3 +798,58 @@ body.is-focus .Document:has(.Node-self.is-editing) .Node-self:not(.is-editing):n
 .History-tag { margin-left: 8px; font-size: 11px; padding: 1px 6px; border-radius: 8px; background: #c5def5; color: #1d4f7a; }
 body.theme-dark .History-tag { background: #23405c; color: #cfe4f7; }
 .History-hint { font-size: 13px; color: var(--muted); margin: 10px 2px 2px; }
+
+/* ---------------- Anotación de PDFs ---------------- */
+.PdfPanel {
+  position: relative; flex: 0 0 auto; display: flex; flex-direction: column; min-width: 320px;
+  border-left: 1px solid var(--border); background: var(--item-hover);
+}
+.PdfPanel-resizer { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 3; }
+.PdfPanel-resizer:hover { background: rgba(0, 120, 215, 0.25); }
+.PdfPanel-header {
+  display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px 0 12px; flex: 0 0 auto;
+  border-bottom: 1px solid var(--border); background: var(--bg);
+}
+.PdfPanel-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.PdfPanel-page { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.PdfPanel-tools { display: flex; align-items: center; gap: 2px; }
+.PdfPanel-btn {
+  display: inline-flex; align-items: center; gap: 4px; border: 1px solid transparent; background: none; color: var(--text);
+  font: inherit; font-size: 13px; padding: 2px 7px; border-radius: 4px; cursor: pointer; min-width: 26px; justify-content: center;
+}
+.PdfPanel-btn svg { width: 14px; height: 14px; }
+.PdfPanel-btn:hover { background: var(--item-hover); }
+.PdfPanel-btn.is-active { background: #cce8ff; border-color: #99c9ef; }
+.PdfPanel-close { cursor: pointer; color: var(--muted); font-size: 20px; padding: 0 4px; margin-left: 4px; }
+.PdfPanel-pages { flex: 1; overflow: auto; padding: 12px 14px 40px; position: relative; }
+.PdfPanel-msg { color: var(--muted); padding: 20px; text-align: center; }
+.PdfPage {
+  position: relative; margin: 0 auto 12px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+.PdfPage-canvas { position: absolute; left: 0; top: 0; }
+.PdfPage-num { position: absolute; right: -2px; bottom: -16px; font-size: 11px; color: var(--muted-2, #aaa); }
+.PdfPage-hl { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.PdfPage .textLayer { z-index: 2; }
+.PdfPanel.is-area .PdfPage, .PdfPanel.is-area .textLayer span { cursor: crosshair; }
+.PdfHl { position: absolute; border-radius: 2px; mix-blend-mode: multiply; }
+.PdfHl.is-text.c-yellow { background: rgba(255, 214, 0, 0.42); }
+.PdfHl.is-text.c-green { background: rgba(80, 200, 100, 0.36); }
+.PdfHl.is-text.c-blue { background: rgba(70, 150, 255, 0.32); }
+.PdfHl.is-text.c-red { background: rgba(255, 100, 120, 0.34); }
+.PdfHl.is-text.c-purple { background: rgba(150, 100, 255, 0.32); }
+.PdfHl.is-area { border: 2px solid rgba(70, 150, 255, 0.75); background: rgba(70, 150, 255, 0.06); mix-blend-mode: normal; }
+.PdfHl.is-flash { animation: pdfFlash 1.4s ease-out; }
+@keyframes pdfFlash { 0%, 40% { outline: 3px solid #ff8a00; outline-offset: 1px; } 100% { outline: 3px solid transparent; outline-offset: 1px; } }
+.PdfArea { position: absolute; border: 2px dashed #0a74da; background: rgba(10, 116, 218, 0.08); z-index: 3; pointer-events: none; }
+.PdfBar {
+  position: fixed; z-index: 1000; display: flex; align-items: center; gap: 5px; padding: 5px 7px;
+  background: var(--bg); border: 1px solid #ccc; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); border-radius: 6px;
+}
+.PdfBar-color { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.15); cursor: pointer; padding: 0; }
+.PdfBar-color:hover { transform: scale(1.15); }
+.PdfBar-color.c-yellow { background: #ffd600; } .PdfBar-color.c-green { background: #50c864; }
+.PdfBar-color.c-blue { background: #4696ff; } .PdfBar-color.c-red { background: #ff6478; } .PdfBar-color.c-purple { background: #9664ff; }
+.PdfBar-btn { border: 0; background: none; font: inherit; font-size: 13px; color: var(--text); cursor: pointer; padding: 1px 6px; border-left: 1px solid var(--border); margin-left: 2px; }
+.PdfBar-btn:hover { text-decoration: underline; }
+body.theme-dark .PdfPanel-btn.is-active { background: #23405c; border-color: #2f5a80; }
+body.theme-dark .PdfPage { filter: none; }

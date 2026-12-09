@@ -21,7 +21,7 @@ pub struct Db {
 
 /// Versión de la estructura de la base (PRAGMA user_version).
 /// Al cambiar la estructura: subir este número y agregar el paso en `migrate`.
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 const SCHEMA: &str = r#"
 PRAGMA journal_mode = WAL;
@@ -81,6 +81,22 @@ CREATE TABLE IF NOT EXISTS node_history (
 CREATE INDEX IF NOT EXISTS node_history_node ON node_history(node_id, ts);
 "#;
 
+const PDF_SCHEMA: &str = r#"
+CREATE TABLE IF NOT EXISTS pdf_annotations (
+    id      TEXT PRIMARY KEY,
+    file_id TEXT NOT NULL,
+    page    INTEGER NOT NULL,
+    kind    TEXT NOT NULL,
+    rects   TEXT NOT NULL,
+    text    TEXT NOT NULL DEFAULT '',
+    color   TEXT NOT NULL DEFAULT '',
+    node_id TEXT NOT NULL,
+    doc_id  TEXT NOT NULL,
+    created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pdf_annotations_file ON pdf_annotations(file_id);
+"#;
+
 impl Db {
     pub fn open(path: &Path) -> Result<Db> {
         if let Some(dir) = path.parent() {
@@ -89,7 +105,11 @@ impl Db {
         let conn = Connection::open(path).map_err(err)?;
         let db = Db { conn, path: path.to_path_buf() };
         db.migrate()?;
-        // Al abrir, se borran las imágenes que ya no usa ningún ítem (durante la sesión se conservan para Ctrl+Z)
+        // Al abrir, se borran las anotaciones de PDF cuyo ítem ya no existe y las imágenes que ya no usa
+        // ningún ítem (durante la sesión se conservan, así Ctrl+Z las recupera)
+        if let Err(e) = db.purge_orphan_annotations() {
+            crate::log::error(&format!("no se pudieron limpiar anotaciones de PDF: {e}"));
+        }
         if let Err(e) = db.purge_unused_images() {
             crate::log::error(&format!("no se pudieron limpiar imágenes: {e}"));
         }
@@ -151,6 +171,10 @@ impl Db {
                             .map_err(err)?;
                     }
                 }
+                // v3: anotaciones de PDF (resaltados y recortes unidos a un ítem)
+                3 => {
+                    self.conn.execute_batch(PDF_SCHEMA).map_err(err)?;
+                }
                 _ => unreachable!("falta el paso de migración a v{step}"),
             }
             self.conn
@@ -160,7 +184,8 @@ impl Db {
         Ok(())
     }
 
-    /// Borra las imágenes cuyo id no aparece en el texto ni en la nota de ningún ítem.
+    /// Borra las imágenes cuyo id no aparece en el texto ni en la nota de ningún ítem
+    /// y que tampoco son el PDF de alguna anotación.
     pub fn purge_unused_images(&self) -> Result<usize> {
         let n = self
             .conn
@@ -168,7 +193,7 @@ impl Db {
                 "DELETE FROM images WHERE NOT EXISTS (
                     SELECT 1 FROM nodes
                     WHERE instr(nodes.content, images.id) > 0 OR instr(nodes.note, images.id) > 0
-                )",
+                ) AND NOT EXISTS (SELECT 1 FROM pdf_annotations WHERE pdf_annotations.file_id = images.id)",
                 [],
             )
             .map_err(err)?;
@@ -177,6 +202,56 @@ impl Db {
             let _ = self.conn.execute_batch("VACUUM");
         }
         Ok(n)
+    }
+
+    // ---------- Anotaciones de PDF ----------
+
+    pub fn purge_orphan_annotations(&self) -> Result<usize> {
+        self.conn
+            .execute("DELETE FROM pdf_annotations WHERE node_id NOT IN (SELECT id FROM nodes)", [])
+            .map_err(err)
+    }
+
+    pub fn pdf_annotations(&self, file_id: &str) -> Result<Vec<PdfAnnotation>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT id, file_id, page, kind, rects, text, color, node_id, doc_id, created FROM pdf_annotations WHERE file_id=?1 ORDER BY page, created")
+            .map_err(err)?;
+        let rows = st
+            .query_map([file_id], |r| {
+                Ok(PdfAnnotation {
+                    id: r.get(0)?,
+                    file_id: r.get(1)?,
+                    page: r.get(2)?,
+                    kind: r.get(3)?,
+                    rects: r.get(4)?,
+                    text: r.get(5)?,
+                    color: r.get(6)?,
+                    node_id: r.get(7)?,
+                    doc_id: r.get(8)?,
+                    created: r.get(9)?,
+                })
+            })
+            .map_err(err)?
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(err)?;
+        Ok(rows)
+    }
+
+    pub fn save_pdf_annotation(&self, a: &PdfAnnotation) -> Result<()> {
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO pdf_annotations (id, file_id, page, kind, rects, text, color, node_id, doc_id, created)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![a.id, a.file_id, a.page, a.kind, a.rects, a.text, a.color, a.node_id, a.doc_id, if a.created > 0 { a.created } else { now_ms() }],
+            )
+            .map_err(err)?;
+        Ok(())
+    }
+
+    pub fn delete_pdf_annotation(&self, id: &str) -> Result<()> {
+        self.conn.execute("DELETE FROM pdf_annotations WHERE id=?1", [id]).map_err(err)?;
+        Ok(())
     }
 
     // ---------- Documentos ----------
@@ -615,6 +690,38 @@ mod tests {
         assert_eq!(db.node_history("h1").unwrap().len(), 50);
         db.save_nodes("welcome", &[], &["h1".to_string()]).unwrap();
         assert!(db.node_history("h1").unwrap().is_empty());
+        drop(db);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn pdf_annotations_follow_their_item() {
+        let dir = std::env::temp_dir().join(format!("td-pdf-{}", now_ms()));
+        let mut db = Db::open(&dir.join("t.db")).unwrap();
+        let n: Node = serde_json::from_value(serde_json::json!({
+            "id": "nota1", "doc_id": "d", "parent_id": "d", "position": 1.0, "content": "cita"
+        }))
+        .unwrap();
+        db.save_nodes("d", &[n], &[]).unwrap();
+        db.save_image("pdf123", "application/pdf", b"%PDF-1.4").unwrap();
+        let a = PdfAnnotation {
+            id: "a1".into(), file_id: "pdf123".into(), page: 2, kind: "text".into(), rects: "[[0.1,0.2,0.3,0.02]]".into(),
+            text: "cita".into(), color: "yellow".into(), node_id: "nota1".into(), doc_id: "d".into(), created: 0,
+        };
+        db.save_pdf_annotation(&a).unwrap();
+        let mut orphan = a.clone();
+        orphan.id = "a2".into();
+        orphan.node_id = "borrado".into();
+        db.save_pdf_annotation(&orphan).unwrap();
+        assert_eq!(db.pdf_annotations("pdf123").unwrap().len(), 2);
+        // el PDF no se purga aunque ningún ítem lo nombre: lo usa una anotación
+        assert_eq!(db.purge_unused_images().unwrap(), 0);
+        assert_eq!(db.purge_orphan_annotations().unwrap(), 1);
+        let left = db.pdf_annotations("pdf123").unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].page, 2);
+        db.delete_pdf_annotation("a1").unwrap();
+        assert_eq!(db.purge_unused_images().unwrap(), 1);
         drop(db);
         let _ = std::fs::remove_dir_all(dir);
     }

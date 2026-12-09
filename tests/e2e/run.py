@@ -662,6 +662,77 @@ async def fuentes_extra(t):
     check(await t.ev("() => document.querySelectorAll('select.Settings-font option').length") >= 14, "faltan fuentes en la lista")
 
 
+def pdf_de_prueba():
+    """PDF de 3 páginas con texto (hecho con reportlab y guardado en base64)."""
+    import base64, io
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    for p in range(1, 4):
+        c.setFont("Helvetica-Bold", 22); c.drawString(72, 770, f"Capitulo {p}")
+        c.setFont("Times-Roman", 13)
+        for i in range(18):
+            c.drawString(72, 730 - i * 20, f"Linea {i + 1} de la pagina {p}. Las ideas se anidan como ramas.")
+        c.setFillColorRGB(0.2, 0.5, 0.9); c.rect(72, 200, 200, 120, fill=1); c.setFillColorRGB(0, 0, 0)
+        c.showPage()
+    c.save()
+    return "data:application/pdf;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+@test
+async def anotar_pdf(t):
+    data = simple_doc("![libro.pdf](tdimg:pdf1)", title="Lecturas")
+    data["images"] = {"pdf1": pdf_de_prueba()}
+    data["settings"] = {"welcomed": True}
+    await t.open(data)
+    await t.p.click(".node-embed-caption")
+    await t.p.click(".Menu-item >> text=Anotar")
+    await t.p.wait_for_selector('.PdfPage[data-page="1"] .textLayer span', timeout=10000)
+    await t.wait(300)
+    check(await t.ev("() => window.treedots.store.id") == "d1", "cambió de documento")
+    # resaltar texto
+    await t.ev("""() => { const sp = [...document.querySelectorAll('.PdfPage[data-page="1"] .textLayer span')].find(s => s.textContent.includes('Linea 3 '));
+        const r = document.createRange(); r.setStart(sp.firstChild, 0); r.setEnd(sp.firstChild, 7); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+        document.querySelector('.PdfPanel-pages').dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); }""")
+    await t.wait(150)
+    await t.p.click(".PdfBar-color.c-yellow")
+    await t.wait(300)
+    items = await t.ev("() => { const s = window.treedots.store; return s.children('n0').map(id => [s.get(id).content, s.get(id).color, id]); }")
+    check(len(items) == 1 and items[0][0].startswith("Linea 3 [p. 1](treedots://pdf/pdf1?ann=") and items[0][1] == 3, f"ítems: {items}")
+    check(await t.ev("() => document.querySelectorAll('.PdfHl.is-text').length") >= 1, "no se dibujó el resaltado")
+    hl_node = items[0][2]
+    # recorte con Alt + arrastrar
+    box = await t.p.locator('.PdfPage[data-page="1"]').bounding_box()
+    await t.p.keyboard.down("Alt")
+    await t.p.mouse.move(box["x"] + 60, box["y"] + box["height"] * 0.62); await t.p.mouse.down()
+    await t.p.mouse.move(box["x"] + 250, box["y"] + box["height"] * 0.78, steps=4); await t.p.mouse.up()
+    await t.p.keyboard.up("Alt")
+    await t.p.wait_for_function("() => { const s = window.treedots.store; return s.children('n0').length === 2; }", timeout=5000)
+    last = await t.ev("() => { const s = window.treedots.store; const k = s.children('n0'); return s.get(k[1]).content; }")
+    check("![recorte-p1.png](tdimg:" in last and "treedots://pdf/pdf1?ann=" in last, f"recorte: {last}")
+    # clic en el resaltado: va a su ítem
+    await t.exit()
+    hb = await t.p.locator(".PdfHl.is-text").first.bounding_box()
+    await t.p.mouse.click(hb["x"] + 5, hb["y"] + hb["height"] / 2)
+    await t.wait(300)
+    ed = await t.ev("() => window.treedots.outline.editing && window.treedots.outline.editing.id")
+    check(ed == hl_node, f"el clic en el resaltado no fue al ítem: {ed}")
+    # borrar el ítem oculta el resaltado; Ctrl+Z lo trae de vuelta
+    await t.exit()
+    await t.ev(f"() => {{ const o = window.treedots.outline; o.op(() => o.store.remove('{hl_node}')); }}")
+    await t.wait(200)
+    check(await t.ev("() => document.querySelectorAll('.PdfHl.is-text').length") == 0, "el resaltado siguió después de borrar el ítem")
+    await t.ev("() => window.treedots.outline.undo()")
+    await t.wait(200)
+    check(await t.ev("() => document.querySelectorAll('.PdfHl.is-text').length") >= 1, "Ctrl+Z no trajo el resaltado")
+    # el enlace abre el PDF en ese lugar aunque esté cerrado
+    await t.ev("() => window.treedots.pdfPanel.close()")
+    await t.ev(f"() => window.treedots.openLink(window.treedots.store.get('{hl_node}').content.match(/\\((treedots:[^)]+)\\)/)[1])")
+    await t.p.wait_for_selector(".PdfHl.is-flash", timeout=5000)
+    check(await t.ev("() => !!window.treedots.pdfPanel && window.treedots.pdfPanel.fileId === 'pdf1'"), "el enlace no abrió el PDF")
+
+
 @test
 async def modo_foco(t):
     await t.open(tree_doc())
