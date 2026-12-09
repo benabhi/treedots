@@ -387,6 +387,14 @@ class MapPanel {
     if (!this.dragPin) { const vis = this.visibleAnns(); this.updateCount(vis); this.renderList(vis); }
   }
 
+  /** Posición, color y nombre de un marcador (para la copia PNG). */
+  pinInfo(a) {
+    const st = this.app.stores && this.app.stores.get(a.doc_id);
+    const n = st && st.get(a.node_id);
+    const p = this.pos(a);
+    return { x: p.x, y: p.y, color: PIN_COLORS[(n && n.color) || 0], label: n ? pinName(n.content) : (a.text || '') };
+  }
+
   refresh() { this.syncBar(); this.placePins(); this.renderShapes(); }
   refreshSoon() { clearTimeout(this.refreshTimer); this.refreshTimer = setTimeout(() => this.refresh(), 60); }
 

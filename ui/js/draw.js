@@ -2,7 +2,7 @@
 // Se guardan como anotaciones (kind "shape") unidas al ítem de la imagen, con coordenadas
 // relativas a la imagen (0 a 1), así acompañan el zoom. No crean ítems en el outline.
 import { api } from './api.js';
-import { h, toast, promptDialog } from './ui.js';
+import { h, toast, modal } from './ui.js';
 import { uid } from './store.js';
 import { icons } from './icons.js';
 
@@ -175,13 +175,19 @@ const drawingMethods = {
 
   liveShapes() { return this.shapes.filter(a => this.nodeOf(a) !== null); },
 
+  /** Dibujos que se ven (los de capas ocultas no). */
+  visibleShapes() {
+    const hidden = new Set(this.viewState().hiddenLayers || []);
+    return this.liveShapes().filter(a => { const l = this.shapeOf(a)?.layer; return !l || !hidden.has(l); });
+  },
+
   renderShapes() {
     if (!this.W) return;
     const svgEl = this.drawSvg;
     svgEl.setAttribute('viewBox', `0 0 ${this.W} ${this.H}`);
     svgEl.setAttribute('width', this.W); svgEl.setAttribute('height', this.H);
     svgEl.textContent = '';
-    for (const a of this.liveShapes()) {
+    for (const a of this.visibleShapes()) {
       const sh = this.shapeOf(a);
       if (!sh || a.id === this.editingText) continue;
       const g = drawShape(svgEl, sh, this.W, this.H, { hit: true, id: a.id });
@@ -464,6 +470,25 @@ const drawingMethods = {
 
   /** Copia PNG de la imagen con los dibujos, como hijo del ítem de la imagen. */
   async exportImage() {
+    // si hay marcadores a la vista, preguntar si van en la copia
+    const pins = this.visibleAnns ? this.visibleAnns() : [];
+    let withPins = false;
+    if (pins.length) {
+      withPins = await new Promise((resolve) => {
+        let done = false;
+        modal({
+          title: 'Guardar como imagen',
+          body: h('div', { text: `¿Incluir los ${pins.length === 1 ? 'marcador' : pins.length + ' marcadores'} que se ven ahora, con sus nombres?` }),
+          buttons: [
+            { label: 'Solo dibujos', action: () => { done = true; resolve(false); } },
+            { label: 'Con marcadores', primary: true, action: () => { done = true; resolve(true); } },
+          ],
+          width: 420,
+          onClose: () => { if (!done) resolve(null); },
+        });
+      });
+      if (withPins === null) return;
+    }
     const max = 4096, k = Math.min(1, max / Math.max(this.W, this.H));
     const cw = Math.round(this.W * k), chh = Math.round(this.H * k);
     const canvas = document.createElement('canvas'); canvas.width = cw; canvas.height = chh;
@@ -471,7 +496,8 @@ const drawingMethods = {
     const base = await loadImage(api.imageUrl(this.fileId), true);
     ctx.drawImage(base, 0, 0, cw, chh);
     const out = svg('svg', { xmlns: SVGNS, viewBox: `0 0 ${this.W} ${this.H}`, width: cw, height: chh });
-    for (const a of this.liveShapes()) { const sh = this.shapeOf(a); if (sh) drawShape(out, sh, this.W, this.H); }
+    for (const a of this.visibleShapes()) { const sh = this.shapeOf(a); if (sh) drawShape(out, sh, this.W, this.H); }
+    if (withPins) for (const a of pins) drawPin(out, this.pinInfo(a), this.W, this.H, !this.viewState().hideLabels);
     const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(out)], { type: 'image/svg+xml' }));
     try { ctx.drawImage(await loadImage(url), 0, 0, cw, chh); } finally { URL.revokeObjectURL(url); }
     const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
@@ -487,6 +513,23 @@ const drawingMethods = {
     toast('Se agregó la imagen con los dibujos debajo del ítem');
   },
 };
+
+/** Marcador dibujado en la copia PNG: gota del color del ítem y su nombre al lado. */
+function drawPin(parent, { x, y, color, label }, W, H, withLabel) {
+  const size = Math.max(W, H) / 28, px = x * W, py = y * H, r = size * 0.36;
+  const g = svg('g');
+  g.append(svg('path', { d: `M${px} ${py} C${px - r * 0.4} ${py - size * 0.45} ${px - r} ${py - size * 0.55} ${px - r} ${py - size + r} A${r} ${r} 0 1 1 ${px + r} ${py - size + r} C${px + r} ${py - size * 0.55} ${px + r * 0.4} ${py - size * 0.45} ${px} ${py}Z`,
+    fill: color, stroke: '#fff', 'stroke-width': size / 14 }));
+  g.append(svg('circle', { cx: px, cy: py - size + r, r: r * 0.4, fill: '#fff' }));
+  if (withLabel && label) {
+    const fs = size * 0.42;
+    const t = svg('text', { x: px + r + fs * 0.3, y: py - size + r, 'font-size': fs, fill: '#222', 'font-family': 'Source Sans 3, Segoe UI, sans-serif', 'font-weight': 600,
+      stroke: '#fff', 'stroke-width': fs / 4, 'paint-order': 'stroke', 'stroke-linejoin': 'round', 'dominant-baseline': 'middle' });
+    t.textContent = label;
+    g.append(t);
+  }
+  parent.append(g);
+}
 
 function loadImage(src, cors = false) {
   return new Promise((res, rej) => {

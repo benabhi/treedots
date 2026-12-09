@@ -985,9 +985,14 @@ async def dibujar_en_imagen(t):
     check(await t.ev("() => getComputedStyle(document.querySelector('.MapView-draw')).display") == "none", "no ocultó los dibujos")
     await t.p.click(".MapTools >> text=Dibujos"); await t.wait(100)
     # copia con los dibujos como hijo
+    # un marcador, para que pregunte si va en la copia
+    await t.p.click(".MapTools-btn[data-tool=pin]")
+    await t.p.mouse.click(X(0.1), Y(0.5)); await t.wait(200)
+    await t.exit(); await t.wait(100)
     await t.p.click(".MapTools >> text=PNG")
-    await t.p.wait_for_function("() => window.treedots.store.children('n0').length > 0", timeout=10000)
-    kids = await t.ev("() => { const s = window.treedots.store; return s.children('n0').map(id => s.get(id).content); }")
+    await t.p.click("button >> text=Con marcadores")
+    await t.p.wait_for_function("() => window.treedots.store.children('n0').length > 1", timeout=10000)
+    kids = await t.ev("() => { const s = window.treedots.store; return s.children('n0').map(id => s.get(id).content).filter(c => c.startsWith('![')); }")
     check(len(kids) == 1 and kids[0].startswith("![mapa-anotada.png](tdimg:"), f"copia: {kids}")
     # al reabrir, los dibujos siguen
     await t.key("Escape"); await t.wait(150)
