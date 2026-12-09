@@ -9,7 +9,7 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 Versión de prueba (se instala como "treedots dev", con sus datos aparte).
 
 ### Agregado
-- Anotación de PDFs: en el menú de un PDF, "Abrir para anotar" lo abre en un panel a la derecha, y sus notas quedan a la izquierda en un documento propio (carpeta "PDFs").
+- Anotación de PDFs: en el menú de un PDF, "Anotar" lo abre en un panel a la derecha, y las notas se agregan como hijos del ítem que tiene el PDF.
 - Seleccionar texto y elegir un color lo resalta y crea un ítem con la cita y un enlace a la página. Clic en el enlace abre el PDF en ese lugar y hace titilar el resaltado. Clic en el resaltado va a su ítem.
 - Alt + arrastrar (o el botón "Recortar") guarda un área del PDF como imagen en alta resolución, en un ítem nuevo con su enlace.
 - Los ítems de notas son ítems comunes: se enlazan con `[[` desde cualquier documento. Borrar el ítem borra su resaltado (Ctrl+Z lo recupera).

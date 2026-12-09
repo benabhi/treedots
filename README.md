@@ -40,7 +40,7 @@
 - Historial por ítem: recuperá versiones anteriores del texto desde el menú del bullet.
 
 **PDFs (versión de prueba)**
-- Abrí un PDF para anotar: se ve a la derecha y sus notas quedan a la izquierda, en un documento propio.
+- Elegí "Anotar" en el menú de un PDF: se ve a la derecha y las notas se agregan debajo del ítem que lo tiene.
 - Resaltá texto para crear un ítem con la cita y un enlace a la página, o recortá un área con Alt + arrastrar.
 
 **Navegación**

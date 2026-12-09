@@ -687,11 +687,10 @@ async def anotar_pdf(t):
     data["settings"] = {"welcomed": True}
     await t.open(data)
     await t.p.click(".node-embed-caption")
-    await t.p.click(".Menu-item >> text=Abrir para anotar")
+    await t.p.click(".Menu-item >> text=Anotar")
     await t.p.wait_for_selector('.PdfPage[data-page="1"] .textLayer span', timeout=10000)
     await t.wait(300)
-    title = await t.ev("() => window.treedots.docs.find(d => d.id === window.treedots.store.id).title")
-    check(title == "libro", f"no abrió el documento de notas: {title}")
+    check(await t.ev("() => window.treedots.store.id") == "d1", "cambió de documento")
     # resaltar texto
     await t.ev("""() => { const sp = [...document.querySelectorAll('.PdfPage[data-page="1"] .textLayer span')].find(s => s.textContent.includes('Linea 3 '));
         const r = document.createRange(); r.setStart(sp.firstChild, 0); r.setEnd(sp.firstChild, 7); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
@@ -699,18 +698,18 @@ async def anotar_pdf(t):
     await t.wait(150)
     await t.p.click(".PdfBar-color.c-yellow")
     await t.wait(300)
-    items = await t.ev("() => { const s = window.treedots.store; return s.children(s.id).map(id => [s.get(id).content, s.get(id).color, id]); }")
-    check(len(items) == 2 and items[1][0].startswith("Linea 3 [p. 1](treedots://pdf/pdf1?ann=") and items[1][1] == 3, f"ítems: {items}")
+    items = await t.ev("() => { const s = window.treedots.store; return s.children('n0').map(id => [s.get(id).content, s.get(id).color, id]); }")
+    check(len(items) == 1 and items[0][0].startswith("Linea 3 [p. 1](treedots://pdf/pdf1?ann=") and items[0][1] == 3, f"ítems: {items}")
     check(await t.ev("() => document.querySelectorAll('.PdfHl.is-text').length") >= 1, "no se dibujó el resaltado")
-    hl_node = items[1][2]
+    hl_node = items[0][2]
     # recorte con Alt + arrastrar
     box = await t.p.locator('.PdfPage[data-page="1"]').bounding_box()
     await t.p.keyboard.down("Alt")
     await t.p.mouse.move(box["x"] + 60, box["y"] + box["height"] * 0.62); await t.p.mouse.down()
     await t.p.mouse.move(box["x"] + 250, box["y"] + box["height"] * 0.78, steps=4); await t.p.mouse.up()
     await t.p.keyboard.up("Alt")
-    await t.p.wait_for_function("() => { const s = window.treedots.store; return s.children(s.id).length === 3; }", timeout=5000)
-    last = await t.ev("() => { const s = window.treedots.store; const k = s.children(s.id); return s.get(k[2]).content; }")
+    await t.p.wait_for_function("() => { const s = window.treedots.store; return s.children('n0').length === 2; }", timeout=5000)
+    last = await t.ev("() => { const s = window.treedots.store; const k = s.children('n0'); return s.get(k[1]).content; }")
     check("![recorte-p1.png](tdimg:" in last and "treedots://pdf/pdf1?ann=" in last, f"recorte: {last}")
     # clic en el resaltado: va a su ítem
     await t.exit()

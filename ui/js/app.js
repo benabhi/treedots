@@ -1104,7 +1104,7 @@ class App {
       row('Comandos', 'Ctrl+Shift+P'), row('Diario: hoy', 'Ctrl+Shift+J'), row('Modo foco', 'F11'), row('Captura rápida (global)', 'Ctrl+Alt+Espacio'), row('Usar una plantilla', '/ en ítem vacío'), row('Guardar versión del ítem', 'Ctrl+S'), row('Tema claro/oscuro', 'Ctrl+Shift+D'),
       row('Acercar / alejar', 'Ctrl + / Ctrl -'), row('Zoom normal', 'Ctrl+0'),
       sec('PDF'),
-      row('Anotar un PDF', 'menú del PDF → Abrir para anotar', false),
+      row('Anotar un PDF', 'menú del PDF → Anotar', false),
       row('Resaltar', 'seleccionar texto → color', false),
       row('Recortar un área', 'Alt + arrastrar', false),
       row('Ir al ítem del resaltado', 'clic en el resaltado', false),

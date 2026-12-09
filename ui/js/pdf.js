@@ -1,4 +1,4 @@
-// Anotación de PDFs: el PDF se abre en un panel a la derecha y las notas quedan en un documento propio.
+// Anotación de PDFs: el PDF se abre en un panel a la derecha y las notas quedan como hijos del ítem que lo tiene.
 // Resaltar texto crea un ítem con la cita y un enlace al lugar del PDF; Alt+arrastrar (o el botón
 // "Recortar") guarda un recorte como imagen. Los ítems son ítems comunes: se enlazan con [[ desde
 // cualquier documento. Clic en el enlace abre el PDF en ese lugar; clic en el resaltado va al ítem.
@@ -42,44 +42,22 @@ export function parsePdfLink(href) {
 
 const notesMap = (app) => app.settings.pdfNotes || {};
 
-/** Documento de notas del PDF (dentro de la carpeta "PDFs"); lo crea si no existe. */
-export async function ensureNotesDoc(app, fileId, name) {
+/** Recuerda en qué ítem está el PDF: las notas se crean como hijos de ese ítem. */
+function rememberAnchor(app, fileId, anchor, name) {
   const map = { ...notesMap(app) };
-  const cur = map[fileId];
-  if (cur && app.docs.find(d => d.id === cur.doc && d.kind === 'doc')) {
-    if (name && cur.name !== name) { map[fileId] = { ...cur, name }; app.setSetting('pdfNotes', map); }
-    return cur.doc;
-  }
-  let folder = app.docs.find(d => d.kind === 'folder' && !d.parent_id && d.title === 'PDFs');
-  const now = Date.now();
-  if (!folder) {
-    const top = app.docs.filter(d => !d.parent_id);
-    folder = { id: uid(), parent_id: null, kind: 'folder', title: 'PDFs', position: Math.max(0, ...top.map(d => d.position)) + 1, collapsed: false, created: now, modified: now };
-    await api.saveDoc(folder);
-  }
-  const title = (name || 'PDF').replace(/\.pdf$/i, '');
-  const sibs = app.docs.filter(d => d.parent_id === folder.id);
-  const doc = { id: uid(), parent_id: folder.id, kind: 'doc', title, position: Math.max(0, ...sibs.map(d => d.position)) + 1, collapsed: false, created: now, modified: now };
-  await api.saveDoc(doc);
-  // primer ítem: enlace al PDF (así el archivo queda unido a sus notas)
-  await api.saveNodes(doc.id, [{
-    id: uid(), doc_id: doc.id, parent_id: doc.id, position: 1, content: `[📄 ${title}](${pdfLink(fileId)})`, note: '',
-    checked: false, checkbox: false, color: 0, heading: 0, collapsed: false, numbered: false, created: now, modified: now,
-  }], []);
-  map[fileId] = { doc: doc.id, name: name || title };
-  app.setSetting('pdfNotes', map);
-  await app.reloadDocs();
-  app.renderPane && app.renderPane();
-  return doc.id;
+  const cur = map[fileId] || {};
+  const next = { doc: anchor ? anchor.doc : cur.doc, node: anchor ? anchor.node : cur.node, name: name || cur.name };
+  if (next.doc !== cur.doc || next.node !== cur.node || next.name !== cur.name) { map[fileId] = next; app.setSetting('pdfNotes', map); }
+  return next;
 }
 
-/** Abre el PDF para anotar. withNotes: además abre su documento de notas a la izquierda. */
-export async function openPdf(app, fileId, name, { ann = null, page = null, withNotes = true } = {}) {
-  name = name || (notesMap(app)[fileId] || {}).name || 'PDF';
-  if (withNotes) {
-    const docId = await ensureNotesDoc(app, fileId, name);
-    if (!app.store || app.store.id !== docId) await app.openDoc(docId);
-  }
+/**
+ * Abre el PDF para anotar en el panel de la derecha.
+ * anchor: { doc, node } del ítem que tiene el PDF (ahí van las notas).
+ */
+export async function openPdf(app, fileId, name, { ann = null, page = null, anchor = null } = {}) {
+  const info = rememberAnchor(app, fileId, anchor, name);
+  name = name || info.name || 'PDF';
   if (app.pdfPanel && app.pdfPanel.fileId === fileId) {
     app.pdfPanel.goTo({ ann, page });
     return app.pdfPanel;
@@ -97,7 +75,7 @@ export async function openPdf(app, fileId, name, { ann = null, page = null, with
 export function openPdfLink(app, href) {
   const l = parsePdfLink(href);
   if (!l) return false;
-  openPdf(app, l.fileId, null, { ann: l.ann, page: l.page, withNotes: !l.ann && !l.page })
+  openPdf(app, l.fileId, null, { ann: l.ann, page: l.page })
     .catch(e => toast('No se pudo abrir el PDF: ' + e));
   return true;
 }
@@ -417,18 +395,33 @@ class PdfPanel {
     if (this.area) this.setArea(false);
   }
 
-  /** Crea el ítem en el documento de notas y guarda la anotación unida a él. */
+  /** Busca el ítem que tiene el PDF (donde van las notas); si no está, el primero que lo nombre. */
+  async anchorNode() {
+    const app = this.app;
+    const info = notesMap(app)[this.fileId] || {};
+    if (info.doc && (!app.store || app.store.id !== info.doc) && app.docs.find(d => d.id === info.doc)) await app.openDoc(info.doc);
+    const s = app.store;
+    if (!s) return null;
+    if (info.node && s.get(info.node)) return info.node;
+    for (const n of s.nodes.values()) if ((n.content + n.note).includes('tdimg:' + this.fileId)) { rememberAnchor(app, this.fileId, { doc: s.id, node: n.id }); return n.id; }
+    return null;
+  }
+
+  /** Crea el ítem (hijo del ítem del PDF) y guarda la anotación unida a él. */
   async addAnnotation(a, content) {
     const app = this.app;
-    const docId = await ensureNotesDoc(app, this.fileId, this.name);
-    if (!app.store || app.store.id !== docId) await app.openDoc(docId);
+    const anchor = await this.anchorNode();
     const s = app.store;
-    if (!s || s.id !== docId) return;
+    if (!s) return;
+    const docId = s.id;
     const out = app.outline;
     if (out.editing) out.exitEdit();
+    const parent = anchor || (out.rootId && s.get(out.rootId) ? out.rootId : s.id);
     const label = (PDF_COLORS.find(c => c[0] === a.color) || [])[2] || 0;
-    const parent = out.rootId && s.get(out.rootId) ? out.rootId : s.id;
-    const node = out.op(() => s.create(parent, -1, { content, color: a.kind === 'text' ? label : 0 }));
+    const node = out.op(() => {
+      if (parent !== s.id && s.get(parent).collapsed) s.update(parent, { collapsed: false });
+      return s.create(parent, -1, { content, color: a.kind === 'text' ? label : 0 });
+    });
     const ann = { ...a, rects: JSON.stringify(a.rects), file_id: this.fileId, node_id: node.id, doc_id: docId, created: Date.now() };
     this.anns.push(ann);
     await api.savePdfAnnotation(ann).catch(e => toast('No se pudo guardar el resaltado: ' + e));

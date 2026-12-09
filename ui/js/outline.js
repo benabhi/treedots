@@ -1346,7 +1346,7 @@ export class Outline {
     const tokenRe = new RegExp(`${embedded ? '!' : '(?<!!)'}\\[${esc(name)}\\]\\(${esc(src)}\\)`);
     const rewrite = (fn) => this.setField([id], field, (n) => (n[field] || '').replace(tokenRe, fn));
     showMenu([
-      isFile && kind === 'pdf' ? { label: 'Abrir para anotar', icon: 'filePdf', action: () => openPdf(this.app, fid, name).catch(e => toast('No se pudo abrir el PDF: ' + e)) } : null,
+      isFile && kind === 'pdf' ? { label: 'Anotar', icon: 'filePdf', action: () => openPdf(this.app, fid, name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast('No se pudo abrir el PDF: ' + e)) } : null,
       isFile && kind === 'pdf' ? '-' : null,
       embedded
         ? { label: isFile ? 'Mostrar como adjunto' : 'Mostrar como enlace', icon: isFile ? 'clip' : 'link', action: () => rewrite((m) => m.slice(1)) }
