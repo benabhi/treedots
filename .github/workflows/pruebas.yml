@@ -31,7 +31,7 @@ jobs:
           python-version: "3.12"
       - name: Playwright
         run: |
-          pip install playwright
+          pip install playwright pillow reportlab
           python -m playwright install --with-deps chromium
       - name: Batería de pruebas de la interfaz
         run: python tests/e2e/run.py
