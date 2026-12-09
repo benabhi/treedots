@@ -4,9 +4,7 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
-## [1.1.0-pdf.1] - 2026-12-09
-
-Versión de prueba (se instala como "treedots dev", con sus datos aparte).
+## [1.1.0] - 2026-12-09
 
 ### Agregado
 - Anotación de PDFs: en el menú de un PDF, "Anotar" lo abre en un panel a la derecha, y las notas se agregan como hijos del ítem que tiene el PDF.
@@ -51,4 +49,5 @@ Primera versión pública.
 ### Rendimiento
 - Documentos de 10.000 ítems: crear, indentar y mover ítems responde en menos de 0,1 s (solo se redibuja lo que cambia).
 
+[1.1.0]: https://github.com/benabhi/treedots/releases/tag/v1.1.0
 [1.0.0]: https://github.com/benabhi/treedots/releases/tag/v1.0.0

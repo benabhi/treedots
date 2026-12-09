@@ -39,7 +39,7 @@
 - Plantillas: guardá un ítem como plantilla y escribí `/` en un ítem vacío para insertarla.
 - Historial por ítem: recuperá versiones anteriores del texto desde el menú del bullet.
 
-**PDFs (versión de prueba)**
+**PDFs**
 - Elegí "Anotar" en el menú de un PDF: se ve a la derecha y las notas se agregan debajo del ítem que lo tiene.
 - Resaltá texto para crear un ítem con la cita y un enlace a la página, o recortá un área con Alt + arrastrar.
 

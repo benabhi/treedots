@@ -27,8 +27,8 @@ struct Config {
     db_path: Option<PathBuf>,
 }
 
-/// Carpeta de datos. La versión de prueba usa otra, así se instala al lado de la normal sin mezclar datos.
-const DATA_FOLDER: &str = "treedots-dev";
+/// Carpeta de datos. Una versión de prueba puede usar otra ("treedots-dev") para no mezclar datos.
+const DATA_FOLDER: &str = "treedots";
 
 fn data_dir() -> PathBuf {
     // Modo portable: si existe "treedots-data" junto al ejecutable, se usa esa carpeta.
