@@ -990,6 +990,15 @@ async def dibujar_en_imagen(t):
     await t.ev("() => window.treedots.pdfPanel.setView({ hiddenLayers: ['Rutas'] })"); await t.wait(100)
     check(await t.ev("() => document.querySelectorAll('.MapView-draw .DrawShape').length") == 2, "no ocultó el dibujo de la capa")
     await t.ev("() => window.treedots.pdfPanel.setView({ hiddenLayers: [] })"); await t.wait(100)
+    # escala: dibujar una línea, decir cuánto mide, y las líneas muestran su largo
+    await t.p.click(".MapTools-btn[data-tool=line]")
+    await drag(X(0.1), Y(0.9), X(0.3), Y(0.9))
+    await t.p.click(".MapTools-btn[data-tool=move]")
+    await t.p.mouse.click(X(0.2), Y(0.9), button="right"); await t.wait(100)
+    await t.p.click(".PdfBar >> text=Usar como escala"); await t.wait(150)
+    await t.p.keyboard.type("10 km"); await t.p.keyboard.press("Enter"); await t.wait(150)
+    check(await t.ev("() => document.querySelector('.DrawMeasure')?.textContent") == "10 km", f"medida: {await t.ev('() => document.querySelector(\'.DrawMeasure\')?.textContent')}")
+    await t.key("Delete"); await t.wait(100)
     # ocultar dibujos
     await t.p.click(".MapTools >> text=Dibujos"); await t.wait(100)
     check(await t.ev("() => getComputedStyle(document.querySelector('.MapView-draw')).display") == "none", "no ocultó los dibujos")

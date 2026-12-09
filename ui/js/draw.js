@@ -105,6 +105,37 @@ function handlesOf(sh) {
   return [];
 }
 
+/** Largo de una línea en píxeles de la imagen (si es curva, sumando tramos). */
+function lengthPx(sh, W, H) {
+  const [[x1, y1], [x2, y2]] = sh.pts.map(([x, y]) => [x * W, y * H]);
+  const c = ctrlPoint(sh, W, H);
+  if (!c) return Math.hypot(x2 - x1, y2 - y1);
+  let len = 0, px = x1, py = y1;
+  for (let i = 1; i <= 40; i++) {
+    const t = i / 40, u = 1 - t;
+    const x = u * u * x1 + 2 * u * t * c[0] + t * t * x2, y = u * u * y1 + 2 * u * t * c[1] + t * t * y2;
+    len += Math.hypot(x - px, y - py); px = x; py = y;
+  }
+  return len;
+}
+
+/** "12,5 km" a partir de la escala del mapa. */
+function formatLength(px, scale) {
+  const v = px * scale.perPx;
+  const n = v >= 100 ? Math.round(v) : v >= 10 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100;
+  return n.toLocaleString('es-AR') + (scale.unit ? ' ' + scale.unit : '');
+}
+
+/** Rótulo con la medida en el medio de una línea. */
+function drawMeasure(parent, sh, W, H, scale) {
+  const [mx, my] = midPoint(sh);
+  const fs = fontPx(W, H, 1) * 0.9;
+  const t = svg('text', { class: 'DrawMeasure', x: mx * W, y: my * H - fs * 0.35, 'font-size': fs, fill: '#222', 'text-anchor': 'middle',
+    'font-family': 'Source Sans 3, Segoe UI, sans-serif', 'font-weight': 600, stroke: '#fff', 'stroke-width': fs / 4, 'paint-order': 'stroke', 'stroke-linejoin': 'round' });
+  t.textContent = formatLength(lengthPx(sh, W, H), scale);
+  parent.append(t);
+}
+
 function isLight(hex) {
   const n = parseInt(hex.slice(1), 16);
   return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 170;
@@ -191,6 +222,8 @@ const drawingMethods = {
       const sh = this.shapeOf(a);
       if (!sh || a.id === this.editingText) continue;
       const g = drawShape(svgEl, sh, this.W, this.H, { hit: true, id: a.id });
+      const scale = this.viewState().scale;
+      if (scale && sh.t === 'line' && sh.pts.length >= 2) drawMeasure(g, sh, this.W, this.H, scale);
       if (this.selected === a.id) {
         g.classList.add('is-selected');
         const [x1, y1, x2, y2] = bounds(sh, this.W, this.H);
@@ -278,11 +311,27 @@ const drawingMethods = {
       close();
       const { promptDialog } = await import('./ui.js');
       const name = ((await promptDialog('Nombre de la capa', '', 'Ciudades, Peligros, Rutas…')) || '').replace(/[\[\]\n]/g, ' ').replace(/\s+/g, ' ').trim();
+        this.view.focus({ preventScroll: true });
       if (!name) return;
       const v = this.viewState();
       this.setView({ layers: [...new Set([...(v.layers || []), name])] });
       setLayer(name);
     } }));
+    const sh0 = this.shapeOf(a);
+    if (sh0 && (sh0.t === 'line' || sh0.t === 'arrow')) {
+      bar.append(h('button', { class: 'PdfBar-btn', text: 'Usar como escala', title: 'Decí cuánto mide esta línea en la realidad y las líneas muestran su largo', onclick: async () => {
+        close();
+        const { promptDialog } = await import('./ui.js');
+        const ans = await promptDialog('¿Cuánto mide esta línea?', '', 'Por ejemplo: 10 km, 250 m, 3 leguas');
+        this.view.focus({ preventScroll: true });
+        const m = /^\s*([\d.,]+)\s*(.*)$/.exec(ans || '');
+        const val = m && parseFloat(m[1].replace(/\./g, '').replace(',', '.'));
+        if (!val) { if (ans) toast('Escribí un número, por ejemplo: 10 km'); return; }
+        this.setView({ scale: { perPx: val / lengthPx(this.shapeOf(a), this.W, this.H), unit: m[2].trim() } });
+        toast('Listo: las líneas muestran su largo');
+      } }));
+    }
+    if (this.viewState().scale) bar.append(h('button', { class: 'PdfBar-btn', text: 'Quitar escala', onclick: () => { close(); this.setView({ scale: null }); } }));
     bar.append(h('button', { class: 'PdfBar-btn', text: 'Borrar', onclick: () => { close(); this.deleteShape(a.id); } }));
     document.getElementById('layer').append(bar);
     bar.style.left = Math.min(window.innerWidth - bar.offsetWidth - 8, x) + 'px';
@@ -534,7 +583,13 @@ const drawingMethods = {
     const base = await loadImage(api.imageUrl(this.fileId), true);
     ctx.drawImage(base, 0, 0, cw, chh);
     const out = svg('svg', { xmlns: SVGNS, viewBox: `0 0 ${this.W} ${this.H}`, width: cw, height: chh });
-    for (const a of this.visibleShapes()) { const sh = this.shapeOf(a); if (sh) drawShape(out, sh, this.W, this.H); }
+    const scale = this.viewState().scale;
+    for (const a of this.visibleShapes()) {
+      const sh = this.shapeOf(a);
+      if (!sh) continue;
+      drawShape(out, sh, this.W, this.H);
+      if (scale && sh.t === 'line' && sh.pts.length >= 2) drawMeasure(out, sh, this.W, this.H, scale);
+    }
     if (withPins) for (const a of pins) drawPin(out, this.pinInfo(a), this.W, this.H, !this.viewState().hideLabels);
     const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(out)], { type: 'image/svg+xml' }));
     try { ctx.drawImage(await loadImage(url), 0, 0, cw, chh); } finally { URL.revokeObjectURL(url); }
