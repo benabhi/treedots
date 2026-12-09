@@ -953,6 +953,15 @@ async def dibujar_en_imagen(t):
     check(await t.ev(shapes) == "rect,text", f"después de borrar: {await t.ev(shapes)}")
     await t.key("Control+z"); await t.wait(150)
     check(sorted((await t.ev(shapes)).split(",")) == ["arrow", "rect", "text"], f"Ctrl+Z: {await t.ev(shapes)}")
+    # curvar la flecha arrastrando el puntito del medio
+    await t.p.mouse.click(X(0.45), Y(0.5)); await t.wait(100)
+    check(await t.ev("() => !!document.querySelector('.DrawHandle')"), "no aparece el puntito para curvar")
+    await drag(X(0.45), Y(0.5), X(0.42), Y(0.3))
+    arrow = "() => JSON.parse(window.treedots.pdfPanel.shapes.find(a => JSON.parse(a.rects).t === 'arrow').rects)"
+    check(bool((await t.ev(arrow)).get("c")), "la flecha no se curvó")
+    check(await t.ev("() => !!document.querySelector('.MapView-draw path[d*=Q]')"), "no se dibuja la curva")
+    await drag(X(0.42), Y(0.3), X(0.45), Y(0.5))
+    check(not (await t.ev(arrow)).get("c"), "no volvió a quedar recta")
     # ocultar dibujos
     await t.p.click(".MapTools >> text=Dibujos"); await t.wait(100)
     check(await t.ev("() => getComputedStyle(document.querySelector('.MapView-draw')).display") == "none", "no ocultó los dibujos")

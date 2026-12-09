@@ -43,9 +43,12 @@ export function drawShape(parent, sh, W, H, { hit = false, id = null } = {}) {
     els.push(svg('path', { d: 'M' + pts.map(p => p.map(v => v.toFixed(1)).join(' ')).join(' L'), ...stroke }));
   } else if ((sh.t === 'line' || sh.t === 'arrow') && pts.length >= 2) {
     const [[x1, y1], [x2, y2]] = pts;
-    els.push(svg('line', { x1, y1, x2, y2, ...stroke }));
+    const c = ctrlPoint(sh, W, H);
+    els.push(c ? svg('path', { d: `M${x1} ${y1} Q${c[0]} ${c[1]} ${x2} ${y2}`, ...stroke }) : svg('line', { x1, y1, x2, y2, ...stroke }));
     if (sh.t === 'arrow') {
-      const ang = Math.atan2(y2 - y1, x2 - x1), len = sw * 4.2, spread = 0.45;
+      // con curva, la punta sigue la tangente al final (del punto de control hacia el extremo)
+      const [fx, fy] = c || [x1, y1];
+      const ang = Math.atan2(y2 - fy, x2 - fx), len = sw * 4.2, spread = 0.45;
       const p1 = [x2 - len * Math.cos(ang - spread), y2 - len * Math.sin(ang - spread)];
       const p2 = [x2 - len * Math.cos(ang + spread), y2 - len * Math.sin(ang + spread)];
       els.push(svg('path', { d: `M${p1.join(' ')} L${x2} ${y2} L${p2.join(' ')} Z`, fill: sh.color, stroke: sh.color, 'stroke-width': sw, 'stroke-linejoin': 'round' }));
@@ -77,6 +80,20 @@ export function drawShape(parent, sh, W, H, { hit = false, id = null } = {}) {
   return g;
 }
 
+/** Curva de una línea o flecha: sh.c es el punto de la curva en su mitad (relativo). Devuelve el punto de control en píxeles, o null si es recta. */
+function ctrlPoint(sh, W, H) {
+  if (!sh.c || !sh.pts || sh.pts.length < 2) return null;
+  const [[x1, y1], [x2, y2]] = sh.pts;
+  return [(2 * sh.c[0] - (x1 + x2) / 2) * W, (2 * sh.c[1] - (y1 + y2) / 2) * H];
+}
+
+/** Punto medio de la línea o flecha (sobre la curva si está curvada), relativo. */
+function midPoint(sh) {
+  if (sh.c) return sh.c;
+  const [[x1, y1], [x2, y2]] = sh.pts;
+  return [(x1 + x2) / 2, (y1 + y2) / 2];
+}
+
 function isLight(hex) {
   const n = parseInt(hex.slice(1), 16);
   return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 170;
@@ -90,7 +107,8 @@ function bounds(sh, W, H) {
     const wch = Math.max(...lines.map(l => l.length)) * fontPx(W, H, sh.w) * 0.55 / W;
     return [pts[0][0], pts[0][1], pts[0][0] + wch, pts[0][1] + fs * 1.2 * lines.length];
   }
-  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const all = sh.c ? [...pts, sh.c] : pts;
+  const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
@@ -160,6 +178,11 @@ const drawingMethods = {
         g.classList.add('is-selected');
         const [x1, y1, x2, y2] = bounds(sh, this.W, this.H);
         const pad = strokePx(this.W, this.H, 3);
+        if (sh.t === 'line' || sh.t === 'arrow') {
+          // puntito para curvar: arrastrarlo dobla la línea; llevarlo a la recta la endereza
+          const [mx, my] = midPoint(sh);
+          g.append(svg('circle', { class: 'DrawHandle', 'data-ann': a.id, cx: mx * this.W, cy: my * this.H, r: pad * 1.2, 'stroke-width': pad / 2.5 }));
+        }
         g.prepend(svg('rect', { class: 'DrawSel', x: x1 * this.W - pad, y: y1 * this.H - pad, width: (x2 - x1) * this.W + pad * 2, height: (y2 - y1) * this.H + pad * 2, 'stroke-width': pad / 2.5, 'stroke-dasharray': `${pad} ${pad}` }));
       }
     }
@@ -278,6 +301,8 @@ const drawingMethods = {
 
   /** Con la herramienta Mover: clic en un dibujo lo selecciona y arrastrarlo lo mueve. */
   shapeMouseDown(e) {
+    const handle = e.target.closest && e.target.closest('.DrawHandle');
+    if (handle) return this.curveDrag(e, this.shapes.find(x => x.id === handle.dataset.ann));
     const g = e.target.closest && e.target.closest('.DrawShape');
     const a = g && this.shapes.find(x => x.id === g.dataset.ann);
     if (!a) { if (this.selected) this.select(null); return false; }
@@ -291,13 +316,41 @@ const drawingMethods = {
       const dx = p.x - start.x, dy = p.y - start.y;
       if (!moved && Math.hypot(dx * this.W, dy * this.H) * this.s < 3) return;
       moved = true;
-      a.rects = JSON.stringify({ ...orig, pts: orig.pts.map(([x, y]) => [x + dx, y + dy]) });
+      a.rects = JSON.stringify({ ...orig, pts: orig.pts.map(([x, y]) => [x + dx, y + dy]), ...(orig.c ? { c: [orig.c[0] + dx, orig.c[1] + dy] } : {}) });
       this.renderShapes();
     };
     const up = () => {
       document.removeEventListener('mousemove', move);
       document.removeEventListener('mouseup', up);
       if (moved) { this.undoStack.push({ type: 'edit', id: a.id, prev }); this.saveShape(a); }
+    };
+    document.addEventListener('mousemove', move);
+    document.addEventListener('mouseup', up);
+    return true;
+  },
+
+  /** Arrastrar el puntito del medio curva la línea o flecha. Cerca de la recta, vuelve a ser recta. */
+  curveDrag(e, a) {
+    if (!a) return false;
+    const orig = this.shapeOf(a), prev = a.rects;
+    let moved = false;
+    const move = (ev) => {
+      const p = this.toImage(ev.clientX, ev.clientY);
+      moved = true;
+      const sh = { ...orig, c: [p.x, p.y] };
+      const [[x1, y1], [x2, y2]] = orig.pts;
+      // distancia (en pantalla) del puntito a la recta entre los extremos
+      const ax = x1 * this.W, ay = y1 * this.H, bx = x2 * this.W, by = y2 * this.H, px = p.x * this.W, py = p.y * this.H;
+      const len = Math.hypot(bx - ax, by - ay) || 1;
+      const dist = Math.abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / len * this.s;
+      if (dist < 6) delete sh.c;
+      a.rects = JSON.stringify(sh);
+      this.renderShapes();
+    };
+    const up = () => {
+      document.removeEventListener('mousemove', move);
+      document.removeEventListener('mouseup', up);
+      if (moved && a.rects !== prev) { this.undoStack.push({ type: 'edit', id: a.id, prev }); this.saveShape(a); }
     };
     document.addEventListener('mousemove', move);
     document.addEventListener('mouseup', up);

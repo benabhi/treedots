@@ -10,6 +10,7 @@ Versión de prueba (se instala como "treedots dev", con sus datos aparte).
 
 ### Agregado
 - Dibujos y textos sobre imágenes: barra de herramientas en el visor con Mover, Marcador, Texto, Lápiz, Flecha, Línea, Rectángulo y Elipse; 7 colores y 3 grosores. Shift recta a 45° o hace cuadrados.
+- Flechas y líneas curvas: al elegirlas aparece un puntito en el medio; arrastralo para curvarlas, y llevalo a la recta para enderezarlas.
 - Elegir un dibujo con ✋, arrastrarlo, Supr para borrarlo, doble clic para editar un texto y Ctrl+Z para deshacer. Atajos V M T P A L R E.
 - Botón "Dibujos" para mostrarlos u ocultarlos y el botón "PNG" (disquete), que agrega debajo del ítem una copia de la imagen con los dibujos.
 - Los dibujos no crean ítems: quedan guardados con la imagen. Los marcadores siguen siendo ítems.

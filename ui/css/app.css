@@ -972,6 +972,8 @@ body.theme-dark .MapTools-width.is-active { background: #1f4a70; border-color: #
 .MapView.tool-move .MapView-draw .DrawHit { pointer-events: stroke; }
 .MapView.tool-move .MapView-draw text.DrawHit, .MapView.tool-move .MapView-draw rect.DrawHit, .MapView.tool-move .MapView-draw ellipse.DrawHit { pointer-events: all; }
 .DrawSel { fill: none; stroke: #0a74da; pointer-events: none; }
+.DrawHandle { fill: #fff; stroke: #0a74da; }
+.MapView.tool-move .MapView-draw .DrawHandle { pointer-events: all; cursor: grab; }
 .MapView.tool-pen, .MapView.tool-arrow, .MapView.tool-line, .MapView.tool-rect, .MapView.tool-ellipse, .MapView.tool-pin { cursor: crosshair; }
 .MapView.tool-text { cursor: text; }
 .MapView.is-panning { cursor: grab; }

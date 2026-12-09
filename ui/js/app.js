@@ -1135,6 +1135,7 @@ class App {
       row('Color, nombre y capa del marcador', 'clic derecho en el marcador', false),
       row('Dibujar (texto, lápiz, flecha, línea, rectángulo, elipse)', 'barra de herramientas del mapa', false),
       row('Elegir y mover un dibujo', '✋ + clic / arrastrar', false),
+      row('Curvar una flecha o línea', 'elegirla y arrastrar el puntito del medio', false),
       row('Editar un texto', 'doble clic en el texto', false),
       row('Borrar el dibujo elegido', 'Supr', false),
       row('Deshacer en el dibujo', 'Ctrl+Z (con el mapa enfocado)', false),
