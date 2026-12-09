@@ -9,6 +9,7 @@ import { openPalette, runBackup, startAutoBackup, backupSettingsRows, toggleFocu
 import { openPdf, openPdfLink } from './pdf.js';
 import { openMapLink } from './map.js';
 import { Scratch } from './scratch.js';
+import { parseQuery, hasFilters, baseQuery, matches, FILTER_HELP } from './search.js';
 import { h, showMenu, isMenuOpen, modal, confirmDialog, toast, tooltip, lightbox } from './ui.js';
 
 const isMac = navigator.platform.includes('Mac');
@@ -413,6 +414,25 @@ class App {
     const c = this.paneContent;
     c.innerHTML = '';
     const bms = this.settings.bookmarks || [];
+    const searches = this.settings.savedSearches || [];
+    if (searches.length) {
+      c.append(h('div', { class: 'PaneSection', text: 'Búsquedas guardadas' }));
+      searches.forEach((sv, i) => {
+        const row = h('div', { class: 'DocumentItem-header SavedSearch', title: sv.q, style: { paddingLeft: '10px' } },
+          h('span', { class: 'DocumentItem-icon', html: icons.search }),
+          h('span', { class: 'DocumentItem-title', text: sv.name }),
+          h('span', { class: 'DocumentItem-menuTrigger', html: icons.more }));
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('.DocumentItem-menuTrigger')) {
+            showMenu([{ label: 'Quitar búsqueda', icon: 'trash', action: () => { searches.splice(i, 1); this.setSetting('savedSearches', searches); this.renderBookmarks(); } }], e.target.closest('.DocumentItem-menuTrigger').getBoundingClientRect());
+            return;
+          }
+          this.itemFinder(sv.q, { title: sv.name });
+        });
+        c.append(row);
+      });
+      if (bms.length) c.append(h('div', { class: 'PaneSection', text: 'Marcadores' }));
+    }
     if (!bms.length) { c.append(h('div', { class: 'PaneEmpty', text: 'Sin marcadores. Usá "Agregar a marcadores" en el menú de un ítem.' })); return; }
     bms.forEach((b, i) => {
       const row = h('div', { class: 'DocumentItem-header', title: 'Clic: ir · Ctrl+clic: vista rápida a la derecha', style: { paddingLeft: '10px' } },
@@ -908,8 +928,24 @@ class App {
   }
 
   itemFinder(initial = '', { title = 'Buscar en todos los documentos', onPick = null, extra = null } = {}) {
-    const input = h('input', { class: 'Finder-input', placeholder: 'Buscar ítems… (tags con # o @)', value: initial });
+    const input = h('input', { class: 'Finder-input', placeholder: 'Buscar ítems… (filtros: pendiente, color:azul, fecha:semana, -palabra…)', value: initial });
     const list = h('div');
+    const help = h('div', { class: 'Finder-help u-hidden' }, ...FILTER_HELP.map(([k, v]) => h('span', {}, h('code', { text: k }), ' ' + v)));
+    const saveBtn = h('button', { class: 'Btn Finder-save', html: icons.star + '<span>Guardar búsqueda</span>', title: 'Aparece en el panel de marcadores', onclick: async () => {
+      const q = input.value.trim();
+      if (!q) return;
+      const { promptDialog } = await import('./ui.js');
+      const name = ((await promptDialog('Nombre de la búsqueda', q, 'Por ejemplo: Pendientes de la semana')) || '').trim();
+      if (!name) return;
+      const list = (this.settings.savedSearches || []).filter(x => x.q !== q);
+      list.push({ name, q });
+      this.setSetting('savedSearches', list);
+      if (this.settings.paneOpen && this.settings.pane === 'bookmarks') this.renderBookmarks();
+      toast('Búsqueda guardada en el panel de marcadores');
+      input.focus();
+    } });
+    const tools = onPick ? null : h('div', { class: 'Finder-tools' },
+      h('a', { class: 'Finder-helpLink', text: 'Filtros', onclick: () => help.classList.toggle('u-hidden') }), saveBtn);
     let items = [], idx = 0, seq = 0;
     const draw = () => {
       list.innerHTML = '';
@@ -933,13 +969,16 @@ class App {
       let res = [];
       if (extra) res = extra(q);
       if (q) {
-        const hits = await api.search(q);
-        res = res.concat(hits.map(r => ({ doc: r.doc_id, node: r.node_id, label: plain(r.content).slice(0, 140) || '(vacío)', sub: r.doc_title })));
+        const f = parseQuery(q);
+        const base = baseQuery(f);
+        const hits = (base || hasFilters(f)) ? await api.search(base, !base) : [];
+        const now = new Date();
+        res = res.concat(hits.filter(r => matches(r, f, now)).map(r => ({ doc: r.doc_id, node: r.node_id, label: plain(r.content).slice(0, 140) || '(vacío)', sub: r.doc_title })));
       }
       if (my !== seq) return;
       items = res.slice(0, 200); idx = 0; draw();
     };
-    const m = modal({ title, body: h('div', {}, input, h('div', { style: { maxHeight: '50vh', overflowY: 'auto' } }, list)), width: 640 });
+    const m = modal({ title, body: h('div', {}, input, tools, help, h('div', { style: { maxHeight: '50vh', overflowY: 'auto' } }, list)), width: 640 });
     let t;
     input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 120); });
     input.addEventListener('keydown', (e) => {

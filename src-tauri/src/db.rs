@@ -519,16 +519,22 @@ impl Db {
 
     // ---------- Búsqueda ----------
 
+    /// Busca ítems que tengan todas las palabras. Con `all`, una búsqueda sin palabras devuelve
+    /// todos los ítems (para filtrar después por estado, color o fecha).
     pub fn search(&self, query: &str, limit: i64) -> Result<Vec<SearchHit>> {
+        self.search_with(query, limit, false)
+    }
+
+    pub fn search_with(&self, query: &str, limit: i64, all: bool) -> Result<Vec<SearchHit>> {
         let terms: Vec<String> = query
             .split_whitespace()
             .map(|t| format!("%{}%", t.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")))
             .collect();
-        if terms.is_empty() {
+        if terms.is_empty() && !all {
             return Ok(vec![]);
         }
         let mut sql = String::from(
-            "SELECT n.doc_id, d.title, n.id, n.content, n.note FROM nodes n JOIN docs d ON d.id = n.doc_id WHERE 1=1",
+            "SELECT n.doc_id, d.title, n.id, n.content, n.note, n.checkbox, n.checked, n.color, n.modified FROM nodes n JOIN docs d ON d.id = n.doc_id WHERE 1=1",
         );
         for i in 0..terms.len() {
             sql.push_str(&format!(
@@ -546,6 +552,10 @@ impl Db {
                     node_id: r.get(2)?,
                     content: r.get(3)?,
                     note: r.get(4)?,
+                    checkbox: r.get::<_, i64>(5)? != 0,
+                    checked: r.get::<_, i64>(6)? != 0,
+                    color: r.get(7)?,
+                    modified: r.get(8)?,
                 })
             })
             .map_err(err)?;

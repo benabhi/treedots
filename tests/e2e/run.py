@@ -1099,6 +1099,43 @@ async def barra_de_estado_util(t):
 
 
 @test
+async def busqueda_con_filtros(t):
+    import datetime
+    hoy = datetime.date.today().isoformat()
+    nodes = {
+        "a": node("a", "d1", "d1", 1, f"Llamar a Ana !({hoy}) #trabajo", checkbox=True),
+        "b": node("b", "d1", "d1", 2, "Llamar al banco !(2020-01-10)", checkbox=True),
+        "c": node("c", "d1", "d1", 3, "Comprar pan #casa", checkbox=True, checked=True),
+        "d": node("d", "d1", "d1", 4, "Idea azul para la novela", color=5),
+        "e": node("e", "d2", "d2", 1, "Llamar a la editorial"),
+    }
+    data = {"docs": [doc("d1", "Tareas"), doc("d2", "Novela", pos=2)], "nodes": nodes, "images": {}, "settings": {}}
+    await t.open(data)
+    async def q(text):
+        await t.ev("() => window.treedots.itemFinder('')"); await t.wait(100)
+        await t.p.fill(".Finder-input", text); await t.wait(400)
+        r = await t.ev("() => [...document.querySelectorAll('.Finder-item .hit')].map(e => e.textContent.split(' ').slice(0, 3).join(' ')).sort().join('|')")
+        await t.key("Escape"); await t.wait(80)
+        return r
+    check((await q("llamar pendiente")) == "Llamar a Ana|Llamar al banco", f"pendiente: {await q('llamar pendiente')}")
+    check((await q("hecho")).startswith("Comprar pan"), "hecho")
+    check((await q("fecha:hoy")).startswith("Llamar a Ana"), f"fecha:hoy: {await q('fecha:hoy')}")
+    check((await q("fecha:vencidas")).startswith("Llamar al banco"), "vencidas")
+    check((await q("color:azul")) == "Idea azul para", "color")
+    check((await q("llamar -banco doc:novela")) == "Llamar a la", f"doc y excluir: {await q('llamar -banco doc:novela')}")
+    check((await q('"a la editorial"')) == "Llamar a la", "frase")
+    # guardar la búsqueda: aparece en el panel de marcadores
+    await t.ev("() => window.treedots.itemFinder('pendiente')"); await t.wait(200)
+    await t.p.click(".Finder-save"); await t.wait(150)
+    await t.p.fill(".Modal:last-of-type .Finder-input, .Finder-input >> nth=-1", "Mis pendientes"); await t.key("Enter"); await t.wait(150)
+    await t.key("Escape"); await t.wait(100)
+    check(await t.ev("() => (window.treedots.settings.savedSearches || []).map(s => s.name + '=' + s.q).join()") == "Mis pendientes=pendiente", "no guardó la búsqueda")
+    await t.ev("() => window.treedots.togglePane('bookmarks')"); await t.wait(150)
+    await t.p.click(".SavedSearch"); await t.wait(400)
+    check(await t.ev("() => document.querySelectorAll('.Finder-item').length") == 2, "la búsqueda guardada no trae los pendientes")
+
+
+@test
 async def boton_mas_desaparece(t):
     # zoom en un ítem sin hijos: se crea el primer hijo y el + no tiene que quedar
     await t.open(simple_doc("padre"))

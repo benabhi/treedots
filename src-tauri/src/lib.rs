@@ -114,8 +114,9 @@ fn save_nodes(state: State<'_, AppState>, doc_id: String, upserts: Vec<Node>, de
 }
 
 #[tauri::command]
-fn search(state: State<'_, AppState>, query: String) -> CmdResult<Vec<SearchHit>> {
-    lock(&state).search(&query, 500)
+fn search(state: State<'_, AppState>, query: String, all: Option<bool>) -> CmdResult<Vec<SearchHit>> {
+    let all = all.unwrap_or(false);
+    lock(&state).search_with(&query, if all { 20000 } else { 500 }, all)
 }
 
 #[tauri::command]

@@ -55,6 +55,14 @@ pub struct SearchHit {
     pub node_id: String,
     pub content: String,
     pub note: String,
+    #[serde(default)]
+    pub checkbox: bool,
+    #[serde(default)]
+    pub checked: bool,
+    #[serde(default)]
+    pub color: i64,
+    #[serde(default)]
+    pub modified: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
