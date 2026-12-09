@@ -57,6 +57,7 @@
 - Panel de archivos con carpetas, panel de marcadores (los ítems marcados muestran una estrella en lugar del punto) e índice de títulos del documento.
 - Vista rápida: `Ctrl+clic` sobre un documento o un enlace lo abre en un panel lateral, de solo lectura.
 - Enlaces entre ítems con `[[`, búsqueda en el documento y en todos los documentos.
+- Búsqueda con filtros (`pendiente`, `color:azul`, `fecha:semana`, `editado:mes`, `doc:novela`, `-palabra`, `"frase"`) y búsquedas guardadas en el panel de marcadores.
 - Paleta de comandos (`Ctrl+Shift+P`) para llegar a cualquier acción sin el mouse.
 
 **Contenido enriquecido**
@@ -79,12 +80,13 @@
 - Exportación a Markdown, texto, OPML y JSON, impresión o guardado como PDF, y HTML interactivo de solo lectura: se puede entrar en los puntos, colapsar ramas, ver y descargar los adjuntos.
 - Importación de OPML, Markdown y texto (sirve para traer exportaciones de Dynalist).
 - Aviso cuando hay una versión nueva en GitHub (se puede desactivar).
+- Cifrado opcional de toda la base con contraseña (SQLCipher), apagado por defecto. Si se olvida la contraseña, los datos no se pueden recuperar.
 
 **Apariencia**
 - Tema claro y oscuro, zoom de la interfaz (`Ctrl +` / `Ctrl -` / `Ctrl+0`).
 - 14 fuentes incluidas para elegir en Configuración, sans serif (Inter, Open Sans, Roboto, Lato…) y serif (Tinos, Merriweather, Lora, Libre Baskerville…).
 - Corrector ortográfico mientras editás (se puede desactivar).
-- Interfaz en español.
+- Interfaz en inglés, español, portugués, alemán, francés e italiano. Por defecto usa el idioma del sistema.
 - Guía de bienvenida la primera vez que se abre (y siempre a mano desde el logo).
 
 ## Descargar
@@ -112,6 +114,7 @@ treedots se compila desde el código fuente con Rust. Funciona en **Windows** y 
 | [Rust](https://rustup.rs) 1.92 o más nuevo | Si ya lo tenés: `rustup update` |
 | Microsoft C++ Build Tools | Lo ofrece rustup al instalar; elegí "Desarrollo para el escritorio con C++" |
 | WebView2 | Ya viene con Windows 10 y 11 |
+| [Strawberry Perl](https://strawberryperl.com) | Lo necesita OpenSSL, que se compila para el cifrado opcional |
 
 **Compilar y ejecutar**
 
@@ -250,6 +253,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 - **Historial:** cada vez que terminás de editar un ítem se guarda cómo estaba antes, y con Ctrl+S guardás la versión actual cuando quieras (hasta 50 versiones por ítem).
 - **Desde la barra izquierda** (ícono de base de datos): guardar una copia, abrir otra base de datos, copia completa en JSON y restaurarla, exportar e importar documentos.
 - Los archivos adjuntos que ya no usa ningún ítem se borran solos al abrir la base.
+- **Cifrado (opcional):** Configuración → Seguridad → Cifrar. La base y las copias nuevas quedan cifradas; las exportaciones (JSON, Markdown, OPML) no.
 
 ## Pruebas
 
@@ -258,7 +262,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 cd src-tauri
 cargo test --lib
 
-# Batería de 99 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
+# Batería de 102 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
 pip install playwright
 python tests/e2e/run.py              # todas
 python tests/e2e/run.py diario zoom  # solo las que contienen esas palabras

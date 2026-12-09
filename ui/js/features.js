@@ -273,7 +273,7 @@ export function removeTemplate(app, nodeId) {
   const t = (app.settings.templates || []).find(x => x.node === nodeId);
   app.setSetting('templates', (app.settings.templates || []).filter(x => x.node !== nodeId));
   templatesChanged(app, nodeId);
-  toast(tr("Plantilla{0} quitada (el ítem original no se borra)", t ? ` "${t.name}"` : ''));
+  toast((t ? tr('Plantilla "{0}" quitada (el ítem original no se borra)', t.name) : tr('Plantilla quitada (el ítem original no se borra)')));
 }
 
 /** Inserta una plantilla en el documento abierto: en el ítem vacío que se edita o debajo del ítem actual. */
@@ -704,7 +704,7 @@ const WELCOME = [
     [tr('Etiquetas como #ideas o @persona, y fechas con `!` como !(2026-12-08)')],
     [tr('Colores con `Ctrl+Shift+L`'), '', [], { color: 4 }],
     [tr('Enlaces a otro ítem con `[[` y enlaces web como [Tauri](https://tauri.app)')],
-    ['```js\n// ' + tr('Bloques de código con resaltado') + '\nconst hola = () => "treedots";\n```'],
+    ['```js\n// ' + tr('Bloques de código con resaltado') + '\nconst ' + tr('hola') + ' = () => "treedots";\n```'],
     ['```mermaid\nflowchart LR\n  Idea --> Outline --> ' + tr('Hecho') + '\n```'],
     [tr('Pegá o arrastrá imágenes y archivos: quedan guardados dentro de la base')],
   ]],

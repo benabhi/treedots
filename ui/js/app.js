@@ -10,9 +10,9 @@ import { openPdf, openPdfLink } from './pdf.js';
 import { openMapLink } from './map.js';
 import { Scratch } from './scratch.js';
 import { ensureUnlocked, securityRows } from './security.js';
-import { parseQuery, hasFilters, baseQuery, matches, FILTER_HELP } from './search.js';
+import { parseQuery, hasFilters, baseQuery, matches, FILTER_HELP, FILTER_HELP_EN } from './search.js';
 import { h, showMenu, isMenuOpen, modal, confirmDialog, toast, tooltip, lightbox } from './ui.js';
-import { t as tr, locale } from './i18n.js';
+import { t as tr, locale, lang, LANGS, setLang, translateDom } from './i18n.js';
 
 const isMac = navigator.platform.includes('Mac');
 const mod = (e) => (isMac ? e.metaKey : e.ctrlKey);
@@ -61,11 +61,17 @@ class App {
   }
 
   async init() {
+    translateDom();
     await ensureUnlocked();
     try {
       const rows = await api.getSettings();
       for (const [k, v] of rows) { try { this.settings[k] = JSON.parse(v); } catch { this.settings[k] = v; } }
     } catch (e) { console.error(e); }
+    // el idioma elegido viaja en la base: si esta PC no lo tiene guardado, se aplica y se recarga
+    try {
+      const want = this.settings.lang;
+      if (want && want !== (localStorage.getItem('treedots-lang') || 'auto')) { setLang(want); location.reload(); return; }
+    } catch { /* nada */ }
     this.applyAppearance();
     this.applyZoom();
     this.outline = new Outline(this);
@@ -798,7 +804,7 @@ class App {
     this.statusTasks = h('span', { title: tr('Tareas con checkbox completadas') });
     this.statusWords = h('span'); this.statusItemsW = h('span'); this.statusNotesW = h('span'); this.statusItems = h('span');
     this.statusBackup = h('span', { class: 'st-click', title: tr('Última copia de seguridad. Clic: hacer una ahora'), onclick: async () => { await runBackup(this, true); this.updateStats(); } });
-    this.statusScratch = h('span', { class: 'st-scratch st-click', title: tr('Anotador del documento (Ctrl+Shift+N)'), html: icons.note + '<span>Anotador</span>', onclick: () => this.scratch.toggle() });
+    this.statusScratch = h('span', { class: 'st-scratch st-click', title: tr('Anotador del documento (Ctrl+Shift+N)'), html: icons.note + '<span>' + tr('Anotador') + '</span>', onclick: () => this.scratch.toggle() });
     this.status.append(this.statusSaved, this.statusPath, this.statusSel, this.statusTasks, this.statusWords, this.statusItemsW, this.statusNotesW, this.statusItems, this.statusBackup, this.statusScratch);
     this.status.addEventListener('contextmenu', (e) => { e.preventDefault(); this.statusMenu(e); });
     // selección: texto marcado o varios ítems elegidos
@@ -933,7 +939,7 @@ class App {
   itemFinder(initial = '', { title = tr('Buscar en todos los documentos'), onPick = null, extra = null } = {}) {
     const input = h('input', { class: 'Finder-input', placeholder: tr('Buscar ítems… (filtros: pendiente, color:azul, fecha:semana, -palabra…)'), value: initial });
     const list = h('div');
-    const help = h('div', { class: 'Finder-help u-hidden' }, ...FILTER_HELP.map(([k, v]) => h('span', {}, h('code', { text: k }), ' ' + v)));
+    const help = h('div', { class: 'Finder-help u-hidden' }, ...(lang === 'es' ? FILTER_HELP : FILTER_HELP_EN).map(([k, v]) => h('span', {}, h('code', { text: k }), ' ' + tr(v))));
     const saveBtn = h('button', { class: 'Btn Finder-save', html: icons.star + '<span>' + tr('Guardar búsqueda') + '</span>', title: tr('Aparece en el panel de marcadores'), onclick: async () => {
       const q = input.value.trim();
       if (!q) return;
@@ -1004,9 +1010,9 @@ class App {
     const tops = out.topLevel(ids).filter(id => id !== s.id && id !== out.rootId);
     if (!tops.length) return;
     const docTargets = (q) => this.docs.filter(d => d.kind === 'doc' && (!q || d.title.toLowerCase().includes(q.toLowerCase())))
-      .slice(0, 8).map(d => ({ doc: d.id, node: null, label: '📄 ' + (d.title || tr('Sin título')) + tr(' (raíz)'), sub: 'documento' }));
+      .slice(0, 8).map(d => ({ doc: d.id, node: null, label: '📄 ' + (d.title || tr('Sin título')) + tr(' (raíz)'), sub: tr('documento') }));
     this.itemFinder('', {
-      title: tr("Mover {0} a…", tops.length === 1 ? tr('ítem') : tops.length + tr(' ítems')),
+      title: (tops.length === 1 ? tr('Mover ítem a…') : tr('Mover {0} ítems a…', tops.length)),
       extra: docTargets,
       onPick: async (it) => {
         if (it.node && tops.some(t => t === it.node || (it.doc === s.id && s.isDescendant(it.node, t)))) { toast(tr('No se puede mover un ítem dentro de sí mismo')); return; }
@@ -1176,9 +1182,20 @@ class App {
     fontSel.addEventListener('change', () => { this.setSetting('font', fontSel.value); this.applyAppearance(); showFont(); });
     showFont();
     const secRows = await securityRows(this, row);
+    let curLang = 'auto';
+    try { curLang = localStorage.getItem('treedots-lang') || 'auto'; } catch { /* nada */ }
+    const langSel = h('select', { class: 'Settings-lang' }, [['auto', tr('Automático')], ...LANGS].map(([v, l]) => h('option', { value: v, text: l, selected: curLang === v ? 'selected' : null })));
+    langSel.addEventListener('change', async () => {
+      setLang(langSel.value);
+      this.setSetting('lang', langSel.value);
+      if (this.store) await this.store.flush();
+      if (this.scratch) await this.scratch.flush();
+      location.reload();
+    });
     this.openSettingsAgain = () => { this.settingsModal && this.settingsModal.close(); this.openSettings(); };
     const body = h('div', {},
       h('div', { class: 'Settings-section', text: tr('Apariencia') }),
+      row(tr('Idioma'), langSel, tr('Automático = el del sistema (si no está, inglés). Se aplica al reiniciar la interfaz.')),
       row(tr('Tema'), sel('theme', [['light', tr('Claro')], ['dark', tr('Oscuro')]])),
       row(tr('Tamaño de letra'), sel('fontSize', [['small', tr('Chico')], ['medium', tr('Mediano')], ['normal', 'Normal'], ['large', tr('Grande')]], () => this.outline.renderAll())),
       row(tr('Fuente'), fontSel, fontPreview),
@@ -1225,19 +1242,19 @@ class App {
       row(tr('Elegir fecha'), '!'),
       row(tr('Enlace a otro ítem'), '[['),
       h('h3', { text: tr('Formato') }),
-      row(tr('**Negrita**'), '<b>negrita</b>', false),
+      row(tr('**Negrita**'), '<b>' + tr('negrita') + '</b>', false),
       row(tr('__Itálica__'), '<i>' + tr('Itálica') + '</i>', false),
       row(tr('~~Tachado~~'), '<span class="node-strike">' + tr('Tachado') + '</span>', false),
       row(tr('==Resaltado=='), '<span class="node-highlight">' + tr('Resaltado') + '</span>', false),
       row(tr('`código`'), '<span class="node-inline-code">' + tr('código') + '</span>', false),
       row(tr('```rust ...```'), '<span class="node-inline-code" style="color:var(--text)">' + tr('bloque') + '</span>', false),
       row(tr('# Título'), '<b>' + tr('Título') + '</b>', false),
-      row('[texto](url)', '<span class="node-link">texto</span>', false),
-      row('![imagen](url)', 'imagen', false),
-      row(tr('Pegar / soltar archivo'), 'se guarda', false),
-      row('![nombre](archivo)', tr('se ve en la app'), false),
-      row('[nombre](archivo)', 'adjunto 📎', false),
-      row(tr('Clic derecho en un archivo'), 'opciones', false),
+      row(tr('[texto](url)'), '<span class="node-link">' + tr('texto') + '</span>', false),
+      row(tr('![imagen](url)'), tr('imagen'), false),
+      row(tr('Pegar / soltar archivo'), tr('se guarda'), false),
+      row(tr('![nombre](archivo)'), tr('se ve en la app'), false),
+      row(tr('[nombre](archivo)'), tr('adjunto') + ' 📎', false),
+      row(tr('Clic derecho en un archivo'), tr('opciones'), false),
       h('h3', { text: tr('Atajos') }),
       sec(tr('Básicos')),
       row(tr('Indentar'), 'Tab'), row(tr('Desindentar'), 'Shift+Tab'), row(tr('Expandir/colapsar'), 'Ctrl+.'),

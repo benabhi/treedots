@@ -10,6 +10,13 @@ Versión de prueba (se instala como "treedots dev", con sus datos aparte).
 
 ### Agregado
 - El anotador se puede despegar como ventanita flotante dentro de treedots: se mueve arrastrando su cabecera, se achica desde la esquina y recuerda dónde estaba. Otro botón lo vuelve a acoplar abajo.
+- Búsqueda con filtros: `pendiente`, `hecho`, `checkbox`, `color:azul`, `fecha:hoy|semana|mes|vencidas|futuras|2026-03`, `editado:semana`, `doc:nombre`, `-palabra` y `"frase exacta"` (también en inglés: `pending`, `done`, `date:`, `edited:`). El botón "Filtros" muestra la ayuda.
+- Búsquedas guardadas: "Guardar búsqueda" en el buscador las agrega al panel de marcadores; clic las vuelve a correr y clic derecho las quita.
+- Cifrado opcional de la base (SQLCipher), apagado por defecto: Configuración → Seguridad → Cifrar. Pide la contraseña al abrir, se puede bloquear al momento, cambiar la contraseña o quitar el cifrado. Las copias de seguridad nuevas también quedan cifradas. Si se olvida la contraseña los datos no se pueden recuperar (se avisa y hay que confirmarlo).
+- Idiomas: inglés, español, portugués, alemán, francés e italiano. Por defecto toma el idioma del sistema (si no es uno de estos, inglés); se cambia en Configuración → Apariencia → Idioma. Fechas, días y meses también se traducen, y las fechas escritas a mano se entienden en cualquiera de los seis idiomas.
+
+### Cambiado
+- Compilar en Windows ahora necesita Perl (por ejemplo Strawberry Perl) para armar OpenSSL, que usa el cifrado. Las compilaciones de GitHub ya lo tienen.
 
 ## [1.2.0-mapa.4] - 2026-12-09
 

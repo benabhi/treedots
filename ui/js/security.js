@@ -74,7 +74,7 @@ export async function securityRows(app, row) {
   const after = async (msg) => { toast(msg, 3500); app.openSettingsAgain && app.openSettingsAgain(); };
   const run = async (fn, msg) => {
     try { if (app.store) await app.store.flush(); await fn(); await after(msg); }
-    catch (e) { toast(String(e), 4000); }
+    catch (e) { toast(tr(String(e)), 4000); }
   };
   if (!st.encrypted) {
     return [row(tr('Cifrar la base de datos'), h('button', { class: 'Btn', text: tr('Cifrar…'), onclick: async () => {

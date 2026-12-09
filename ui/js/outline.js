@@ -1222,7 +1222,7 @@ export class Outline {
     internalClipboard = { text: text.trim(), trees: tops.map(id => this.store.cloneTree(id)) };
     navigator.clipboard && navigator.clipboard.writeText(text).catch(() => {});
     if (cut) this.deleteItems(tops);
-    else toast(`${tops.length === 1 ? tr('1 ítem copiado') : tops.length + tr(' ítems copiados')}`);
+    else toast(tops.length === 1 ? tr('1 ítem copiado') : tr('{0} ítems copiados', tops.length));
   }
 
   // ---------------- Pegar ----------------
@@ -1704,7 +1704,7 @@ export class Outline {
     for (const k of s.walk(id)) if (s.get(k) && s.get(k).checked) del.push(k);
     if (!del.length) { toast(tr('No hay ítems completados')); return; }
     this.op(() => this.topLevel(del).forEach(k => s.remove(k)));
-    toast(tr("{0} ítem{1} eliminado{2}", del.length, del.length === 1 ? '' : 's', del.length === 1 ? '' : 's'));
+    toast((del.length === 1 ? tr('1 ítem eliminado') : tr('{0} ítems eliminados', del.length)));
   }
 
   sortChildren(id, how) {
@@ -1759,7 +1759,7 @@ export class Outline {
           const q = find.value; if (!q) return false;
           const c = count();
           this.op(() => { for (const id of [...this.store.walk(rootId)]) { const n = this.store.get(id); this.store.update(id, { content: n.content.split(q).join(repl.value), note: n.note.split(q).join(repl.value) }); } });
-          toast(tr("{0} reemplazo{1}", c, c === 1 ? '' : 's'));
+          toast((c === 1 ? tr('1 reemplazo') : tr('{0} reemplazos', c)));
         } },
       ],
     });

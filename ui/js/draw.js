@@ -566,7 +566,7 @@ const drawingMethods = {
         let done = false;
         modal({
           title: tr('Guardar como imagen'),
-          body: h('div', { text: tr("¿Incluir los {0} que se ven ahora, con sus nombres?", pins.length === 1 ? 'marcador' : pins.length + ' marcadores') }),
+          body: h('div', { text: (pins.length === 1 ? tr('¿Incluir el marcador que se ve ahora, con su nombre?') : tr('¿Incluir los {0} marcadores que se ven ahora, con sus nombres?', pins.length)) }),
           buttons: [
             { label: tr('Solo dibujos'), action: () => { done = true; resolve(false); } },
             { label: tr('Con marcadores'), primary: true, action: () => { done = true; resolve(true); } },

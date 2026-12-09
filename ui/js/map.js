@@ -283,7 +283,7 @@ class MapPanel {
         this.setView({ hiddenColors: [...hidden] });
       } }));
     }
-    this.layersBtn = h('button', { class: 'PdfPanel-btn MapBar-layers', title: tr('Capas'), html: (icons.layers || icons.list || '') + '<span>Capas</span>', onclick: (e) => this.layersMenu(e.currentTarget) });
+    this.layersBtn = h('button', { class: 'PdfPanel-btn MapBar-layers', title: tr('Capas'), html: (icons.layers || icons.list || '') + '<span>' + tr('Capas') + '</span>', onclick: (e) => this.layersMenu(e.currentTarget) });
     this.labelsBtn = h('button', { class: 'PdfPanel-btn', title: tr('Mostrar u ocultar los nombres'), text: tr('Nombres'), onclick: () => this.setView({ hideLabels: !this.viewState().hideLabels }) });
     this.listBtn = h('button', { class: 'PdfPanel-btn', title: tr('Lista de marcadores'), text: tr('Lista'), onclick: () => this.setView({ showList: !this.viewState().showList }) });
     this.count = h('span', { class: 'MapBar-count' });

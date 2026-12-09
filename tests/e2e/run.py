@@ -93,11 +93,12 @@ class T:
         self.p = page
         self.url = url
 
-    async def open(self, data=None, width=1400, height=860, wait_store=True):
+    async def open(self, data=None, width=1400, height=860, wait_store=True, lang="es"):
         await self.p.set_viewport_size({"width": width, "height": height})
         await self.p.goto(self.url)
         await self.p.evaluate("localStorage.clear()")
-        await self.p.evaluate("localStorage.setItem('treedots-lang', 'es')")
+        if lang:
+            await self.p.evaluate("l => localStorage.setItem('treedots-lang', l)", lang)
         if data is not None:
             await self.p.evaluate("d => localStorage.setItem('treedots-mock', JSON.stringify(d))", data)
         await self.p.reload()
@@ -1134,6 +1135,38 @@ async def busqueda_con_filtros(t):
     await t.ev("() => window.treedots.togglePane('bookmarks')"); await t.wait(150)
     await t.p.click(".SavedSearch"); await t.wait(400)
     check(await t.ev("() => document.querySelectorAll('.Finder-item').length") == 2, "la búsqueda guardada no trae los pendientes")
+
+
+@test
+async def idiomas(t):
+    # sin elección: toma el idioma del sistema (el Chromium de pruebas está en inglés)
+    await t.open({"docs": [doc("d1", "Notes")], "nodes": {"a": node("a", "d1", "d1", 1, "Call Ana", checkbox=True), "b": node("b", "d1", "d1", 2, "Call bank", checkbox=True, checked=True)}, "images": {}, "settings": {}}, lang=None)
+    await t.ev("() => { window.__tdMissing = []; }")
+    check(await t.ev("() => document.documentElement.lang") == "en", "automático = idioma del sistema (en)")
+    check(await t.ev("() => document.querySelector('.StatusBar').innerText.includes('tasks')"), "barra de estado en inglés")
+    await t.key("Control+,"); await t.wait(200)
+    txt = await t.ev("() => document.querySelector('.Modal').innerText")
+    check("Settings" in txt and "Language" in txt and "APPEARANCE" in txt.upper(), "configuración en inglés: " + txt[:80])
+    await t.key("Escape")
+    await t.key("Control+/"); await t.wait(200)
+    check("Shortcuts" in await t.ev("() => document.body.innerText"), "ayuda de atajos en inglés")
+    await t.key("Escape")
+    # filtros con palabras en inglés
+    await t.ev("() => window.treedots.itemFinder('')"); await t.wait(100)
+    await t.p.fill(".Finder-input", "call pending"); await t.wait(400)
+    r = await t.ev("() => [...document.querySelectorAll('.Finder-item .hit')].map(e => e.textContent).join('|')")
+    check("Ana" in r and "bank" not in r, "filtro 'pending': " + r)
+    await t.key("Escape")
+    miss = await t.ev("() => window.__tdMissing")
+    check(not miss, "textos sin traducir: " + str(miss))
+    # elegido a mano: alemán, y la guía de bienvenida se crea traducida
+    await t.open(lang="de")
+    check(await t.ev("() => document.documentElement.lang") == "de", "alemán elegido")
+    title = await t.ev("() => window.treedots.docs.map(d => d.title).join('|')")
+    check("Willkommen bei treedots" in title, "guía en alemán: " + title)
+    # todos los idiomas tienen las mismas claves
+    n = await t.ev("""async () => { const out = {}; for (const l of ['en','pt','de','fr','it']) out[l] = Object.keys((await import('./js/locales/' + l + '.js')).default).length; return out; }""")
+    check(len(set(n.values())) == 1, "mismas claves en todos: " + str(n))
 
 
 @test

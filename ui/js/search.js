@@ -13,7 +13,7 @@ const COLORS = {
   verde: 4, green: 4, azul: 5, blue: 5, violeta: 6, purple: 6, morado: 6,
 };
 const DONE = new Set(['hecho', 'hechos', 'completado', 'completados', 'completo', 'is:done', 'is:completed', 'done']);
-const TODO = new Set(['pendiente', 'pendientes', 'sin:completar', 'is:todo', 'todo', 'is:open']);
+const TODO = new Set(['pendiente', 'pendientes', 'sin:completar', 'is:todo', 'todo', 'is:open', 'pending', 'is:pending']);
 const CHECK = new Set(['checkbox', 'is:checkbox', 'tareas', 'tarea', 'is:task']);
 
 /** Separa la búsqueda en palabras (van a la base) y filtros (se aplican después). */
@@ -110,4 +110,10 @@ export const FILTER_HELP = [
   ['"frase"', 'frase exacta'], ['-palabra', 'sin esa palabra'], ['#tag  @persona', 'etiquetas'],
   ['pendiente  hecho', 'tareas'], ['color:amarillo', 'color del ítem'], ['fecha:hoy  semana  vencidas', 'fechas del ítem'],
   ['editado:semana', 'cambiados hace poco'], ['doc:novela', 'en un documento'],
+];
+/** La misma ayuda con las palabras clave en inglés (para los otros idiomas). */
+export const FILTER_HELP_EN = [
+  ['"phrase"', 'frase exacta'], ['-word', 'sin esa palabra'], ['#tag  @person', 'etiquetas'],
+  ['pending  done', 'tareas'], ['color:yellow', 'color del ítem'], ['date:today  week  overdue', 'fechas del ítem'],
+  ['edited:week', 'cambiados hace poco'], ['doc:novel', 'en un documento'],
 ];

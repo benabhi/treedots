@@ -325,7 +325,7 @@ class PdfPanel {
     const last = rects[rects.length - 1] || range.getBoundingClientRect();
     const bar = h('div', { class: 'PdfBar' });
     for (const [key, label] of PDF_COLORS) {
-      bar.append(h('button', { class: `PdfBar-color c-${key}`, title: tr("Resaltar en {0} y crear un ítem", label.toLowerCase()), onmousedown: (ev) => ev.preventDefault(), onclick: () => this.highlight(key) }));
+      bar.append(h('button', { class: `PdfBar-color c-${key}`, title: tr('Resaltar en {0} y crear un ítem', label.toLowerCase()), onmousedown: (ev) => ev.preventDefault(), onclick: () => this.highlight(key) }));
     }
     bar.append(h('button', { class: 'PdfBar-btn', text: tr('Copiar'), onmousedown: (ev) => ev.preventDefault(), onclick: () => { navigator.clipboard.writeText(sel.toString()).catch(() => {}); this.closeBar(); toast(tr('Copiado')); } }));
     document.getElementById('layer').append(bar);
