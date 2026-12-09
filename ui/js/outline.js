@@ -6,6 +6,7 @@ import { watchMermaid } from './mermaid.js';
 import { h, place, showMenu, closeMenus, toast, lightbox, modal, promptDialog } from './ui.js';
 import { openDatePicker, closeDatePicker, isDatePickerOpen } from './datepicker.js';
 import { uid } from './store.js';
+import { openPdf } from './pdf.js';
 import { showHistory, toggleTemplate, isTemplate, templateItems, insertTemplate } from './features.js';
 
 const isMac = navigator.platform.includes('Mac');
@@ -718,6 +719,7 @@ export class Outline {
     this.store.takeChanges();
     const res = fn();
     if (render) this.renderChanges(this.store.takeChanges());
+    if (this.app.pdfPanel) this.app.pdfPanel.refreshSoon();
     return res;
   }
 
@@ -1344,6 +1346,8 @@ export class Outline {
     const tokenRe = new RegExp(`${embedded ? '!' : '(?<!!)'}\\[${esc(name)}\\]\\(${esc(src)}\\)`);
     const rewrite = (fn) => this.setField([id], field, (n) => (n[field] || '').replace(tokenRe, fn));
     showMenu([
+      isFile && kind === 'pdf' ? { label: 'Abrir para anotar', icon: 'filePdf', action: () => openPdf(this.app, fid, name).catch(e => toast('No se pudo abrir el PDF: ' + e)) } : null,
+      isFile && kind === 'pdf' ? '-' : null,
       embedded
         ? { label: isFile ? 'Mostrar como adjunto' : 'Mostrar como enlace', icon: isFile ? 'clip' : 'link', action: () => rewrite((m) => m.slice(1)) }
         : { label: 'Mostrar en la app', icon: 'video', disabled: kind === 'file', action: () => rewrite((m) => '!' + m) },
@@ -2273,6 +2277,7 @@ export class Outline {
     const f = this.store.undo(this.focusInfo());
     this.exitEdit({ silent: true });
     this.renderAll();
+    if (this.app.pdfPanel) this.app.pdfPanel.refreshSoon();
     if (f && this.selfOf(f.id)) this.edit(f.id, f.field, f.caret);
   }
 
@@ -2280,6 +2285,7 @@ export class Outline {
     const f = this.store.redo(this.focusInfo());
     this.exitEdit({ silent: true });
     this.renderAll();
+    if (this.app.pdfPanel) this.app.pdfPanel.refreshSoon();
     if (f && this.selfOf(f.id)) this.edit(f.id, f.field, f.caret);
   }
 

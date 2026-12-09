@@ -81,3 +81,26 @@ pub struct Backup {
     #[serde(default)]
     pub settings: Vec<(String, String)>,
 }
+
+/// Resaltado o recorte de un PDF, unido al ítem que lo anota.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PdfAnnotation {
+    pub id: String,
+    /// Archivo PDF (id en la tabla images).
+    pub file_id: String,
+    /// Página, desde 1.
+    pub page: i64,
+    /// "text" (resaltado) o "area" (recorte).
+    pub kind: String,
+    /// Rectángulos en JSON, relativos al tamaño de la página (0 a 1): [[x, y, ancho, alto], …].
+    pub rects: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub color: String,
+    /// Ítem con la anotación y su documento.
+    pub node_id: String,
+    pub doc_id: String,
+    #[serde(default)]
+    pub created: i64,
+}

@@ -6,6 +6,7 @@ import { Outline } from './outline.js';
 import { plain, extractTags, mdHeading, render } from './markup.js';
 import { drawMermaidIn } from './mermaid.js';
 import { openPalette, startAutoBackup, backupSettingsRows, toggleFocus, openJournal, quickCapture, exportHtml, printPdf, openWelcome, templateSettingsRows, useTemplate, removeTemplate, checkForUpdates, startUpdateChecks } from './features.js';
+import { openPdf, openPdfLink } from './pdf.js';
 import { h, showMenu, isMenuOpen, modal, confirmDialog, toast, tooltip, lightbox } from './ui.js';
 
 const isMac = navigator.platform.includes('Mac');
@@ -610,6 +611,7 @@ class App {
 
   /** Ctrl+clic en un enlace interno: lo muestra en la vista rápida. */
   peekLink(href) {
+    if (href.startsWith('treedots://pdf/')) { openPdfLink(this, href); return true; }
     const m = /^treedots:\/\/node\/([^?#\s]+)(?:\?doc=([^&#\s]+))?/.exec(href);
     if (m) { this.peekDoc(m[2] || (this.store && this.store.id), m[1]); return true; }
     const dm = /^treedots:\/\/doc\/([^?#\s]+)/.exec(href);
@@ -726,6 +728,7 @@ class App {
 
   openLink(href) {
     if (!href) return;
+    if (href.startsWith('treedots://pdf/')) { openPdfLink(this, href); return; }
     const m = /^treedots:\/\/node\/([^?#\s]+)(?:\?doc=([^&#\s]+))?/.exec(href);
     if (m) {
       const nodeId = m[1];
@@ -1100,6 +1103,11 @@ class App {
       row('Panel de marcadores', 'Ctrl+Shift+B'), row('Índice del documento', 'Ctrl+Shift+I'), row('Vista rápida de un documento', 'Ctrl+clic'),
       row('Comandos', 'Ctrl+Shift+P'), row('Diario: hoy', 'Ctrl+Shift+J'), row('Modo foco', 'F11'), row('Captura rápida (global)', 'Ctrl+Alt+Espacio'), row('Usar una plantilla', '/ en ítem vacío'), row('Guardar versión del ítem', 'Ctrl+S'), row('Tema claro/oscuro', 'Ctrl+Shift+D'),
       row('Acercar / alejar', 'Ctrl + / Ctrl -'), row('Zoom normal', 'Ctrl+0'),
+      sec('PDF'),
+      row('Anotar un PDF', 'menú del PDF → Abrir para anotar', false),
+      row('Resaltar', 'seleccionar texto → color', false),
+      row('Recortar un área', 'Alt + arrastrar', false),
+      row('Ir al ítem del resaltado', 'clic en el resaltado', false),
       sec('Listas'),
       row('Ítem ↔ nota', 'Shift+↵'), row('Marcar completado', 'Ctrl+↵'), row('Expandir/colapsar todo', 'Ctrl+Shift+.'),
       row('Checkbox', 'Ctrl+Shift+C'), row('Lista numerada', 'Ctrl+Shift+X'), row('Seleccionar con anterior', 'Shift+↑'),
@@ -1154,6 +1162,7 @@ class App {
       if (ctrl && e.altKey && e.code === 'Space' && !isTauri) { e.preventDefault(); quickCapture(this); return; }
       if (key === 'Escape' && document.body.classList.contains('is-focus') && !inEditor && !(out && out.selection && out.selection.length)) { e.preventDefault(); toggleFocus(this, false); return; }
       if (key === 'Escape' && this.peekEl && !document.querySelector('#layer > *')) { e.preventDefault(); this.closePeek(); return; }
+      if (key === 'Escape' && this.pdfPanel && !inEditor && !document.querySelector('#layer > *') && !(out && out.selection && out.selection.length)) { e.preventDefault(); this.pdfPanel.close(); return; }
       if (ctrl && e.shiftKey && key === 'd') { e.preventDefault(); this.toggleTheme(); return; }
       if (ctrl && e.shiftKey && key === 'o') { e.preventDefault(); this.itemFinder(''); return; }
       if (ctrl && !e.shiftKey && key === 'o') { e.preventDefault(); this.fileFinder(); return; }

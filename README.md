@@ -39,6 +39,10 @@
 - Plantillas: guardá un ítem como plantilla y escribí `/` en un ítem vacío para insertarla.
 - Historial por ítem: recuperá versiones anteriores del texto desde el menú del bullet.
 
+**PDFs (versión de prueba)**
+- Abrí un PDF para anotar: se ve a la derecha y sus notas quedan a la izquierda, en un documento propio.
+- Resaltá texto para crear un ítem con la cita y un enlace a la página, o recortá un área con Alt + arrastrar.
+
 **Navegación**
 - Zoom infinito: entrá en cualquier ítem y trabajá solo con esa rama.
 - Panel de archivos con carpetas, panel de marcadores e índice de títulos del documento.

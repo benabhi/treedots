@@ -27,6 +27,9 @@ struct Config {
     db_path: Option<PathBuf>,
 }
 
+/// Carpeta de datos. La versión de prueba usa otra, así se instala al lado de la normal sin mezclar datos.
+const DATA_FOLDER: &str = "treedots-dev";
+
 fn data_dir() -> PathBuf {
     // Modo portable: si existe "treedots-data" junto al ejecutable, se usa esa carpeta.
     if let Ok(exe) = std::env::current_exe() {
@@ -39,7 +42,7 @@ fn data_dir() -> PathBuf {
     }
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("treedots")
+        .join(DATA_FOLDER)
 }
 
 fn config_path(dir: &PathBuf) -> PathBuf {
@@ -425,6 +428,21 @@ fn node_history(state: State<'_, AppState>, node_id: String) -> CmdResult<Vec<Ve
 }
 
 #[tauri::command]
+fn pdf_annotations(state: State<'_, AppState>, file_id: String) -> CmdResult<Vec<PdfAnnotation>> {
+    lock(&state).pdf_annotations(&file_id)
+}
+
+#[tauri::command]
+fn save_pdf_annotation(state: State<'_, AppState>, annotation: PdfAnnotation) -> CmdResult<()> {
+    lock(&state).save_pdf_annotation(&annotation)
+}
+
+#[tauri::command]
+fn delete_pdf_annotation(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    lock(&state).delete_pdf_annotation(&id)
+}
+
+#[tauri::command]
 fn add_version(state: State<'_, AppState>, node_id: String, doc_id: String, content: String, note: String, manual: Option<bool>) -> CmdResult<bool> {
     lock(&state).add_version(&node_id, &doc_id, &content, &note, manual.unwrap_or(false))
 }
@@ -587,6 +605,9 @@ pub fn run() {
             log_error,
             open_logs,
             add_version,
+            pdf_annotations,
+            save_pdf_annotation,
+            delete_pdf_annotation,
             get_info,
             list_docs,
             save_doc,

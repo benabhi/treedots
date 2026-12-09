@@ -64,3 +64,6 @@ jobs:
           name: treedots ${{ github.ref_name }}
           body_path: notas.md
           files: dist/**/*
+          # etiquetas con guion (v1.1.0-pdf.1) son versiones de prueba: no pasan a ser la "última"
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.ref_name, '-') }}
