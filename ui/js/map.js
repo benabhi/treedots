@@ -7,6 +7,7 @@ import { uid } from './store.js';
 import { icons } from './icons.js';
 import { plain } from './markup.js';
 import { rememberAnchor, findAnchor, PDF_COLORS } from './pdf.js';
+import { installDrawing } from './draw.js';
 
 // Mismos colores que los resaltados de PDF; el color sale de la etiqueta de color del ítem.
 const PIN_COLORS = { 0: '#ff6478', 1: '#ff6478', 2: '#f08c00', 3: '#ffd600', 4: '#50c864', 5: '#4696ff', 6: '#9664ff' };
@@ -70,8 +71,9 @@ class MapPanel {
     this.view = h('div', { class: 'MapView' });
     this.stage = h('div', { class: 'MapView-stage' });
     this.pins = h('div', { class: 'MapView-pins' });
-    this.view.append(this.stage, this.pins, h('div', { class: 'MapView-hint', text: 'Doble clic: marcador · Clic derecho: color y nombre · Rueda: zoom' }));
+    this.view.append(this.stage, this.pins, h('div', { class: 'MapView-hint', text: 'Rueda: zoom · Doble clic: marcador · Supr: borrar dibujo · Ctrl+Z: deshacer' }));
     this.buildBar();
+    installDrawing(this);
     this.el = h('aside', { class: 'PdfPanel MapPanel' },
       h('div', { class: 'PdfPanel-resizer', title: 'Arrastrá para cambiar el ancho' }),
       h('div', { class: 'PdfPanel-header' },
@@ -82,6 +84,7 @@ class MapPanel {
           btn('Ver todo el mapa', 'Ajustar', () => this.fit()),
           h('span', { class: 'PdfPanel-close', text: '×', title: 'Cerrar el mapa (Esc)', onclick: () => this.close() }))),
       this.bar,
+      this.tools,
       h('div', { class: 'MapBody' }, this.list, this.view));
     this.el.style.width = Math.max(320, Math.min(window.innerWidth - 360, app.settings.pdfWidth || Math.round(window.innerWidth * 0.5))) + 'px';
     document.getElementById('app').append(this.el);
@@ -101,8 +104,10 @@ class MapPanel {
     });
     this.W = this.img.naturalWidth; this.H = this.img.naturalHeight;
     this.stage.style.width = this.W + 'px'; this.stage.style.height = this.H + 'px';
-    this.stage.append(this.img);
-    this.anns = (await api.pdfAnnotations(this.fileId).catch(() => [])).filter(a => a.kind === 'pin');
+    this.stage.append(this.img, this.drawSvg);
+    const all = await api.pdfAnnotations(this.fileId).catch(() => []);
+    this.anns = all.filter(a => a.kind === 'pin');
+    this.shapes = all.filter(a => a.kind === 'shape');
     this.anchorId = await findAnchor(this.app, this.fileId);
     this.syncBar();
     this.fit();
@@ -228,6 +233,7 @@ class MapPanel {
     this.labelsBtn.classList.toggle('is-active', !v.hideLabels);
     this.listBtn.classList.toggle('is-active', !!v.showList);
     this.view.classList.toggle('hide-labels', !!v.hideLabels);
+    if (this.syncTools) { this.syncTools(); this.renderShapes(); }
     const hl = (v.hiddenLayers || []).length;
     this.layersBtn.classList.toggle('is-active', hl > 0);
     const active = this.layers().find(l => l.id === v.activeLayer);
@@ -326,7 +332,7 @@ class MapPanel {
     if (!this.dragPin) { const vis = this.visibleAnns(); this.updateCount(vis); this.renderList(vis); }
   }
 
-  refresh() { this.syncBar(); this.placePins(); }
+  refresh() { this.syncBar(); this.placePins(); this.renderShapes(); }
   refreshSoon() { clearTimeout(this.refreshTimer); this.refreshTimer = setTimeout(() => this.refresh(), 60); }
 
   /** Centra el mapa en un marcador y lo hace saltar. */
@@ -361,10 +367,15 @@ class MapPanel {
       const r = this.view.getBoundingClientRect();
       this.zoomBy(Math.pow(1.0015, -e.deltaY), e.clientX - r.left, e.clientY - r.top);
     }, { passive: false });
+    this.view.addEventListener('keydown', (e) => this.drawKeyDown(e));
     this.view.addEventListener('mousedown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 && e.button !== 1) return;
       e.preventDefault();
-      const pin = e.target.closest('.MapPin');
+      this.view.focus({ preventScroll: true });
+      const pan = e.button === 1 || this.spaceDown;
+      if (!pan && this.tool !== 'move' && this.drawMouseDown(e)) return;
+      const pin = !pan && e.target.closest('.MapPin');
+      if (!pan && !pin && this.shapeMouseDown(e)) return;
       const sx = e.clientX, sy = e.clientY, tx = this.tx, ty = this.ty;
       let moved = false;
       const a = pin && this.anns.find(x => x.id === pin.dataset.ann);
@@ -400,8 +411,14 @@ class MapPanel {
       e.preventDefault();
       this.colorBar(pin.dataset.ann, e.clientX, e.clientY);
     });
+    this.view.addEventListener('keydown', (e) => { if (e.key === ' ' && e.target === this.view) { e.preventDefault(); this.spaceDown = true; this.view.classList.add('is-panning'); } });
+    this.view.addEventListener('keyup', (e) => { if (e.key === ' ') { this.spaceDown = false; this.view.classList.remove('is-panning'); } });
     this.view.addEventListener('dblclick', (e) => {
       if (e.target.closest('.MapPin')) return;
+      const g = e.target.closest('.DrawShape');
+      const sa = g && this.shapes.find(x => x.id === g.dataset.ann);
+      if (sa) { e.preventDefault(); if (this.shapeOf(sa)?.t === 'text') this.editText(sa); return; }
+      if (this.tool !== 'move') return;
       e.preventDefault();
       const p = this.toImage(e.clientX, e.clientY);
       if (p.x < 0 || p.y < 0 || p.x > 1 || p.y > 1) return;

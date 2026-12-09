@@ -1388,7 +1388,7 @@ export class Outline {
     const rewrite = (fn) => this.setField([id], field, (n) => (n[field] || '').replace(tokenRe, fn));
     showMenu([
       isFile && kind === 'pdf' ? { label: 'Anotar', icon: 'filePdf', action: () => openPdf(this.app, fid, name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast('No se pudo abrir el PDF: ' + e)) } : null,
-      isFile && kind === 'image' ? { label: 'Anotar como mapa', icon: 'image', action: () => openMap(this.app, fid, name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast('No se pudo abrir el mapa: ' + e)) } : null,
+      isFile && kind === 'image' ? { label: 'Anotar', icon: 'image', action: () => openMap(this.app, fid, name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast('No se pudo abrir el mapa: ' + e)) } : null,
       isFile && (kind === 'pdf' || kind === 'image') ? '-' : null,
       embedded
         ? { label: isFile ? 'Mostrar como adjunto' : 'Mostrar como enlace', icon: isFile ? 'clip' : 'link', action: () => rewrite((m) => m.slice(1)) }
@@ -1660,7 +1660,7 @@ export class Outline {
       { label: n.note ? 'Editar nota' : 'Agregar nota', icon: 'note', shortcut: 'Shift+↵', action: () => this.edit(id, 'note', 'end') },
       { label: 'Insertar archivo…', icon: 'clip', action: () => { this.edit(id, 'content', 'end'); this.pickFiles(); } },
       { label: 'Insertar video o audio desde enlace…', icon: 'video', action: () => this.insertMediaLink(id) },
-      mapImage ? { label: 'Anotar imagen como mapa', icon: 'image', action: () => openMap(this.app, mapImage.id, mapImage.name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast('No se pudo abrir el mapa: ' + e)) } : null,
+      mapImage ? { label: 'Anotar imagen', icon: 'image', action: () => openMap(this.app, mapImage.id, mapImage.name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast('No se pudo abrir el mapa: ' + e)) } : null,
       { label: 'Eliminar', icon: 'trash', shortcut: sc('Ctrl+Shift+⌫'), action: () => this.deleteItems(ids) },
       { label: 'Eliminar ítems completados', icon: 'trash', disabled: !hasKids, action: () => this.deleteChecked(id) },
       this.app.isBookmarked(id)

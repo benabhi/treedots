@@ -785,7 +785,7 @@ async def anotar_mapa(t):
     data["images"] = {"map1": mapa_de_prueba()}
     await t.open(data)
     await open_item_menu(t, "n0")
-    await t.p.click(".Menu-item >> text=Anotar imagen como mapa")
+    await t.p.click(".Menu-item >> text=Anotar imagen")
     await t.p.wait_for_selector(".MapView-img", timeout=5000)
     await t.wait(200)
     view = await t.p.locator(".MapView").bounding_box()
@@ -862,7 +862,7 @@ async def mapa_filtros_y_capas(t):
             "pdfAnn": [ann("a1", "p1", 0.3), ann("a2", "p2", 0.5), ann("a3", "p3", 0.7)]}
     await t.open(data)
     await open_item_menu(t, "m")
-    await t.p.click(".Menu-item >> text=Anotar imagen como mapa")
+    await t.p.click(".Menu-item >> text=Anotar imagen")
     await t.p.wait_for_selector(".MapPin", timeout=5000)
     pins = "() => [...document.querySelectorAll('.MapPin-label')].map(e => e.textContent).sort().join('|')"
     check(await t.ev("() => document.querySelector('.MapBar-count').textContent") == "3 marcadores", "contador")
@@ -899,6 +899,65 @@ async def mapa_filtros_y_capas(t):
     # queda guardado por mapa
     v = await t.ev("() => window.treedots.settings.mapView.map1")
     check(v.get("hideLabels") and v.get("showList") and v.get("activeLayer") == "L1", f"configuración: {v}")
+
+
+@test
+async def dibujar_en_imagen(t):
+    data = simple_doc("Plano ![mapa.png](tdimg:map1)", "otro")
+    data["images"] = {"map1": mapa_de_prueba()}
+    await t.open(data)
+    await open_item_menu(t, "n0")
+    await t.p.click(".Menu-item >> text=Anotar imagen")
+    await t.p.wait_for_selector(".MapTools", timeout=5000)
+    await t.p.wait_for_selector(".MapView-img", timeout=5000)
+    await t.wait(200)
+    v = await t.p.locator(".MapView").bounding_box()
+    X = lambda f: v["x"] + v["width"] * f
+    Y = lambda f: v["y"] + v["height"] * f
+    shapes = "() => window.treedots.pdfPanel.shapes.map(a => JSON.parse(a.rects).t).join(',')"
+    async def drag(x1, y1, x2, y2):
+        await t.p.mouse.move(x1, y1); await t.p.mouse.down()
+        for i in range(1, 6): await t.p.mouse.move(x1 + (x2 - x1) * i / 5, y1 + (y2 - y1) * i / 5)
+        await t.p.mouse.up(); await t.wait(120)
+    # flecha y rectángulo
+    await t.p.click(".MapTools-btn[data-tool=arrow]")
+    await drag(X(0.3), Y(0.4), X(0.6), Y(0.6))
+    await t.p.click(".MapTools-color[title=Azul]")
+    await t.p.click(".MapTools-btn[data-tool=rect]")
+    await drag(X(0.2), Y(0.2), X(0.4), Y(0.35))
+    check(await t.ev(shapes) == "arrow,rect", f"dibujos: {await t.ev(shapes)}")
+    check(await t.ev("() => JSON.parse(window.treedots.pdfPanel.shapes[1].rects).color") == "#2f7ff0", "color del rectángulo")
+    check(await t.ev("() => document.querySelectorAll('.MapView-draw .DrawShape').length") == 2, "no se ven los dibujos")
+    # texto
+    await t.p.click(".MapTools-btn[data-tool=text]")
+    await t.p.mouse.click(X(0.5), Y(0.8)); await t.wait(150)
+    await t.p.keyboard.type("Entrada"); await t.p.keyboard.press("Enter"); await t.wait(200)
+    check(await t.ev("() => document.querySelector('.MapView-draw text')?.textContent") == "Entrada", "texto")
+    # no crea ítems
+    check(await t.ev("() => window.treedots.store.children('n0').length") == 0, "los dibujos no deben crear ítems")
+    # seleccionar la flecha con Mover y borrarla
+    await t.p.click(".MapTools-btn[data-tool=move]")
+    await t.p.mouse.click(X(0.45), Y(0.5)); await t.wait(100)
+    check(await t.ev("() => !!window.treedots.pdfPanel.selected"), "no seleccionó la flecha")
+    await t.key("Delete"); await t.wait(150)
+    check(await t.ev(shapes) == "rect,text", f"después de borrar: {await t.ev(shapes)}")
+    await t.key("Control+z"); await t.wait(150)
+    check(sorted((await t.ev(shapes)).split(",")) == ["arrow", "rect", "text"], f"Ctrl+Z: {await t.ev(shapes)}")
+    # ocultar dibujos
+    await t.p.click(".MapTools >> text=Dibujos"); await t.wait(100)
+    check(await t.ev("() => getComputedStyle(document.querySelector('.MapView-draw')).display") == "none", "no ocultó los dibujos")
+    await t.p.click(".MapTools >> text=Dibujos"); await t.wait(100)
+    # copia con los dibujos como hijo
+    await t.p.click(".MapTools >> text=Guardar PNG")
+    await t.p.wait_for_function("() => window.treedots.store.children('n0').length > 0", timeout=10000)
+    kids = await t.ev("() => { const s = window.treedots.store; return s.children('n0').map(id => s.get(id).content); }")
+    check(len(kids) == 1 and kids[0].startswith("![mapa-anotada.png](tdimg:"), f"copia: {kids}")
+    # al reabrir, los dibujos siguen
+    await t.key("Escape"); await t.wait(150)
+    await open_item_menu(t, "n0")
+    await t.p.click(".Menu-item >> text=Anotar imagen")
+    await t.p.wait_for_selector(".MapView-draw .DrawShape", timeout=5000)
+    check(await t.ev("() => document.querySelectorAll('.MapView-draw .DrawShape').length") == 3, "no se guardaron los dibujos")
 
 
 @test

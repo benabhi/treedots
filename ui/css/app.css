@@ -938,3 +938,34 @@ body.theme-dark .MapView { background: #1e1e1e; }
 .MapLayers-row input[type="radio"] { margin-right: 26px; }
 .MapLayers-new { margin: 6px 12px 2px; }
 .MapLayers-hint { color: var(--muted); font-size: 12px; padding: 4px 12px 0; max-width: 240px; }
+
+/* Herramientas de dibujo sobre la imagen */
+.MapTools {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 8px; flex: 0 0 auto;
+  border-bottom: 1px solid var(--border); background: var(--bg); font-size: 13px;
+}
+.MapTools-group { display: inline-flex; align-items: center; gap: 3px; }
+.MapTools-group + .MapTools-group { padding-left: 6px; border-left: 1px solid var(--border); }
+.MapTools-spacer { flex: 1; }
+.MapTools-btn {
+  min-width: 25px; height: 25px; padding: 0 3px; border: 1px solid transparent; border-radius: 4px; background: none;
+  font-size: 15px; line-height: 1; cursor: pointer; color: var(--text);
+}
+.MapTools-btn:hover { background: var(--item-hover); }
+.MapTools-btn.is-active { background: #cce8ff; border-color: #8cc4f5; }
+body.theme-dark .MapTools-btn.is-active { background: #1f4a70; border-color: #2f6ea3; }
+.MapTools-color { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.25); padding: 0; cursor: pointer; }
+.MapTools-color.is-active { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px #0a74da; }
+.MapTools-width { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 4px; background: none; cursor: pointer; padding: 0; }
+.MapTools-width span { display: block; width: 14px; background: var(--text); border-radius: 4px; }
+.MapTools-width.is-active { background: #cce8ff; border-color: #8cc4f5; }
+body.theme-dark .MapTools-width.is-active { background: #1f4a70; border-color: #2f6ea3; }
+.MapView:focus { outline: none; }
+.MapView-draw { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.MapView.tool-move .MapView-draw .DrawShape { pointer-events: visiblePainted; cursor: move; }
+.MapView.tool-move .MapView-draw .DrawHit { pointer-events: stroke; }
+.MapView.tool-move .MapView-draw text.DrawHit, .MapView.tool-move .MapView-draw rect.DrawHit, .MapView.tool-move .MapView-draw ellipse.DrawHit { pointer-events: all; }
+.DrawSel { fill: none; stroke: #0a74da; pointer-events: none; }
+.MapView.tool-pen, .MapView.tool-arrow, .MapView.tool-line, .MapView.tool-rect, .MapView.tool-ellipse, .MapView.tool-pin { cursor: crosshair; }
+.MapView.tool-text { cursor: text; }
+.MapView.is-panning { cursor: grab; }
