@@ -386,7 +386,7 @@ export class Outline {
     const level = n.heading || mdLevel;
 
     const outer = h('div', { class: 'Node' + (kids.length ? ' has-children' : '') + (collapsed && kids.length ? ' is-collapsed' : '') + (n.checked ? ' is-checked' : ''), 'data-id': id });
-    const self = h('div', { class: 'Node-self' + (level ? ` is-heading${level}` : '') + (isTemplate(this.app, id) ? ' is-template' : '') });
+    const self = h('div', { class: 'Node-self' + (level ? ` is-heading${level}` : '') + (isTemplate(this.app, id) ? ' is-template' : '') + (this.app.isBookmarked(id) ? ' is-bookmarked' : '') });
 
     const controls = h('div', { class: 'Node-controls' },
       h('span', { class: 'Node-controlButton', 'data-action': 'menu', html: icons.menu, title: 'Opciones' }),
@@ -1653,7 +1653,9 @@ export class Outline {
       { label: 'Insertar video o audio desde enlace…', icon: 'video', action: () => this.insertMediaLink(id) },
       { label: 'Eliminar', icon: 'trash', shortcut: sc('Ctrl+Shift+⌫'), action: () => this.deleteItems(ids) },
       { label: 'Eliminar ítems completados', icon: 'trash', disabled: !hasKids, action: () => this.deleteChecked(id) },
-      { label: 'Agregar a marcadores', icon: 'star', action: () => this.app.addBookmark(this.store.id, id) },
+      this.app.isBookmarked(id)
+        ? { label: 'Quitar de marcadores', icon: 'star', action: () => this.app.removeBookmark(id) }
+        : { label: 'Agregar a marcadores', icon: 'star', action: () => this.app.addBookmark(this.store.id, id) },
       { label: 'Pasar a documento nuevo', icon: 'doc', action: () => this.app.itemToNewDoc(id) },
       { label: 'Historial…', icon: 'refs', action: () => showHistory(this.app, id) },
       { label: isTemplate(this.app, id) ? 'Quitar de plantillas' : 'Guardar como plantilla', icon: 'copy', action: () => toggleTemplate(this.app, id) },

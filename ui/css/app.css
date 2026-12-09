@@ -342,6 +342,13 @@ body.has-threading .Node-children:not(.Document-children) .Node-controls { left:
 .ThreadLayer path { fill: none; stroke: var(--thread); stroke-width: 2; stroke-linecap: round; }
 .Node-self.is-threaded > .Node-bullet::before { background: var(--thread); width: 7px; height: 7px; }
 .Node-self.is-threaded > .Node-bullet.is-numbered { color: var(--thread); }
+/* Ítems en marcadores: el punto es una estrella */
+.Node-self.is-bookmarked > .Node-bullet::before {
+  width: 13px; height: 13px; border-radius: 0; background: var(--star, #e3a008);
+  clip-path: polygon(50% 0%, 61.8% 35.4%, 100% 38.2%, 69% 61.8%, 80.9% 100%, 50% 76.4%, 19.1% 100%, 31% 61.8%, 0% 38.2%, 38.2% 35.4%);
+}
+.Node-self.is-bookmarked.is-threaded > .Node-bullet::before { width: 14px; height: 14px; background: var(--star, #e3a008); }
+body.theme-dark { --star: #f0b429; }
 .Node-bullet.is-numbered::before { display: none; }
 .Node-bullet.is-numbered { justify-content: flex-end; padding-right: 3px; font-size: calc(var(--fs) - 2px); color: var(--muted); }
 .Node-bullet.is-numbered span { line-height: var(--lh); }

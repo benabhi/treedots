@@ -752,6 +752,22 @@ async def barra_de_formato(t):
 
 
 @test
+async def marcador_con_estrella(t):
+    await t.open(simple_doc("uno", "dos"))
+    await open_item_menu(t, "n1")
+    await t.p.click(".Menu-item >> text=Agregar a marcadores")
+    await t.wait(150)
+    check(await t.ev("() => document.querySelector('.Node[data-id=\"n1\"] > .Node-self').classList.contains('is-bookmarked')"), "no se marcó el ítem")
+    shape = await t.ev("() => getComputedStyle(document.querySelector('.Node[data-id=\"n1\"] > .Node-self > .Node-bullet'), '::before').clipPath")
+    check(shape.startswith("polygon"), f"el punto no es una estrella: {shape}")
+    check(await t.ev("() => !document.querySelector('.Node[data-id=\"n0\"] > .Node-self').classList.contains('is-bookmarked')"), "marcó otro ítem")
+    await open_item_menu(t, "n1")
+    await t.p.click(".Menu-item >> text=Quitar de marcadores")
+    await t.wait(150)
+    check(await t.ev("() => !document.querySelector('.Node[data-id=\"n1\"] > .Node-self').classList.contains('is-bookmarked')"), "no se quitó la estrella")
+
+
+@test
 async def modo_foco(t):
     await t.open(tree_doc())
     await t.key("F11")

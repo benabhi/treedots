@@ -417,7 +417,7 @@ class App {
         h('span', { class: 'DocumentItem-menuTrigger', html: icons.more }));
       row.addEventListener('click', (e) => {
         if (e.target.closest('.DocumentItem-menuTrigger')) {
-          showMenu([{ label: 'Quitar marcador', icon: 'trash', action: () => { bms.splice(i, 1); this.setSetting('bookmarks', bms); this.renderBookmarks(); } }], e.target.closest('.DocumentItem-menuTrigger').getBoundingClientRect());
+          showMenu([{ label: 'Quitar marcador', icon: 'trash', action: () => { const [b] = bms.splice(i, 1); this.setSetting('bookmarks', bms); this.renderBookmarks(); if (b) this.bookmarksChanged(b.node); } }], e.target.closest('.DocumentItem-menuTrigger').getBoundingClientRect());
           return;
         }
         if (e.ctrlKey || e.metaKey) this.peekDoc(b.doc, b.node);
@@ -468,7 +468,22 @@ class App {
     bms.push({ doc: docId, node: nodeId, title: title.slice(0, 80) });
     this.setSetting('bookmarks', bms);
     toast('Agregado a marcadores');
-    if (this.settings.pane === 'bookmarks') this.renderBookmarks();
+    this.bookmarksChanged(nodeId);
+  }
+
+  isBookmarked(nodeId) { return (this.settings.bookmarks || []).some(b => b.node === nodeId); }
+
+  removeBookmark(nodeId) {
+    const bms = (this.settings.bookmarks || []).filter(b => b.node !== nodeId);
+    this.setSetting('bookmarks', bms);
+    toast('Quitado de marcadores');
+    this.bookmarksChanged(nodeId);
+  }
+
+  /** Redibuja el ítem (su punto pasa a estrella o vuelve a punto) y el panel. */
+  bookmarksChanged(nodeId) {
+    if (this.outline && this.store && this.store.get(nodeId) && this.outline.selfOf(nodeId)) this.outline.rerenderNode(nodeId);
+    if (this.settings.paneOpen && this.settings.pane === 'bookmarks') this.renderBookmarks();
   }
 
   async allTags(force = false) {
