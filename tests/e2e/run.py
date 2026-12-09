@@ -835,6 +835,63 @@ async def anotar_mapa(t):
 
 
 @test
+async def mapa_filtros_y_capas(t):
+    import json as _json
+    nodes = {
+        "m": node("m", "d1", "d1", 1, "Mundo ![mapa.png](tdimg:map1)"),
+        "L1": node("L1", "d1", "m", 1, "Ciudades"),
+        "p1": node("p1", "d1", "L1", 1, "Ciudad del Sol [📍](treedots://map/map1?ann=a1)"),
+        "p2": node("p2", "d1", "L1", 2, "Puerto Viejo [📍](treedots://map/map1?ann=a2)"),
+        "p3": node("p3", "d1", "m", 2, "Cueva [📍](treedots://map/map1?ann=a3)"),
+        "p3n": node("p3n", "d1", "p3", 1, "hay un dragón"),
+    }
+    nodes["p1"]["color"] = 3
+    nodes["p3"]["color"] = 5
+    ann = lambda i, n, x: {"id": i, "file_id": "map1", "page": 0, "kind": "pin", "rects": _json.dumps([[x, 0.5, 0, 0]]), "text": "", "color": "", "node_id": n, "doc_id": "d1", "created": 1}
+    data = {"docs": [doc("d1", "Campaña")], "nodes": nodes, "images": {"map1": mapa_de_prueba()}, "settings": {},
+            "pdfAnn": [ann("a1", "p1", 0.3), ann("a2", "p2", 0.5), ann("a3", "p3", 0.7)]}
+    await t.open(data)
+    await open_item_menu(t, "m")
+    await t.p.click(".Menu-item >> text=Anotar imagen como mapa")
+    await t.p.wait_for_selector(".MapPin", timeout=5000)
+    pins = "() => [...document.querySelectorAll('.MapPin-label')].map(e => e.textContent).sort().join('|')"
+    check(await t.ev("() => document.querySelector('.MapBar-count').textContent") == "3 marcadores", "contador")
+    # buscar: también en los hijos del marcador
+    await t.p.fill(".MapBar-search", "dragón"); await t.wait(250)
+    check(await t.ev(pins) == "Cueva", f"búsqueda: {await t.ev(pins)}")
+    check(await t.ev("() => document.querySelector('.MapBar-count').textContent") == "1 de 3", "contador filtrado")
+    await t.p.fill(".MapBar-search", ""); await t.wait(250)
+    # colores: apagar amarillo
+    await t.p.click(".MapBar-color.c-yellow"); await t.wait(100)
+    check(await t.ev(pins) == "Cueva|Puerto Viejo", f"color: {await t.ev(pins)}")
+    await t.p.click(".MapBar-color.c-yellow"); await t.wait(100)
+    # capas: ocultar Ciudades
+    await t.p.click(".MapBar-layers")
+    await t.p.locator(".MapLayers-row", has_text="Ciudades").locator("input[type=checkbox]").uncheck()
+    await t.wait(100)
+    check(await t.ev(pins) == "Cueva", f"capa oculta: {await t.ev(pins)}")
+    # capa activa: los pines nuevos van ahí (y la capa vuelve a verse)
+    await t.p.locator(".MapLayers-row", has_text="Ciudades").locator("input[type=radio]").check()
+    await t.p.mouse.click(5, 5); await t.wait(100)
+    view = await t.p.locator(".MapView").bounding_box()
+    await t.p.mouse.dblclick(view["x"] + view["width"] / 2, view["y"] + view["height"] * 0.3)
+    await t.wait(300)
+    await t.exit()
+    check(await t.ev("() => window.treedots.store.children('L1').length") == 3, "el pin nuevo no fue a la capa activa")
+    check(await t.ev("() => document.querySelectorAll('.MapPin').length") == 4, "la capa no volvió a mostrarse")
+    # nombres y lista
+    await t.p.click(".MapBar >> text=Nombres"); await t.wait(100)
+    check(await t.ev("() => document.querySelector('.MapView').classList.contains('hide-labels')"), "no ocultó los nombres")
+    await t.p.click(".MapBar >> text=Lista"); await t.wait(100)
+    check(await t.ev("() => document.querySelectorAll('.MapList-item').length") == 4, "lista")
+    await t.p.click(".MapList-item >> text=Cueva"); await t.wait(100)
+    check(await t.ev("() => !!document.querySelector('.MapPin.is-flash')"), "clic en la lista no fue al marcador")
+    # queda guardado por mapa
+    v = await t.ev("() => window.treedots.settings.mapView.map1")
+    check(v.get("hideLabels") and v.get("showList") and v.get("activeLayer") == "L1", f"configuración: {v}")
+
+
+@test
 async def modo_foco(t):
     await t.open(tree_doc())
     await t.key("F11")
