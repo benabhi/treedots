@@ -9,6 +9,7 @@ import { openPalette, runBackup, startAutoBackup, backupSettingsRows, toggleFocu
 import { openPdf, openPdfLink } from './pdf.js';
 import { openMapLink } from './map.js';
 import { Scratch } from './scratch.js';
+import { ensureUnlocked, securityRows } from './security.js';
 import { parseQuery, hasFilters, baseQuery, matches, FILTER_HELP } from './search.js';
 import { h, showMenu, isMenuOpen, modal, confirmDialog, toast, tooltip, lightbox } from './ui.js';
 
@@ -59,6 +60,7 @@ class App {
   }
 
   async init() {
+    await ensureUnlocked();
     try {
       const rows = await api.getSettings();
       for (const [k, v] of rows) { try { this.settings[k] = JSON.parse(v); } catch { this.settings[k] = v; } }
@@ -1101,7 +1103,7 @@ class App {
     try {
       if (this.store) await this.store.flush();
       const p = await api.openDatabase(create);
-      if (p) await this.reloadAll('Usando ' + p);
+      if (p) { await ensureUnlocked(); await this.reloadAll('Usando ' + p); }
     } catch (e) { toast('Error: ' + e, 4000); }
   }
 
@@ -1172,6 +1174,8 @@ class App {
     const showFont = () => { fontPreview.style.fontFamily = FONTS[fontSel.value] || FONTS.default; };
     fontSel.addEventListener('change', () => { this.setSetting('font', fontSel.value); this.applyAppearance(); showFont(); });
     showFont();
+    const secRows = await securityRows(this, row);
+    this.openSettingsAgain = () => { this.settingsModal && this.settingsModal.close(); this.openSettings(); };
     const body = h('div', {},
       h('div', { class: 'Settings-section', text: 'Apariencia' }),
       row('Tema', sel('theme', [['light', 'Claro'], ['dark', 'Oscuro']])),
@@ -1187,6 +1191,8 @@ class App {
       ...backupSettingsRows(this, row),
       h('div', { class: 'Settings-section', text: 'Corrector' }),
       row('Corrector ortográfico', onOff('spellcheck', () => { const ed = this.outline.editing; if (ed) ed.el.spellcheck = this.settings.spellcheck; }), 'El del sistema; marca en rojo las palabras mal escritas'),
+      h('div', { class: 'Settings-section', text: 'Seguridad' }),
+      ...secRows,
       h('div', { class: 'Settings-section', text: 'Datos' }),
       row('Base de datos', h('button', { class: 'Btn', text: 'Opciones…', onclick: (e) => this.dataMenu(e.target.getBoundingClientRect()) }), info.db_path),
       h('div', { class: 'Settings-section', text: 'Acerca de' }),
@@ -1195,7 +1201,7 @@ class App {
       row('Registro de errores', h('button', { class: 'Btn', text: 'Abrir carpeta', onclick: () => api.openLogs().catch(e => toast('No se pudo abrir: ' + e)) }), 'Si algo falla, el detalle queda acá (no se envía a ningún lado)'),
       row('Buscar actualizaciones', h('button', { class: 'Btn', text: 'Buscar ahora', onclick: () => checkForUpdates(this, true) }), 'Código y descargas: github.com/benabhi/treedots'),
     );
-    modal({ title: 'Configuración', body, width: 560 });
+    this.settingsModal = modal({ title: 'Configuración', body, width: 560 });
   }
 
   // ---------------- Ayuda ----------------

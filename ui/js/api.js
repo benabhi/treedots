@@ -70,6 +70,14 @@ const mockApi = {
     db.pdfAnn = db.pdfAnn.filter(x => x.id !== a.id); db.pdfAnn.push({ ...a, created: a.created || Date.now() }); mockSave();
   },
   async deletePdfAnnotation(id) { const db = mockDb(); db.pdfAnn = (db.pdfAnn || []).filter(x => x.id !== id); mockSave(); },
+  async dbStatus() { const pw = localStorage.getItem('treedots-mock-pw'); return { locked: !!pw && sessionStorage.getItem('treedots-mock-open') !== '1', encrypted: !!pw, path: '(navegador)' }; },
+  async unlockDb(password) { const ok = password === localStorage.getItem('treedots-mock-pw'); if (ok) sessionStorage.setItem('treedots-mock-open', '1'); return ok; },
+  async setDbPassword(current, password) {
+    const pw = localStorage.getItem('treedots-mock-pw');
+    if (pw && current !== pw) throw 'La contraseña actual no es correcta';
+    if (password) { localStorage.setItem('treedots-mock-pw', password); sessionStorage.setItem('treedots-mock-open', '1'); } else localStorage.removeItem('treedots-mock-pw');
+  },
+  async lockDb() { sessionStorage.removeItem('treedots-mock-open'); },
   async getScratch(docId) { return ((mockDb().scratch) || {})[docId] || ''; },
   async saveScratch(docId, text) { const db = mockDb(); db.scratch ||= {}; if (text.trim()) db.scratch[docId] = text; else delete db.scratch[docId]; mockSave(); },
   async nodeHistory(nodeId) { return (mockDb().history || {})[nodeId] || []; },
@@ -168,6 +176,10 @@ const tauriApi = {
   pdfAnnotations: (fileId) => invoke('pdf_annotations', { fileId }),
   savePdfAnnotation: (annotation) => invoke('save_pdf_annotation', { annotation }),
   deletePdfAnnotation: (id) => invoke('delete_pdf_annotation', { id }),
+  dbStatus: () => invoke('db_status'),
+  unlockDb: (password) => invoke('unlock_db', { password }),
+  setDbPassword: (current, newPassword) => invoke('set_db_password', { current, newPassword }),
+  lockDb: () => invoke('lock_db'),
   getScratch: (docId) => invoke('get_scratch', { docId }),
   saveScratch: (docId, text) => invoke('save_scratch', { docId, text }),
   addVersion: (nodeId, docId, content, note, manual = false) => invoke('add_version', { nodeId, docId, content, note, manual }),

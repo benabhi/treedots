@@ -17,7 +17,16 @@ pub fn now_ms() -> i64 {
 pub struct Db {
     pub conn: Connection,
     pub path: PathBuf,
+    /// Contraseña con la que se abrió (None = base sin cifrar).
+    key: Option<String>,
+    /// La base está cifrada y todavía no se puso la contraseña: `conn` es una base vacía en memoria.
+    pub locked: bool,
 }
+
+/// Error que devuelve `open_with_key` cuando falta la contraseña o no es la correcta.
+pub const LOCKED: &str = "BASE_CIFRADA";
+
+fn sql_str(s: &str) -> String { format!("'{}'", s.replace('\'', "''")) }
 
 /// Versión de la estructura de la base (PRAGMA user_version).
 /// Al cambiar la estructura: subir este número y agregar el paso en `migrate`.
@@ -107,12 +116,43 @@ CREATE TABLE IF NOT EXISTS doc_scratch (
 
 impl Db {
     pub fn open(path: &Path) -> Result<Db> {
+        Self::open_with_key(path, None)
+    }
+
+    /// Base cifrada que espera su contraseña (no se puede usar hasta `open_with_key`).
+    pub fn locked_placeholder(path: &Path) -> Db {
+        Db { conn: Connection::open_in_memory().expect("base en memoria"), path: path.to_path_buf(), key: None, locked: true }
+    }
+
+    pub fn is_encrypted(&self) -> bool { self.key.is_some() }
+
+    pub fn password_matches(&self, pw: &str) -> bool { self.key.as_deref() == Some(pw) }
+
+    /// ¿El archivo es una base cifrada? (sin contraseña no se puede leer)
+    pub fn needs_password(path: &Path) -> bool {
+        if !path.exists() { return false; }
+        match Connection::open(path) {
+            Ok(c) => c.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)).is_err(),
+            Err(_) => false,
+        }
+    }
+
+    pub fn open_with_key(path: &Path, key: Option<&str>) -> Result<Db> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(err)?;
         }
         let conn = Connection::open(path).map_err(err)?;
-        let db = Db { conn, path: path.to_path_buf() };
+        let key = key.filter(|k| !k.is_empty()).map(|k| k.to_string());
+        if let Some(k) = &key {
+            conn.execute_batch(&format!("PRAGMA key = {};", sql_str(k))).map_err(err)?;
+        }
+        // si está cifrada (o la contraseña no es la correcta) no se puede leer nada
+        if conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)).is_err() {
+            return Err(LOCKED.into());
+        }
+        let db = Db { conn, path: path.to_path_buf(), key, locked: false };
         db.migrate()?;
+        let _ = db.conn.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()));
         // Al abrir, se borran las anotaciones de PDF cuyo ítem ya no existe y las imágenes que ya no usa
         // ningún ítem (durante la sesión se conservan, así Ctrl+Z las recupera)
         if let Err(e) = db.purge_orphan_annotations() {
@@ -122,6 +162,37 @@ impl Db {
             crate::log::error(&format!("no se pudieron limpiar imágenes: {e}"));
         }
         Ok(db)
+    }
+
+    /// Cifra la base, cambia su contraseña o (con None) la deja sin cifrar. Se exporta a un archivo
+    /// nuevo y se reemplaza el original; si algo falla, el original queda como estaba.
+    pub fn set_password(&mut self, new_key: Option<&str>) -> Result<()> {
+        let new_key = new_key.filter(|k| !k.is_empty());
+        let tmp = self.path.with_extension("db.cifrando");
+        let _ = std::fs::remove_file(&tmp);
+        self.conn
+            .execute_batch(&format!(
+                "ATTACH DATABASE {} AS nueva KEY {}; SELECT sqlcipher_export('nueva'); PRAGMA nueva.user_version = {}; DETACH DATABASE nueva;",
+                sql_str(&tmp.to_string_lossy()),
+                sql_str(new_key.unwrap_or("")),
+                self.schema_version()?
+            ))
+            .map_err(err)?;
+        // la copia nueva se tiene que poder abrir con la contraseña nueva antes de tocar el original
+        drop(Db::open_with_key(&tmp, new_key).map_err(|e| { let _ = std::fs::remove_file(&tmp); e })?);
+        let old = std::mem::replace(&mut self.conn, Connection::open_in_memory().map_err(err)?);
+        drop(old);
+        let bak = self.path.with_extension("db.reemplazando");
+        std::fs::rename(&self.path, &bak).map_err(err)?;
+        if let Err(e) = std::fs::rename(&tmp, &self.path) {
+            let _ = std::fs::rename(&bak, &self.path);
+            return Err(err(e));
+        }
+        for ext in ["db-wal", "db-shm"] { let _ = std::fs::remove_file(self.path.with_extension(ext)); }
+        let reopened = Db::open_with_key(&self.path, new_key)?;
+        *self = reopened;
+        let _ = std::fs::remove_file(&bak);
+        Ok(())
     }
 
     pub fn schema_version(&self) -> Result<i64> {
@@ -773,6 +844,32 @@ mod tests {
         assert!(db.node_history("h1").unwrap().is_empty());
         drop(db);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn optional_encryption() {
+        let dir = std::env::temp_dir().join(format!("td-cifra-{}", now_ms()));
+        let p = dir.join("t.db");
+        let mut db = Db::open(&p).unwrap();
+        db.save_scratch("d1", "secreto").unwrap();
+        assert!(!db.is_encrypted());
+        db.set_password(Some("cla've")).unwrap();
+        assert!(db.is_encrypted());
+        assert_eq!(db.scratch("d1").unwrap(), "secreto");
+        drop(db);
+        assert!(Db::needs_password(&p));
+        assert_eq!(Db::open(&p).err().unwrap(), LOCKED);
+        assert_eq!(Db::open_with_key(&p, Some("otra")).err().unwrap(), LOCKED);
+        let mut db = Db::open_with_key(&p, Some("cla've")).unwrap();
+        assert_eq!(db.scratch("d1").unwrap(), "secreto");
+        // las copias quedan cifradas también
+        let copy = dir.join("copia.db");
+        db.copy_to(&copy).unwrap();
+        assert!(Db::needs_password(&copy));
+        db.set_password(None).unwrap();
+        drop(db);
+        assert!(!Db::needs_password(&p));
+        assert_eq!(Db::open(&p).unwrap().scratch("d1").unwrap(), "secreto");
     }
 
     #[test]

@@ -403,7 +403,10 @@ async fn open_database(app: AppHandle, state: State<'_, AppState>, create: bool)
     };
     let Some(fp) = picked else { return Ok(None) };
     let path = fp.into_path().map_err(|e| e.to_string())?;
-    let new_db = Db::open(&path)?;
+    let new_db = match Db::open(&path) {
+        Err(e) if e == db::LOCKED => Db::locked_placeholder(&path),
+        other => other?,
+    };
     *lock(&state) = new_db;
     save_config(&state.data_dir, &Config { db_path: Some(path.clone()) })?;
     Ok(Some(path.to_string_lossy().into()))
@@ -436,6 +439,55 @@ fn pdf_annotations(state: State<'_, AppState>, file_id: String) -> CmdResult<Vec
 #[tauri::command]
 fn save_pdf_annotation(state: State<'_, AppState>, annotation: PdfAnnotation) -> CmdResult<()> {
     lock(&state).save_pdf_annotation(&annotation)
+}
+
+// ---------------- Cifrado opcional ----------------
+
+#[derive(Serialize)]
+struct DbStatus {
+    locked: bool,
+    encrypted: bool,
+    path: String,
+}
+
+#[tauri::command]
+fn db_status(state: State<'_, AppState>) -> CmdResult<DbStatus> {
+    let db = lock(&state);
+    Ok(DbStatus { locked: db.locked, encrypted: db.locked || db.is_encrypted(), path: db.path.to_string_lossy().into() })
+}
+
+/// Abre la base cifrada con su contraseña.
+#[tauri::command]
+fn unlock_db(state: State<'_, AppState>, password: String) -> CmdResult<bool> {
+    let mut db = lock(&state);
+    if !db.locked { return Ok(true); }
+    match Db::open_with_key(&db.path.clone(), Some(&password)) {
+        Ok(open) => { *db = open; Ok(true) }
+        Err(e) if e == db::LOCKED => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+/// Cifra, cambia la contraseña o quita el cifrado (new_password vacío). Si ya está cifrada,
+/// pide la contraseña actual.
+#[tauri::command]
+fn set_db_password(state: State<'_, AppState>, current: String, new_password: String) -> CmdResult<()> {
+    let mut db = lock(&state);
+    if db.locked { return Err("la base está bloqueada".into()); }
+    if db.is_encrypted() && !db.password_matches(&current) { return Err("La contraseña actual no es correcta".into()); }
+    db.set_password(Some(&new_password))?;
+    log::info(if new_password.is_empty() { "cifrado quitado" } else { "base cifrada o contraseña cambiada" });
+    Ok(())
+}
+
+/// Bloquear ahora: se cierra la base y hay que volver a poner la contraseña.
+#[tauri::command]
+fn lock_db(state: State<'_, AppState>) -> CmdResult<()> {
+    let mut db = lock(&state);
+    if !db.is_encrypted() { return Err("la base no está cifrada".into()); }
+    let path = db.path.clone();
+    *db = Db::locked_placeholder(&path);
+    Ok(())
 }
 
 #[tauri::command]
@@ -540,6 +592,8 @@ pub fn run() {
                 .unwrap_or_else(|| dir.join("treedots.db"));
             let db = match Db::open(&path) {
                 Ok(db) => db,
+                // cifrada: la interfaz pide la contraseña
+                Err(e) if e == db::LOCKED => Db::locked_placeholder(&path),
                 Err(e) => {
                     let msg = format!("No se pudo abrir la base de datos {}: {e}", path.display());
                     log::error(&msg);
@@ -619,6 +673,10 @@ pub fn run() {
             pdf_annotations,
             save_pdf_annotation,
             get_scratch,
+            db_status,
+            unlock_db,
+            set_db_password,
+            lock_db,
             save_scratch,
             delete_pdf_annotation,
             get_info,

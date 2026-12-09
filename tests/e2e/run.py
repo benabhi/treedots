@@ -1136,6 +1136,37 @@ async def busqueda_con_filtros(t):
 
 
 @test
+async def cifrado_opcional(t):
+    await t.open(simple_doc("secreto"))
+    await t.ev("() => sessionStorage.clear()")
+    await t.key("Control+,"); await t.wait(300)
+    await t.p.click(".Settings-row >> text=Cifrar…"); await t.wait(150)
+    inputs = t.p.locator(".Cipher-dialog input[type=password]")
+    await inputs.nth(0).fill("clave1234"); await inputs.nth(1).fill("clave1234")
+    await t.p.click(".Modal-footer >> text=Cifrar"); await t.wait(150)
+    msg = await t.ev("() => document.querySelector('.Cipher-dialog .Unlock-msg').textContent")
+    check("casilla" in msg, f"no pidió confirmar el aviso: {msg}")
+    await t.p.click(".Cipher-agree input"); await t.p.click(".Modal-footer >> text=Cifrar"); await t.wait(400)
+    check(await t.ev("() => !!document.querySelector('.Cipher-on')"), "no quedó cifrada")
+    # bloquear: al volver pide la contraseña
+    await t.p.click(".Settings-row button:text-is(\"Bloquear\")"); await t.wait(600)
+    await t.p.wait_for_selector(".Unlock-input", timeout=5000)
+    await t.p.fill(".Unlock-input", "otra"); await t.key("Enter"); await t.wait(200)
+    check("no es correcta" in await t.ev("() => document.querySelector('.Unlock-msg').textContent"), "aceptó una contraseña mala")
+    await t.p.fill(".Unlock-input", "clave1234"); await t.key("Enter")
+    await t.p.wait_for_function("window.treedots && window.treedots.outline && window.treedots.outline.store", timeout=5000)
+    check(await t.ev("() => !document.querySelector('.Unlock')"), "no se fue la pantalla de bloqueo")
+    check(await t.ev("() => window.treedots.store.get('n0').content") == "secreto", "no abrió los datos")
+    # quitar el cifrado
+    await t.key("Control+,"); await t.wait(300)
+    await t.p.click(".Settings-row >> text=Quitar…"); await t.wait(150)
+    await t.p.fill(".Cipher-dialog input[type=password]", "clave1234")
+    await t.p.click(".Modal-footer >> text=Quitar cifrado"); await t.wait(400)
+    check(await t.ev("() => !!document.querySelector('.Settings-row button') && !document.querySelector('.Cipher-on')"), "no quitó el cifrado")
+    await t.ev("() => sessionStorage.clear()")
+
+
+@test
 async def boton_mas_desaparece(t):
     # zoom en un ítem sin hijos: se crea el primer hijo y el + no tiene que quedar
     await t.open(simple_doc("padre"))
