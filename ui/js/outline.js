@@ -730,7 +730,7 @@ export class Outline {
     const s = this.store;
     if (ch.full || this.filter || !this.docEl.firstChild || ch.nodes.has(this.rootId) || ch.nodes.has(s.id)
         || (this.rootId !== s.id && !s.get(this.rootId)) || !s.children(this.rootId).length
-        || !this.docEl.querySelector('.Document-children')) return this.renderAll();
+        || !this.docEl.querySelector('.Document-children') || this.docEl.querySelector('.Document-addButton')) return this.renderAll();
     const st = this.container.scrollTop;
     const ed = this.editing ? { id: this.editing.id, field: this.editing.field, caret: getCaret(this.editing.el) } : null;
     if (this.editing) this.exitEdit({ silent: true, save: false });

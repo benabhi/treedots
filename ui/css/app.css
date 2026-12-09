@@ -347,6 +347,8 @@ body.has-threading .Node-children:not(.Document-children) .Node-controls { left:
   width: 13px; height: 13px; border-radius: 0; background: var(--star, #e3a008);
   clip-path: polygon(50% 0%, 61.8% 35.4%, 100% 38.2%, 69% 61.8%, 80.9% 100%, 50% 76.4%, 19.1% 100%, 31% 61.8%, 0% 38.2%, 38.2% 35.4%);
 }
+/* la estrella va encima de la línea del hilo */
+.Node-self.is-bookmarked > .Node-bullet { z-index: 3; }
 .Node-self.is-bookmarked.is-threaded > .Node-bullet::before { width: 14px; height: 14px; background: var(--star, #e3a008); }
 body.theme-dark { --star: #f0b429; }
 .Node-bullet.is-numbered::before { display: none; }
