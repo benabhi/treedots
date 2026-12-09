@@ -18,7 +18,7 @@ Primera versión pública.
 
 ### Apariencia
 - Tema claro y oscuro, cuatro tamaños de letra y zoom de la interfaz.
-- 14 fuentes para elegir: sin patitas (Source Sans 3, Inter, Open Sans, Roboto, Lato…) y con patitas (Tinos, parecida a Times New Roman, Source Serif 4, Merriweather, Lora, Libre Baskerville, Georgia). Vienen incluidas, así que se ven igual en Windows y Linux.
+- 14 fuentes para elegir: sans serif (Source Sans 3, Inter, Open Sans, Roboto, Lato…) y serif (Tinos, estilo Times New Roman, Source Serif 4, Merriweather, Lora, Libre Baskerville, Georgia). Vienen incluidas, así que se ven igual en Windows y Linux.
 
 ### Navegación
 - Zoom infinito, panel de archivos con carpetas, marcadores, tags e índice de títulos.

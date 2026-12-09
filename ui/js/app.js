@@ -22,20 +22,20 @@ const FONT_SIZES = {
 const SANS = '"Source Sans 3", "Segoe UI", sans-serif';
 const SERIF = '"Source Serif 4", Georgia, "Times New Roman", serif';
 const FONT_LIST = [
-  ['default', 'Whitney / Source Sans 3', 'Whitney, ' + SANS, 'Sin patitas'],
-  ['source', 'Source Sans 3', SANS, 'Sin patitas'],
-  ['inter', 'Inter', 'Inter, ' + SANS, 'Sin patitas'],
-  ['opensans', 'Open Sans', '"Open Sans", ' + SANS, 'Sin patitas'],
-  ['roboto', 'Roboto', 'Roboto, ' + SANS, 'Sin patitas'],
-  ['lato', 'Lato', 'Lato, ' + SANS, 'Sin patitas'],
-  ['segoe', 'Segoe UI (Windows)', '"Segoe UI", ' + SANS, 'Sin patitas'],
-  ['system', 'Del sistema', 'system-ui, -apple-system, "Segoe UI", sans-serif', 'Sin patitas'],
-  ['times', 'Tinos (como Times New Roman)', 'Tinos, "Times New Roman", Times, ' + SERIF, 'Con patitas (serif)'],
-  ['sourceserif', 'Source Serif 4', SERIF, 'Con patitas (serif)'],
-  ['merriweather', 'Merriweather', 'Merriweather, ' + SERIF, 'Con patitas (serif)'],
-  ['lora', 'Lora', 'Lora, ' + SERIF, 'Con patitas (serif)'],
-  ['baskerville', 'Libre Baskerville', '"Libre Baskerville", ' + SERIF, 'Con patitas (serif)'],
-  ['serif', 'Georgia', 'Georgia, ' + SERIF, 'Con patitas (serif)'],
+  ['default', 'Whitney / Source Sans 3', 'Whitney, ' + SANS, 'Sans serif'],
+  ['source', 'Source Sans 3', SANS, 'Sans serif'],
+  ['inter', 'Inter', 'Inter, ' + SANS, 'Sans serif'],
+  ['opensans', 'Open Sans', '"Open Sans", ' + SANS, 'Sans serif'],
+  ['roboto', 'Roboto', 'Roboto, ' + SANS, 'Sans serif'],
+  ['lato', 'Lato', 'Lato, ' + SANS, 'Sans serif'],
+  ['segoe', 'Segoe UI (Windows)', '"Segoe UI", ' + SANS, 'Sans serif'],
+  ['system', 'Del sistema', 'system-ui, -apple-system, "Segoe UI", sans-serif', 'Sans serif'],
+  ['times', 'Tinos (estilo Times New Roman)', 'Tinos, "Times New Roman", Times, ' + SERIF, 'Serif'],
+  ['sourceserif', 'Source Serif 4', SERIF, 'Serif'],
+  ['merriweather', 'Merriweather', 'Merriweather, ' + SERIF, 'Serif'],
+  ['lora', 'Lora', 'Lora, ' + SERIF, 'Serif'],
+  ['baskerville', 'Libre Baskerville', '"Libre Baskerville", ' + SERIF, 'Serif'],
+  ['serif', 'Georgia', 'Georgia, ' + SERIF, 'Serif'],
 ];
 const FONTS = Object.fromEntries(FONT_LIST.map(([k, , css]) => [k, css]));
 

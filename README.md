@@ -68,7 +68,7 @@
 
 **Apariencia**
 - Tema claro y oscuro, zoom de la interfaz (`Ctrl +` / `Ctrl -` / `Ctrl+0`).
-- 14 fuentes incluidas para elegir en Configuración, sin patitas (Inter, Open Sans, Roboto, Lato…) y con patitas (Tinos, parecida a Times New Roman, Merriweather, Lora, Libre Baskerville…).
+- 14 fuentes incluidas para elegir en Configuración, sans serif (Inter, Open Sans, Roboto, Lato…) y serif (Tinos, estilo Times New Roman, Merriweather, Lora, Libre Baskerville…).
 - Corrector ortográfico mientras editás (se puede desactivar).
 - Interfaz en español.
 - Guía de bienvenida la primera vez que se abre (y siempre a mano desde el logo).
