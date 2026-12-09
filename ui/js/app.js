@@ -5,9 +5,10 @@ import { DocStore, uid } from './store.js';
 import { Outline } from './outline.js';
 import { plain, extractTags, mdHeading, render } from './markup.js';
 import { drawMermaidIn } from './mermaid.js';
-import { openPalette, startAutoBackup, backupSettingsRows, toggleFocus, openJournal, quickCapture, exportHtml, printPdf, openWelcome, templateSettingsRows, useTemplate, removeTemplate, checkForUpdates, startUpdateChecks } from './features.js';
+import { openPalette, runBackup, startAutoBackup, backupSettingsRows, toggleFocus, openJournal, quickCapture, exportHtml, printPdf, openWelcome, templateSettingsRows, useTemplate, removeTemplate, checkForUpdates, startUpdateChecks } from './features.js';
 import { openPdf, openPdfLink } from './pdf.js';
 import { openMapLink } from './map.js';
+import { Scratch } from './scratch.js';
 import { h, showMenu, isMenuOpen, modal, confirmDialog, toast, tooltip, lightbox } from './ui.js';
 
 const isMac = navigator.platform.includes('Mac');
@@ -65,6 +66,7 @@ class App {
     this.applyZoom();
     this.outline = new Outline(this);
     this.buildRibbon();
+    this.scratch = new Scratch(this);
     this.buildStatus();
     this.bindGlobalKeys();
     this.bindPaneResize();
@@ -77,6 +79,7 @@ class App {
     if (this.store) { /* ya abierto (bienvenida) */ }
     else if (first) await this.openDoc(first.id);
     else this.showEmpty();
+    if (this.settings.scratchOpen && this.store) this.scratch.open();
     this.renderPane();
     startAutoBackup(this);
     startUpdateChecks(this);
@@ -701,6 +704,7 @@ class App {
     }
     if (this.settings.pane === 'index') this.renderIndex();
     this.updateTitle();
+    this.scratch.setDoc(id);
   }
 
   docElVisible(v) {
@@ -710,6 +714,7 @@ class App {
 
   showEmpty() {
     this.docElVisible(false);
+    this.scratch && this.scratch.setDoc(null);
     const e = document.querySelector('.EmptyState');
     e.classList.remove('u-hidden');
     e.innerHTML = '';
@@ -765,9 +770,32 @@ class App {
 
   buildStatus() {
     this.statusSaved = h('span', { class: 'saved' });
+    this.statusPath = h('span', { class: 'st-path' });
+    this.statusSel = h('span', { class: 'st-sel' });
+    this.statusTasks = h('span', { title: 'Tareas con checkbox completadas' });
     this.statusWords = h('span'); this.statusItemsW = h('span'); this.statusNotesW = h('span'); this.statusItems = h('span');
-    this.status.append(this.statusSaved, this.statusWords, this.statusItemsW, this.statusNotesW, this.statusItems);
+    this.statusBackup = h('span', { class: 'st-click', title: 'Última copia de seguridad. Clic: hacer una ahora', onclick: async () => { await runBackup(this, true); this.updateStats(); } });
+    this.statusScratch = h('span', { class: 'st-scratch st-click', title: 'Anotador del documento (Ctrl+Shift+N)', html: icons.note + '<span>Anotador</span>', onclick: () => this.scratch.toggle() });
+    this.status.append(this.statusSaved, this.statusPath, this.statusSel, this.statusTasks, this.statusWords, this.statusItemsW, this.statusNotesW, this.statusItems, this.statusBackup, this.statusScratch);
+    this.status.addEventListener('contextmenu', (e) => { e.preventDefault(); this.statusMenu(e); });
+    // selección: texto marcado o varios ítems elegidos
+    document.addEventListener('selectionchange', () => { clearTimeout(this.selTimer); this.selTimer = setTimeout(() => this.updateSelection(), 150); });
     this.setSaveState('saved');
+  }
+
+  /** Partes de la barra de estado que se pueden ocultar (clic derecho). */
+  statusParts() {
+    return [['path', 'Ubicación (ruta del zoom)', [this.statusPath]], ['selection', 'Selección', [this.statusSel]], ['tasks', 'Tareas', [this.statusTasks]],
+      ['words', 'Palabras e ítems', [this.statusWords, this.statusItemsW, this.statusNotesW, this.statusItems]], ['backup', 'Última copia de seguridad', [this.statusBackup]], ['scratch', 'Anotador', [this.statusScratch]]];
+  }
+
+  statusMenu(e) {
+    const hidden = new Set(this.settings.statusHidden || []);
+    showMenu(this.statusParts().map(([k, label]) => ({ label, icon: hidden.has(k) ? null : 'check', action: () => {
+      hidden.has(k) ? hidden.delete(k) : hidden.add(k);
+      this.setSetting('statusHidden', [...hidden]);
+      this.updateStats();
+    } })), { left: e.clientX, right: e.clientX, top: e.clientY - 4, bottom: e.clientY - 4, width: 0, height: 0 }, { side: 'above' });
   }
 
   setSaveState(s, err) {
@@ -785,13 +813,64 @@ class App {
 
   updateStats() {
     if (this.settings.paneOpen && this.settings.pane === 'index') this.renderIndexSoon();
-    const st = this.outline && this.store ? this.outline.stats() : null;
+    const hidden = new Set(this.settings.statusHidden || []);
+    for (const [k, , els] of this.statusParts()) els.forEach(el => el.classList.toggle('u-hidden', hidden.has(k)));
+    const out = this.outline;
+    const st = out && this.store ? out.stats() : null;
     const f = (n) => n.toLocaleString('es-AR');
-    if (!st) { [this.statusWords, this.statusItemsW, this.statusNotesW, this.statusItems].forEach(e => e.textContent = ''); return; }
+    // anotador y copia: valen aunque no haya documento
+    this.statusScratch.classList.toggle('has-text', !!(this.scratch && this.scratch.hasText));
+    this.statusScratch.classList.toggle('is-open', !!(this.scratch && this.scratch.isOpen));
+    this.statusScratch.title = 'Anotador del documento (Ctrl+Shift+N)' + (this.scratch && this.scratch.hasText ? ' · tiene notas' : '');
+    const lb = Number(this.settings.lastBackup) || 0;
+    this.statusBackup.textContent = 'Copia: ' + (lb ? whenText(lb) : 'nunca');
+    if (!st) {
+      [this.statusWords, this.statusItemsW, this.statusNotesW, this.statusItems, this.statusTasks, this.statusPath].forEach(e => e.textContent = '');
+      return;
+    }
     this.statusWords.textContent = `${f(st.words)} palabras`;
     this.statusItemsW.textContent = `${f(st.wItems)} en ítems`;
     this.statusNotesW.textContent = `${f(st.wNotes)} en notas`;
     this.statusItems.textContent = `${f(st.items)} ítems`;
+    this.statusTasks.textContent = st.tasks ? `${f(st.done)} de ${f(st.tasks)} tareas` : '';
+    this.renderStatusPath();
+    this.updateSelection();
+  }
+
+  /** Ruta del zoom: documento › padres › ítem; cada parte lleva ahí. */
+  renderStatusPath() {
+    const p = this.statusPath, out = this.outline, s = this.store;
+    p.textContent = '';
+    if (!s || !out) return;
+    const mk = (label, id) => h('a', { text: label, title: label, onclick: () => out.zoom(id) });
+    p.append(mk(s.doc.title || 'Sin título', null));
+    if (!out.zoomId) return;
+    const trail = [...s.ancestors(out.zoomId), out.zoomId];
+    for (const id of trail) {
+      const t = plain((s.get(id) || {}).content || '').trim() || '…';
+      p.append(h('span', { text: '›' }), mk(t.length > 28 ? t.slice(0, 28) + '…' : t, id));
+    }
+  }
+
+  /** Palabras del texto marcado, o ítems y palabras de los ítems elegidos. */
+  updateSelection() {
+    const el = this.statusSel;
+    if (!el) return;
+    const f = (n) => n.toLocaleString('es-AR');
+    const wc = (t) => (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-]*/gu) || []).length;
+    const out = this.outline, s = this.store;
+    const ids = out && out.selection && out.selection.length > 1 ? out.selection : null;
+    if (ids && s) {
+      let words = 0, items = 0;
+      const seen = new Set();
+      for (const id of ids) for (const x of s.walk(id)) { const n = s.get(x); if (!n || seen.has(x)) continue; seen.add(x); items++; words += wc(plain(n.content)) + wc(plain(n.note || '')); }
+      el.textContent = `Selección: ${f(items)} ítems, ${f(words)} palabras`;
+      return;
+    }
+    const sel = window.getSelection();
+    const txt = sel && !sel.isCollapsed && sel.anchorNode && document.getElementById('main').contains(sel.anchorNode) ? sel.toString() : '';
+    const n = txt ? wc(txt) : 0;
+    el.textContent = n ? `Selección: ${f(n)} ${n === 1 ? 'palabra' : 'palabras'}` : '';
   }
 
   updateTitle() {
@@ -1141,6 +1220,10 @@ class App {
       row('Deshacer en el dibujo', 'Ctrl+Z (con el mapa enfocado)', false),
       row('Herramientas', 'V M T P A L R E', false),
       row('Copia con los dibujos', 'botón PNG (disquete)', false),
+      sec('Anotador'),
+      row('Abrir o cerrar el anotador del documento', 'Ctrl+Shift+N'),
+      row('Cambiar su altura', 'arrastrar el borde de arriba', false),
+      row('Partes de la barra de estado', 'clic derecho en la barra', false),
       sec('Listas'),
       row('Ítem ↔ nota', 'Shift+↵'), row('Marcar completado', 'Ctrl+↵'), row('Expandir/colapsar todo', 'Ctrl+Shift+.'),
       row('Checkbox', 'Ctrl+Shift+C'), row('Lista numerada', 'Ctrl+Shift+X'), row('Seleccionar con anterior', 'Shift+↑'),
@@ -1191,6 +1274,7 @@ class App {
       if (ctrl && e.shiftKey && key === 'p') { e.preventDefault(); openPalette(this); return; }
       if (ctrl && !e.shiftKey && key === 'k' && !inEditor) { e.preventDefault(); openPalette(this); return; }
       if (ctrl && e.shiftKey && key === 'j') { e.preventDefault(); openJournal(this); return; }
+      if (ctrl && e.shiftKey && key === 'n') { e.preventDefault(); this.scratch.toggle(); return; }
       if (key === 'F11') { e.preventDefault(); toggleFocus(this); return; }
       if (ctrl && e.altKey && e.code === 'Space' && !isTauri) { e.preventDefault(); quickCapture(this); return; }
       if (key === 'Escape' && document.body.classList.contains('is-focus') && !inEditor && !(out && out.selection && out.selection.length)) { e.preventDefault(); toggleFocus(this, false); return; }
@@ -1230,3 +1314,14 @@ app.init().catch(e => {
   console.error(e);
   document.body.append(h('div', { class: 'Toast', text: 'Error al iniciar: ' + e }));
 });
+
+/** "hoy 9:00", "ayer 18:30" o la fecha corta. */
+function whenText(ms) {
+  const d = new Date(ms), now = new Date();
+  const hm = d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 86400000);
+  if (diff === 0) return 'hoy ' + hm;
+  if (diff === 1) return 'ayer ' + hm;
+  return d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
+}

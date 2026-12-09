@@ -80,6 +80,12 @@ pub struct Backup {
     pub images: Vec<ImageData>,
     #[serde(default)]
     pub settings: Vec<(String, String)>,
+    /// Anotaciones de PDF e imágenes (resaltados, marcadores, dibujos).
+    #[serde(default)]
+    pub annotations: Vec<PdfAnnotation>,
+    /// Anotador de cada documento: (doc_id, texto).
+    #[serde(default)]
+    pub scratch: Vec<(String, String)>,
 }
 
 /// Resaltado o recorte de un PDF, unido al ítem que lo anota.

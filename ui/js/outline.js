@@ -1201,6 +1201,7 @@ export class Outline {
   }
 
   applySelectionClasses() {
+    if (this.app.updateSelection) this.app.updateSelection();
     this.docEl.querySelectorAll('.Node.is-selected').forEach(el => el.classList.remove('is-selected'));
     for (const id of this.selection) {
       const el = this.nodeEls.get(id);
@@ -2345,15 +2346,16 @@ export class Outline {
   stats() {
     const s = this.store;
     if (!s) return null;
-    let items = 0, wItems = 0, wNotes = 0;
+    let items = 0, wItems = 0, wNotes = 0, tasks = 0, done = 0;
     const wc = (t) => (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-]*/gu) || []).length;
     for (const id of s.walk(this.rootId)) {
       const n = s.get(id);
       items++;
       wItems += wc(plain(n.content));
       if (n.note) wNotes += wc(plain(n.note));
+      if (n.checkbox) { tasks++; if (n.checked) done++; }
     }
-    return { items, wItems, wNotes, words: wItems + wNotes };
+    return { items, wItems, wNotes, words: wItems + wNotes, tasks, done };
   }
 
   collectTags(into = new Map()) {

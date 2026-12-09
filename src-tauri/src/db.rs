@@ -21,7 +21,7 @@ pub struct Db {
 
 /// Versión de la estructura de la base (PRAGMA user_version).
 /// Al cambiar la estructura: subir este número y agregar el paso en `migrate`.
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 const SCHEMA: &str = r#"
 PRAGMA journal_mode = WAL;
@@ -95,6 +95,14 @@ CREATE TABLE IF NOT EXISTS pdf_annotations (
     created INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS pdf_annotations_file ON pdf_annotations(file_id);
+"#;
+
+const SCRATCH_SCHEMA: &str = r#"
+CREATE TABLE IF NOT EXISTS doc_scratch (
+    doc_id   TEXT PRIMARY KEY,
+    text     TEXT NOT NULL,
+    modified INTEGER NOT NULL
+);
 "#;
 
 impl Db {
@@ -175,6 +183,10 @@ impl Db {
                 3 => {
                     self.conn.execute_batch(PDF_SCHEMA).map_err(err)?;
                 }
+                // v4: anotador de cada documento (texto libre)
+                4 => {
+                    self.conn.execute_batch(SCRATCH_SCHEMA).map_err(err)?;
+                }
                 _ => unreachable!("falta el paso de migración a v{step}"),
             }
             self.conn
@@ -249,6 +261,50 @@ impl Db {
         Ok(())
     }
 
+    /// Anotador del documento ("" si no tiene).
+    pub fn scratch(&self, doc_id: &str) -> Result<String> {
+        self.conn
+            .query_row("SELECT text FROM doc_scratch WHERE doc_id=?1", [doc_id], |r| r.get(0))
+            .optional()
+            .map_err(err)
+            .map(|t: Option<String>| t.unwrap_or_default())
+    }
+
+    /// Guarda el anotador; vacío lo borra.
+    pub fn save_scratch(&self, doc_id: &str, text: &str) -> Result<()> {
+        if text.trim().is_empty() {
+            self.conn.execute("DELETE FROM doc_scratch WHERE doc_id=?1", [doc_id]).map_err(err)?;
+        } else {
+            self.conn
+                .execute(
+                    "INSERT INTO doc_scratch (doc_id, text, modified) VALUES (?1, ?2, ?3)
+                     ON CONFLICT(doc_id) DO UPDATE SET text=?2, modified=?3",
+                    params![doc_id, text, now_ms()],
+                )
+                .map_err(err)?;
+        }
+        Ok(())
+    }
+
+    fn all_scratch(&self) -> Result<Vec<(String, String)>> {
+        let mut st = self.conn.prepare("SELECT doc_id, text FROM doc_scratch").map_err(err)?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(err)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>().map_err(err)
+    }
+
+    fn all_pdf_annotations(&self) -> Result<Vec<PdfAnnotation>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT DISTINCT file_id FROM pdf_annotations")
+            .map_err(err)?;
+        let files: Vec<String> = st.query_map([], |r| r.get(0)).map_err(err)?.collect::<std::result::Result<_, _>>().map_err(err)?;
+        let mut out = Vec::new();
+        for f in files {
+            out.extend(self.pdf_annotations(&f)?);
+        }
+        Ok(out)
+    }
+
     pub fn delete_pdf_annotation(&self, id: &str) -> Result<()> {
         self.conn.execute("DELETE FROM pdf_annotations WHERE id=?1", [id]).map_err(err)?;
         Ok(())
@@ -308,6 +364,7 @@ impl Db {
         for d in &to_delete {
             tx.execute("DELETE FROM nodes WHERE doc_id=?1", [d]).map_err(err)?;
             tx.execute("DELETE FROM docs WHERE id=?1", [d]).map_err(err)?;
+            tx.execute("DELETE FROM doc_scratch WHERE doc_id=?1", [d]).map_err(err)?;
         }
         tx.commit().map_err(err)
     }
@@ -601,6 +658,8 @@ impl Db {
             nodes: self.all_nodes()?,
             images,
             settings: self.settings()?,
+            annotations: self.all_pdf_annotations()?,
+            scratch: self.all_scratch()?,
         })
     }
 
@@ -608,7 +667,7 @@ impl Db {
     pub fn restore(&mut self, b: &Backup) -> Result<()> {
         use base64::Engine;
         let tx = self.conn.transaction().map_err(err)?;
-        tx.execute_batch("DELETE FROM nodes; DELETE FROM docs; DELETE FROM images;")
+        tx.execute_batch("DELETE FROM nodes; DELETE FROM docs; DELETE FROM images; DELETE FROM pdf_annotations; DELETE FROM doc_scratch;")
             .map_err(err)?;
         for d in &b.docs {
             tx.execute(
@@ -629,6 +688,18 @@ impl Db {
                 params![im.id, im.mime, im.name, bytes, now_ms()],
             )
             .map_err(err)?;
+        }
+        for a in &b.annotations {
+            tx.execute(
+                "INSERT OR REPLACE INTO pdf_annotations (id, file_id, page, kind, rects, text, color, node_id, doc_id, created)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+                params![a.id, a.file_id, a.page, a.kind, a.rects, a.text, a.color, a.node_id, a.doc_id, a.created],
+            )
+            .map_err(err)?;
+        }
+        for (doc, text) in &b.scratch {
+            tx.execute("INSERT OR REPLACE INTO doc_scratch (doc_id, text, modified) VALUES (?1,?2,?3)", params![doc, text, now_ms()])
+                .map_err(err)?;
         }
         for (k, v) in &b.settings {
             tx.execute(
@@ -692,6 +763,24 @@ mod tests {
         assert!(db.node_history("h1").unwrap().is_empty());
         drop(db);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn scratch_travels_with_doc_and_backup() {
+        let dir = std::env::temp_dir().join(format!("td-scratch-{}", now_ms()));
+        let mut db = Db::open(&dir.join("t.db")).unwrap();
+        db.upsert_doc(&Doc { id: "d1".into(), parent_id: None, kind: "doc".into(), title: "A".into(), position: 1.0, collapsed: false, created: 0, modified: 0 }).unwrap();
+        assert_eq!(db.scratch("d1").unwrap(), "");
+        db.save_scratch("d1", "idea suelta").unwrap();
+        assert_eq!(db.scratch("d1").unwrap(), "idea suelta");
+        let b = db.backup().unwrap();
+        assert_eq!(b.scratch, vec![("d1".to_string(), "idea suelta".to_string())]);
+        db.save_scratch("d1", "  ").unwrap();
+        assert_eq!(db.scratch("d1").unwrap(), "");
+        db.restore(&b).unwrap();
+        assert_eq!(db.scratch("d1").unwrap(), "idea suelta");
+        db.delete_doc("d1").unwrap();
+        assert_eq!(db.scratch("d1").unwrap(), "");
     }
 
     #[test]

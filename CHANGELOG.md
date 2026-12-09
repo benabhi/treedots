@@ -11,6 +11,14 @@ Versión de prueba (se instala como "treedots dev", con sus datos aparte).
 ### Agregado
 - Dibujos y textos sobre imágenes: barra de herramientas en el visor con Mover, Marcador, Texto, Lápiz, Flecha, Línea, Rectángulo y Elipse; 7 colores y 3 grosores. Shift recta a 45° o hace cuadrados.
 - Flechas y líneas curvas: al elegirlas aparece un puntito en el medio; arrastralo para curvarlas, y llevalo a la recta para enderezarlas.
+- Puntitos en los extremos de flechas y líneas para estirarlas, y en las esquinas de rectángulos y elipses para cambiar el tamaño (Shift: cuadrado o círculo).
+- El texto se escribe directo sobre la imagen (Enter termina, Shift+Enter otra línea, Esc cancela); doble clic lo edita en el lugar.
+- Clic derecho en un dibujo: elegir su capa, usarlo como escala o borrarlo. Las capas agrupan pines y dibujos; ocultar una capa oculta los dos.
+- Escala: decí cuánto mide una línea ("10 km") y todas las líneas muestran su largo (también las curvas).
+- "PNG" pregunta si incluir los marcadores que se ven, con sus nombres.
+- Anotador de cada documento (Ctrl+Shift+N o el botón "Anotador" de la barra de estado): una hoja de texto libre que sube desde abajo, encima de los ítems; se guarda sola, se ajusta la altura arrastrando el borde y Esc la cierra. Viaja con el documento en la base y en la copia completa JSON.
+- Barra de estado: ruta del zoom con clic para volver, palabras e ítems de la selección, tareas completadas, última copia de seguridad (clic para hacer una) e indicador del anotador. Clic derecho para elegir qué partes se ven.
+- La copia completa JSON ahora también guarda las anotaciones de PDF e imágenes.
 - Elegir un dibujo con ✋, arrastrarlo, Supr para borrarlo, doble clic para editar un texto y Ctrl+Z para deshacer. Atajos V M T P A L R E.
 - Botón "Dibujos" para mostrarlos u ocultarlos y el botón "PNG" (disquete), que agrega debajo del ítem una copia de la imagen con los dibujos.
 - Los dibujos no crean ítems: quedan guardados con la imagen. Los marcadores siguen siendo ítems.

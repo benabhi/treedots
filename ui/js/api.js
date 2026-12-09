@@ -70,6 +70,8 @@ const mockApi = {
     db.pdfAnn = db.pdfAnn.filter(x => x.id !== a.id); db.pdfAnn.push({ ...a, created: a.created || Date.now() }); mockSave();
   },
   async deletePdfAnnotation(id) { const db = mockDb(); db.pdfAnn = (db.pdfAnn || []).filter(x => x.id !== id); mockSave(); },
+  async getScratch(docId) { return ((mockDb().scratch) || {})[docId] || ''; },
+  async saveScratch(docId, text) { const db = mockDb(); db.scratch ||= {}; if (text.trim()) db.scratch[docId] = text; else delete db.scratch[docId]; mockSave(); },
   async nodeHistory(nodeId) { return (mockDb().history || {})[nodeId] || []; },
   async autoBackup() { const db = mockDb(); db.backups = (db.backups || 0) + 1; mockSave(); return '(navegador) copia ' + db.backups; },
   async pickFolder() { return null; },
@@ -165,6 +167,8 @@ const tauriApi = {
   pdfAnnotations: (fileId) => invoke('pdf_annotations', { fileId }),
   savePdfAnnotation: (annotation) => invoke('save_pdf_annotation', { annotation }),
   deletePdfAnnotation: (id) => invoke('delete_pdf_annotation', { id }),
+  getScratch: (docId) => invoke('get_scratch', { docId }),
+  saveScratch: (docId, text) => invoke('save_scratch', { docId, text }),
   addVersion: (nodeId, docId, content, note, manual = false) => invoke('add_version', { nodeId, docId, content, note, manual }),
   autoBackup: (dir, keep) => invoke('auto_backup', { dir: dir || null, keep }),
   pickFolder: () => invoke('pick_folder'),

@@ -991,3 +991,41 @@ body.theme-dark .MapTools-width.is-active { background: #1f4a70; border-color: #
 }
 .PdfBar-label { font-size: 12.5px; color: var(--muted); padding: 0 4px 0 6px; }
 .DrawMeasure { pointer-events: none; }
+
+/* ---------------- Anotador del documento ---------------- */
+.Scratch {
+  position: fixed; z-index: 40; display: flex; flex-direction: column; min-height: 90px;
+  background: var(--bg); border-top: 1px solid var(--border); box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.10);
+  transition: transform 0.18s ease-out;
+}
+.Scratch.is-entering { transform: translateY(100%); transition: none; }
+body.theme-dark .Scratch { box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.45); }
+.Scratch-grip { position: absolute; left: 0; right: 0; top: -4px; height: 8px; cursor: ns-resize; }
+.Scratch-grip::after { content: ''; position: absolute; left: 50%; top: 8px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--border); }
+.Scratch-header { display: flex; align-items: center; gap: 8px; padding: 12px 18px 4px; max-width: 860px; width: 100%; margin: 0 auto; box-sizing: border-box; font-size: 13px; color: var(--muted); }
+.Scratch-icon svg { width: 15px; height: 15px; display: block; }
+.Scratch-title { font-weight: 600; color: var(--text-2); }
+.Scratch-saved { margin-left: auto; font-size: 12px; }
+.Scratch-close { border: 0; background: none; font-size: 18px; line-height: 1; color: var(--muted); cursor: pointer; padding: 0 4px; }
+.Scratch-close:hover { color: var(--text); }
+.Scratch-text {
+  flex: 1; min-height: 0; resize: none; border: 0; outline: none; background: transparent; color: var(--text);
+  padding: 6px 18px 14px; font: inherit; font-size: 16px; line-height: 1.5; tab-size: 4;
+  max-width: 860px; width: 100%; margin: 0 auto; box-sizing: border-box;
+}
+body.is-resizing-v, body.is-resizing-v * { cursor: ns-resize !important; user-select: none; }
+body.is-focus .Scratch { display: none; }
+
+/* Barra de estado: partes nuevas */
+.StatusBar .st-path { display: inline-flex; gap: 4px; min-width: 0; overflow: hidden; white-space: nowrap; margin-right: auto; color: var(--muted); }
+.StatusBar .saved { margin-right: 14px; }
+.StatusBar .st-path a { cursor: pointer; color: var(--text-2); }
+.StatusBar .st-path a:hover { text-decoration: underline; }
+.StatusBar .st-sel { color: #0a74da; }
+.StatusBar .st-click { cursor: pointer; }
+.StatusBar .st-click:hover { color: var(--text); text-decoration: underline; }
+.StatusBar .st-scratch { display: inline-flex; align-items: center; gap: 4px; position: relative; }
+.StatusBar .st-scratch svg { width: 13px; height: 13px; }
+.StatusBar .st-scratch.has-text::after { content: ''; position: absolute; left: 9px; top: -1px; width: 6px; height: 6px; border-radius: 50%; background: #e8a33d; }
+.StatusBar .st-scratch.is-open { color: #0a74da; }
+.StatusBar .u-hidden { display: none; }

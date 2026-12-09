@@ -1022,6 +1022,69 @@ async def dibujar_en_imagen(t):
 
 
 @test
+async def anotador_del_documento(t):
+    data = simple_doc("uno", "dos")
+    data["docs"].append(doc("d2", "Otro", pos=2))
+    data["nodes"]["x"] = node("x", "d2", "d2", 1, "algo")
+    await t.open(data)
+    check(await t.ev("() => document.querySelector('.Scratch').classList.contains('u-hidden')"), "arrancó abierto")
+    await t.key("Control+Shift+N"); await t.wait(250)
+    check(await t.ev("() => !document.querySelector('.Scratch').classList.contains('u-hidden')"), "Ctrl+Shift+N no lo abrió")
+    check(await t.ev("() => document.activeElement.classList.contains('Scratch-text')"), "no quedó para escribir")
+    # queda encima de los ítems, abajo
+    box = await t.ev("() => { const s = document.querySelector('.Scratch').getBoundingClientRect(), m = document.getElementById('main').getBoundingClientRect(); return [Math.round(s.left - m.left), Math.round(s.width - m.width), Math.round(s.bottom - m.bottom), s.height > 100]; }")
+    check(box[:3] == [0, 0, 0] and box[3], f"posición: {box}")
+    await t.type("Idea: el capítulo 3 va antes")
+    await t.key("Shift+Enter")
+    await t.wait(900)
+    saved = await t.ev("() => JSON.parse(localStorage.getItem('treedots-mock')).scratch")
+    check(saved.get("d1", "").startswith("Idea: el capítulo 3 va antes"), f"no se guardó: {saved}")
+    # cada documento tiene el suyo
+    await t.ev("() => window.treedots.openDoc('d2')"); await t.wait(250)
+    check(await t.ev("() => document.querySelector('.Scratch-text').value") == "", "el otro documento muestra las notas del primero")
+    check(await t.ev("() => document.querySelector('.Scratch-title').textContent") == "Anotador · Otro", "título")
+    await t.ev("() => window.treedots.openDoc('d1')"); await t.wait(250)
+    check((await t.ev("() => document.querySelector('.Scratch-text').value")).startswith("Idea:"), "no volvió el texto")
+    # Esc cierra; el indicador de la barra muestra que tiene notas
+    await t.p.click(".Scratch-text"); await t.key("Escape"); await t.wait(150)
+    check(await t.ev("() => document.querySelector('.Scratch').classList.contains('u-hidden')"), "Esc no lo cerró")
+    check(await t.ev("() => document.querySelector('.st-scratch').classList.contains('has-text')"), "el indicador no marca que hay notas")
+    await t.p.click(".st-scratch"); await t.wait(200)
+    check(await t.ev("() => !document.querySelector('.Scratch').classList.contains('u-hidden')"), "el botón de la barra no lo abrió")
+    # al reabrir la app sigue ahí (y abierto)
+    await t.p.reload(); await t.p.wait_for_function("window.treedots && window.treedots.outline && window.treedots.outline.store"); await t.wait(400)
+    check(await t.ev("() => !document.querySelector('.Scratch').classList.contains('u-hidden') && document.querySelector('.Scratch-text').value.startsWith('Idea:')"), "no se conservó al reabrir")
+
+
+@test
+async def barra_de_estado_util(t):
+    data = tree_doc()
+    data["nodes"]["h1"]["checkbox"] = True
+    data["nodes"]["h1"]["checked"] = True
+    data["nodes"]["h2"]["checkbox"] = True
+    await t.open(data)
+    check("1 de 2 tareas" in (await t.ev("() => document.querySelector('.StatusBar').textContent")), "tareas")
+    check("Copia: nunca" in await t.ev("() => document.querySelector('.StatusBar').textContent"), "última copia")
+    # ruta del zoom, con clic para volver
+    await t.ev("() => window.treedots.outline.zoom('n')"); await t.wait(150)
+    path = await t.ev("() => [...document.querySelectorAll('.st-path a')].map(a => a.textContent).join('/')")
+    check(path == "Árbol/padre/hijo 2/nieto", f"ruta: {path}")
+    await t.p.click(".st-path a >> text=padre"); await t.wait(150)
+    check(await t.ev("() => window.treedots.outline.zoomId") == "p", "clic en la ruta no fue al ítem")
+    await t.ev("() => window.treedots.outline.zoom(null)"); await t.wait(150)
+    # selección de varios ítems
+    await t.edit("hijo 1")
+    await t.key("Shift+ArrowDown"); await t.wait(100)
+    await t.key("Shift+ArrowDown"); await t.wait(200)
+    sel = await t.ev("() => document.querySelector('.st-sel').textContent")
+    check(sel.startswith("Selección: ") and "ítems" in sel, f"selección: {sel}")
+    # clic derecho: ocultar partes
+    await t.p.click(".StatusBar", button="right"); await t.wait(100)
+    await t.p.click(".Menu-item >> text=Tareas"); await t.wait(100)
+    check(await t.ev("() => document.querySelector('.StatusBar > span[title^=Tareas]').classList.contains('u-hidden')"), "no ocultó las tareas")
+
+
+@test
 async def boton_mas_desaparece(t):
     # zoom en un ítem sin hijos: se crea el primer hijo y el + no tiene que quedar
     await t.open(simple_doc("padre"))

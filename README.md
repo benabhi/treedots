@@ -37,6 +37,7 @@
 - Checkboxes, listas numeradas, ítems completados y etiquetas de color.
 - Fechas con selector (`!` o `Ctrl+D`), etiquetas `#tag` y `@persona`.
 - Barra de formato al seleccionar texto: negrita, itálica, tachado, resaltado, código y enlace con un clic.
+- Anotador por documento (`Ctrl+Shift+N`): una hoja de texto libre que sube desde abajo, encima de los ítems, para borradores e ideas sueltas. Cada documento tiene el suyo y viaja con él.
 - Plantillas: guardá un ítem como plantilla y escribí `/` en un ítem vacío para insertarla.
 - Historial por ítem: se guarda una versión al terminar de editar, y `Ctrl+S` guarda una a mano. Se recuperan desde el menú del bullet.
 
@@ -48,7 +49,7 @@
 - Elegí "Anotar imagen" en el menú del ítem: la imagen se abre a la derecha con zoom y arrastre.
 - Marcadores 📍: doble clic pone uno. Cada marcador es un ítem hijo de la imagen, con su nombre y su capa dentro del enlace, así podés escribir y mover el ítem sin cambiarlos. Su color es el color del ítem.
 - Barra de opciones: buscar marcadores (también en sus notas), filtrar por color, capas para mostrar u ocultar y elegir dónde caen los pines nuevos, nombres y lista.
-- Dibujos y textos encima de la imagen: lápiz, flecha, línea, rectángulo, elipse y texto, con 7 colores y 3 grosores. Las flechas y líneas se curvan arrastrando el puntito del medio. Se eligen, se mueven, se borran con `Supr` y se deshacen con `Ctrl+Z`. No crean ítems.
+- Dibujos y textos encima de la imagen: lápiz, flecha, línea, rectángulo, elipse y texto, con 7 colores y 3 grosores. Las flechas y líneas se curvan arrastrando el puntito del medio, y se estiran o cambian de tamaño desde sus puntas y esquinas. El texto se escribe directo sobre la imagen. Con una escala ("esta línea = 10 km") las líneas muestran su largo. Las capas agrupan pines y dibujos. Se eligen, se mueven, se borran con `Supr` y se deshacen con `Ctrl+Z`. No crean ítems.
 - El botón "PNG" (disquete) agrega debajo del ítem una copia de la imagen con los dibujos.
 
 **Navegación**
@@ -68,6 +69,7 @@
 **Productividad**
 - Diario: `Ctrl+Shift+J` abre la entrada de hoy, ordenada por año y mes.
 - Captura rápida global: `Ctrl+Alt+Espacio` desde cualquier programa guarda una idea en "Bandeja de entrada".
+- Barra de estado útil: ruta del zoom, palabras de la selección, tareas completadas, última copia y anotador (clic derecho para elegir qué se ve).
 - Modo foco (`F11`): oculta todo menos el texto y atenúa los ítems que no estás editando.
 - Hilo de bullets: una línea marca el camino desde la raíz hasta el ítem activo (se puede apagar).
 - Pasar un ítem a un documento nuevo, dejando un enlace en su lugar.
@@ -211,6 +213,7 @@ Abrí http://localhost:8765. En este modo los datos se guardan en el `localStora
 | Abrir documento | `Ctrl+O` |
 | Paleta de comandos | `Ctrl+Shift+P` (o `Ctrl+K` fuera del editor) |
 | Diario de hoy | `Ctrl+Shift+J` |
+| Anotador del documento | `Ctrl+Shift+N` |
 | Captura rápida (global) | `Ctrl+Alt+Espacio` |
 | Modo foco | `F11` |
 | Índice del documento | `Ctrl+Shift+I` |
@@ -255,7 +258,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 cd src-tauri
 cargo test --lib
 
-# Batería de 97 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
+# Batería de 99 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
 pip install playwright
 python tests/e2e/run.py              # todas
 python tests/e2e/run.py diario zoom  # solo las que contienen esas palabras
@@ -295,6 +298,7 @@ treedots/
 │   ├── js/pdf.js         Visor y anotación de PDFs
 │   ├── js/map.js         Imágenes anotadas: zoom, marcadores, capas y filtros
 │   ├── js/draw.js        Dibujos y textos sobre imágenes
+│   ├── js/scratch.js     Anotador de cada documento
 │   ├── js/api.js         Puente con Rust (y versión simulada para el navegador)
 │   ├── fonts/            Source Sans 3 y fuentes extra (extra/)
 │   └── vendor/           highlight.js, Mermaid y PDF.js

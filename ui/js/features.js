@@ -81,6 +81,7 @@ function commands(app) {
     { label: 'Exportar documento a HTML', when: has, run: () => exportHtml(app) },
     { label: 'Imprimir o guardar como PDF', when: has, run: () => printPdf(app) },
     { label: 'Exportar (Markdown, texto, OPML)…', when: has, run: () => app.exportDialog(app.store.doc, out.rootId) },
+    { label: 'Abrir o cerrar el anotador del documento', when: has, run: () => app.scratch.toggle() },
     { label: 'Buscar actualizaciones', run: () => checkForUpdates(app, true) },
     { label: 'Hacer una copia de seguridad ahora', run: () => runBackup(app, true) },
     { label: 'Abrir carpeta de copias de seguridad', when: isTauri, run: () => openBackupFolder(app) },

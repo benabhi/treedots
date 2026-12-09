@@ -438,6 +438,16 @@ fn save_pdf_annotation(state: State<'_, AppState>, annotation: PdfAnnotation) ->
 }
 
 #[tauri::command]
+fn get_scratch(state: State<'_, AppState>, doc_id: String) -> CmdResult<String> {
+    lock(&state).scratch(&doc_id)
+}
+
+#[tauri::command]
+fn save_scratch(state: State<'_, AppState>, doc_id: String, text: String) -> CmdResult<()> {
+    lock(&state).save_scratch(&doc_id, &text)
+}
+
+#[tauri::command]
 fn delete_pdf_annotation(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     lock(&state).delete_pdf_annotation(&id)
 }
@@ -607,6 +617,8 @@ pub fn run() {
             add_version,
             pdf_annotations,
             save_pdf_annotation,
+            get_scratch,
+            save_scratch,
             delete_pdf_annotation,
             get_info,
             list_docs,
