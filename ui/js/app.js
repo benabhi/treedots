@@ -12,6 +12,7 @@ import { Scratch } from './scratch.js';
 import { ensureUnlocked, securityRows } from './security.js';
 import { parseQuery, hasFilters, baseQuery, matches, FILTER_HELP } from './search.js';
 import { h, showMenu, isMenuOpen, modal, confirmDialog, toast, tooltip, lightbox } from './ui.js';
+import { t as tr, locale } from './i18n.js';
 
 const isMac = navigator.platform.includes('Mac');
 const mod = (e) => (isMac ? e.metaKey : e.ctrlKey);
@@ -34,7 +35,7 @@ const FONT_LIST = [
   ['roboto', 'Roboto', 'Roboto, ' + SANS, 'Sans serif'],
   ['lato', 'Lato', 'Lato, ' + SANS, 'Sans serif'],
   ['segoe', 'Segoe UI (Windows)', '"Segoe UI", ' + SANS, 'Sans serif'],
-  ['system', 'Del sistema', 'system-ui, -apple-system, "Segoe UI", sans-serif', 'Sans serif'],
+  ['system', tr('Del sistema'), 'system-ui, -apple-system, "Segoe UI", sans-serif', 'Sans serif'],
   ['times', 'Tinos', 'Tinos, "Times New Roman", Times, ' + SERIF, 'Serif'],
   ['sourceserif', 'Source Serif 4', SERIF, 'Serif'],
   ['merriweather', 'Merriweather', 'Merriweather, ' + SERIF, 'Serif'],
@@ -136,7 +137,7 @@ class App {
     } else {
       document.documentElement.style.zoom = z;
     }
-    if (announce) toast(`Zoom ${Math.round(z * 100)}%`, 900);
+    if (announce) toast(tr("Zoom {0}%", Math.round(z * 100)), 900);
   }
 
   toggleTheme() {
@@ -157,23 +158,23 @@ class App {
       return b;
     };
     this.ribbonButtons = {};
-    const brand = btn('logo', 'treedots · Guía de bienvenida', () => openWelcome(this), null);
+    const brand = btn('logo', tr('treedots · Guía de bienvenida'), () => openWelcome(this), null);
     brand.classList.add('RibbonBrand');
     top.append(brand,
-      btn('files', 'Archivos (Ctrl+Shift+F)', () => this.togglePane('files'), 'files'),
-      btn('star', 'Marcadores (Ctrl+Shift+B)', () => this.togglePane('bookmarks'), 'bookmarks'),
-      btn('tag', 'Tags', () => this.togglePane('tags'), 'tags'),
-      btn('headings', 'Índice del documento (Ctrl+Shift+I)', () => this.togglePane('index'), 'index'),
-      btn('template', 'Plantillas', () => this.togglePane('templates'), 'templates'),
-      btn('search', 'Buscar en todos los documentos (Ctrl+Shift+O)', () => this.itemFinder(''), null),
-      btn('journal', 'Diario: hoy (Ctrl+Shift+J)', () => openJournal(this), null),
-      btn('command', 'Comandos (Ctrl+Shift+P)', () => openPalette(this), null),
+      btn('files', tr('Archivos (Ctrl+Shift+F)'), () => this.togglePane('files'), 'files'),
+      btn('star', tr('Marcadores (Ctrl+Shift+B)'), () => this.togglePane('bookmarks'), 'bookmarks'),
+      btn('tag', tr('Tags'), () => this.togglePane('tags'), 'tags'),
+      btn('headings', tr('Índice del documento (Ctrl+Shift+I)'), () => this.togglePane('index'), 'index'),
+      btn('template', tr('Plantillas'), () => this.togglePane('templates'), 'templates'),
+      btn('search', tr('Buscar en todos los documentos (Ctrl+Shift+O)'), () => this.itemFinder(''), null),
+      btn('journal', tr('Diario: hoy (Ctrl+Shift+J)'), () => openJournal(this), null),
+      btn('command', tr('Comandos (Ctrl+Shift+P)'), () => openPalette(this), null),
     );
     bottom.append(
-      btn('help', 'Atajos y formato (Ctrl+/)', () => this.toggleHelp(), 'help'),
-      btn('database', 'Datos: exportar, importar, copia de seguridad', (e, b) => this.dataMenu(b.getBoundingClientRect()), null),
-      btn(this.settings.theme === 'dark' ? 'sun' : 'moon', 'Cambiar tema claro/oscuro', () => this.toggleTheme(), 'theme'),
-      btn('gear', 'Configuración (Ctrl+,)', () => this.openSettings(), null),
+      btn('help', tr('Atajos y formato (Ctrl+/)'), () => this.toggleHelp(), 'help'),
+      btn('database', tr('Datos: exportar, importar, copia de seguridad'), (e, b) => this.dataMenu(b.getBoundingClientRect()), null),
+      btn(this.settings.theme === 'dark' ? 'sun' : 'moon', tr('Cambiar tema claro/oscuro'), () => this.toggleTheme(), 'theme'),
+      btn('gear', tr('Configuración (Ctrl+,)'), () => this.openSettings(), null),
     );
     this.updateRibbon();
   }
@@ -219,28 +220,28 @@ class App {
     tb.innerHTML = '';
     const tbtn = (icon, title, fn) => { const b = h('span', { class: 'Pane-headerButton', html: icons[icon], onclick: fn }); tooltip(b, title); return b; };
     if (pane === 'bookmarks') {
-      header.textContent = 'Marcadores';
-      tb.append(tbtn('collapsePane', 'Ocultar panel', () => this.togglePane('bookmarks')));
+      header.textContent = tr('Marcadores');
+      tb.append(tbtn('collapsePane', tr('Ocultar panel'), () => this.togglePane('bookmarks')));
       this.renderBookmarks();
     } else if (pane === 'index') {
-      header.textContent = 'Índice';
-      tb.append(tbtn('collapsePane', 'Ocultar panel (Ctrl+Shift+I)', () => this.togglePane('index')));
+      header.textContent = tr('Índice');
+      tb.append(tbtn('collapsePane', tr('Ocultar panel (Ctrl+Shift+I)'), () => this.togglePane('index')));
       this.renderIndex();
     } else if (pane === 'templates') {
-      header.textContent = 'Plantillas';
-      tb.append(tbtn('collapsePane', 'Ocultar panel', () => this.togglePane('templates')));
+      header.textContent = tr('Plantillas');
+      tb.append(tbtn('collapsePane', tr('Ocultar panel'), () => this.togglePane('templates')));
       this.renderTemplates();
     } else if (pane === 'tags') {
-      header.textContent = 'Tags';
-      tb.append(tbtn('collapsePane', 'Ocultar panel', () => this.togglePane('tags')));
+      header.textContent = tr('Tags');
+      tb.append(tbtn('collapsePane', tr('Ocultar panel'), () => this.togglePane('tags')));
       this.renderTags();
     } else {
-      header.textContent = 'Mis archivos';
+      header.textContent = tr('Mis archivos');
       tb.append(
-        tbtn('plus', 'Nuevo documento', () => this.newDoc('doc')),
-        tbtn('newFolder', 'Nueva carpeta', () => this.newDoc('folder')),
-        tbtn('search', 'Buscar archivo (Ctrl+O)', () => this.fileFinder()),
-        tbtn('collapsePane', 'Ocultar panel (Ctrl+Shift+F)', () => this.togglePane('files')),
+        tbtn('plus', tr('Nuevo documento'), () => this.newDoc('doc')),
+        tbtn('newFolder', tr('Nueva carpeta'), () => this.newDoc('folder')),
+        tbtn('search', tr('Buscar archivo (Ctrl+O)'), () => this.fileFinder()),
+        tbtn('collapsePane', tr('Ocultar panel (Ctrl+Shift+F)'), () => this.togglePane('files')),
       );
       this.renderFiles();
     }
@@ -256,10 +257,10 @@ class App {
     const walk = (parentId, depth) => {
       for (const d of this.childrenDocs(parentId)) {
         const isFolder = d.kind === 'folder';
-        const row = h('div', { class: 'DocumentItem-header' + (this.store && this.store.id === d.id ? ' is-active' : ''), 'data-id': d.id, draggable: 'true', title: isFolder ? null : 'Clic: abrir · Ctrl+clic: vista rápida a la derecha', style: { paddingLeft: (6 + depth * 16) + 'px' } },
+        const row = h('div', { class: 'DocumentItem-header' + (this.store && this.store.id === d.id ? ' is-active' : ''), 'data-id': d.id, draggable: 'true', title: isFolder ? null : tr('Clic: abrir · Ctrl+clic: vista rápida a la derecha'), style: { paddingLeft: (6 + depth * 16) + 'px' } },
           h('span', { class: 'DocumentItem-arrow' + (d.collapsed ? ' is-collapsed' : ''), html: isFolder ? icons.arrowDown : '' }),
           h('span', { class: 'DocumentItem-icon', html: isFolder ? (d.collapsed ? icons.folder : icons.folderOpen) : icons.doc }),
-          h('span', { class: 'DocumentItem-title', text: d.title || 'Sin título' }),
+          h('span', { class: 'DocumentItem-title', text: d.title || tr('Sin título') }),
           h('span', { class: 'DocumentItem-menuTrigger', html: icons.more }));
         row.addEventListener('click', (e) => {
           if (e.target.closest('.DocumentItem-menuTrigger')) { this.docMenu(d, e.target.closest('.DocumentItem-menuTrigger').getBoundingClientRect()); return; }
@@ -276,7 +277,7 @@ class App {
       }
     };
     walk(null, 0);
-    if (!this.docs.length) c.append(h('div', { class: 'PaneEmpty', text: 'No hay documentos. Creá uno con el botón +.' }));
+    if (!this.docs.length) c.append(h('div', { class: 'PaneEmpty', text: tr('No hay documentos. Creá uno con el botón +.') }));
   }
 
   bindDocDrag(row, d) {
@@ -341,7 +342,7 @@ class App {
     }
     if (this.settings.pane === 'files') {
       const row = this.paneContent.querySelector(`.DocumentItem-header[data-id="${d.id}"] .DocumentItem-title`);
-      if (row && !row.querySelector('input')) row.textContent = title || 'Sin título';
+      if (row && !row.querySelector('input')) row.textContent = title || tr('Sin título');
       else if (!fromTitle) this.renderFiles();
     }
     this.updateTitle();
@@ -350,23 +351,23 @@ class App {
   docMenu(d, rect) {
     const isFolder = d.kind === 'folder';
     showMenu([
-      !isFolder ? { label: 'Abrir', icon: 'doc', action: () => this.openDoc(d.id) } : null,
-      !isFolder ? { label: 'Vista rápida a la derecha', icon: 'open', shortcut: 'Ctrl+clic', action: () => this.peekDoc(d.id) } : null,
-      { label: 'Renombrar', icon: 'note', action: () => { const row = this.paneContent.querySelector(`.DocumentItem-header[data-id="${d.id}"]`); if (row) this.inlineRename(d, row); } },
-      isFolder ? { label: 'Nuevo documento aquí', icon: 'plus', action: () => this.newDoc('doc', d.id) } : null,
-      isFolder ? { label: 'Nueva carpeta aquí', icon: 'newFolder', action: () => this.newDoc('folder', d.id) } : null,
-      !isFolder ? { label: 'Duplicar', icon: 'copy', action: () => this.duplicateDoc(d) } : null,
-      !isFolder ? { label: 'Exportar…', icon: 'export', action: () => this.exportDialog(d, d.id) } : null,
-      !isFolder ? { label: 'Exportar a HTML', icon: 'export', action: () => exportHtml(this, d.id) } : null,
-      !isFolder ? { label: 'Imprimir o guardar como PDF', icon: 'export', action: () => printPdf(this, d.id) } : null,
+      !isFolder ? { label: tr('Abrir'), icon: 'doc', action: () => this.openDoc(d.id) } : null,
+      !isFolder ? { label: tr('Vista rápida a la derecha'), icon: 'open', shortcut: 'Ctrl+clic', action: () => this.peekDoc(d.id) } : null,
+      { label: tr('Renombrar'), icon: 'note', action: () => { const row = this.paneContent.querySelector(`.DocumentItem-header[data-id="${d.id}"]`); if (row) this.inlineRename(d, row); } },
+      isFolder ? { label: tr('Nuevo documento aquí'), icon: 'plus', action: () => this.newDoc('doc', d.id) } : null,
+      isFolder ? { label: tr('Nueva carpeta aquí'), icon: 'newFolder', action: () => this.newDoc('folder', d.id) } : null,
+      !isFolder ? { label: tr('Duplicar'), icon: 'copy', action: () => this.duplicateDoc(d) } : null,
+      !isFolder ? { label: tr('Exportar…'), icon: 'export', action: () => this.exportDialog(d, d.id) } : null,
+      !isFolder ? { label: tr('Exportar a HTML'), icon: 'export', action: () => exportHtml(this, d.id) } : null,
+      !isFolder ? { label: tr('Imprimir o guardar como PDF'), icon: 'export', action: () => printPdf(this, d.id) } : null,
       '-',
-      { label: 'Eliminar', icon: 'trash', action: () => this.deleteDoc(d) },
+      { label: tr('Eliminar'), icon: 'trash', action: () => this.deleteDoc(d) },
     ], rect);
   }
 
   async newDoc(kind, parentId = null) {
     const sibs = this.childrenDocs(parentId);
-    const d = { id: uid(), parent_id: parentId, kind, title: kind === 'folder' ? 'Nueva carpeta' : 'Sin título', position: (Math.max(0, ...sibs.map(x => x.position)) + 1), collapsed: false, created: Date.now(), modified: Date.now() };
+    const d = { id: uid(), parent_id: parentId, kind, title: kind === 'folder' ? tr('Nueva carpeta') : tr('Sin título'), position: (Math.max(0, ...sibs.map(x => x.position)) + 1), collapsed: false, created: Date.now(), modified: Date.now() };
     await api.saveDoc(d);
     if (parentId) { const p = this.docs.find(x => x.id === parentId); if (p && p.collapsed) { p.collapsed = false; await api.saveDoc(p); } }
     await this.reloadDocs();
@@ -385,18 +386,18 @@ class App {
 
   async duplicateDoc(d) {
     const nodes = await api.loadDoc(d.id);
-    const nd = { ...d, id: uid(), title: d.title + ' (copia)', position: d.position + 0.5, created: Date.now(), modified: Date.now() };
+    const nd = { ...d, id: uid(), title: d.title + tr(' (copia)'), position: d.position + 0.5, created: Date.now(), modified: Date.now() };
     const map = new Map(nodes.map(n => [n.id, uid()]));
     const copies = nodes.map(n => ({ ...n, id: map.get(n.id), doc_id: nd.id, parent_id: n.parent_id === d.id ? nd.id : map.get(n.parent_id) || nd.id }));
     await api.saveDoc(nd);
     await api.saveNodes(nd.id, copies, []);
     await this.reloadDocs();
     this.renderPane();
-    toast('Documento duplicado');
+    toast(tr('Documento duplicado'));
   }
 
   async deleteDoc(d) {
-    const ok = await confirmDialog(d.kind === 'folder' ? `¿Eliminar la carpeta "${d.title}" y todo su contenido?` : `¿Eliminar el documento "${d.title}"?`, { okLabel: 'Eliminar', danger: true });
+    const ok = await confirmDialog(d.kind === 'folder' ? tr("¿Eliminar la carpeta \"{0}\" y todo su contenido?", d.title) : tr("¿Eliminar el documento \"{0}\"?", d.title), { okLabel: tr('Eliminar'), danger: true });
     if (!ok) return;
     if (this.store) await this.store.flush();
     await api.deleteDoc(d.id);
@@ -418,7 +419,7 @@ class App {
     const bms = this.settings.bookmarks || [];
     const searches = this.settings.savedSearches || [];
     if (searches.length) {
-      c.append(h('div', { class: 'PaneSection', text: 'Búsquedas guardadas' }));
+      c.append(h('div', { class: 'PaneSection', text: tr('Búsquedas guardadas') }));
       searches.forEach((sv, i) => {
         const row = h('div', { class: 'DocumentItem-header SavedSearch', title: sv.q, style: { paddingLeft: '10px' } },
           h('span', { class: 'DocumentItem-icon', html: icons.search }),
@@ -426,24 +427,24 @@ class App {
           h('span', { class: 'DocumentItem-menuTrigger', html: icons.more }));
         row.addEventListener('click', (e) => {
           if (e.target.closest('.DocumentItem-menuTrigger')) {
-            showMenu([{ label: 'Quitar búsqueda', icon: 'trash', action: () => { searches.splice(i, 1); this.setSetting('savedSearches', searches); this.renderBookmarks(); } }], e.target.closest('.DocumentItem-menuTrigger').getBoundingClientRect());
+            showMenu([{ label: tr('Quitar búsqueda'), icon: 'trash', action: () => { searches.splice(i, 1); this.setSetting('savedSearches', searches); this.renderBookmarks(); } }], e.target.closest('.DocumentItem-menuTrigger').getBoundingClientRect());
             return;
           }
           this.itemFinder(sv.q, { title: sv.name });
         });
         c.append(row);
       });
-      if (bms.length) c.append(h('div', { class: 'PaneSection', text: 'Marcadores' }));
+      if (bms.length) c.append(h('div', { class: 'PaneSection', text: tr('Marcadores') }));
     }
-    if (!bms.length) { c.append(h('div', { class: 'PaneEmpty', text: 'Sin marcadores. Usá "Agregar a marcadores" en el menú de un ítem.' })); return; }
+    if (!bms.length) { c.append(h('div', { class: 'PaneEmpty', text: tr('Sin marcadores. Usá "Agregar a marcadores" en el menú de un ítem.') })); return; }
     bms.forEach((b, i) => {
-      const row = h('div', { class: 'DocumentItem-header', title: 'Clic: ir · Ctrl+clic: vista rápida a la derecha', style: { paddingLeft: '10px' } },
+      const row = h('div', { class: 'DocumentItem-header', title: tr('Clic: ir · Ctrl+clic: vista rápida a la derecha'), style: { paddingLeft: '10px' } },
         h('span', { class: 'DocumentItem-icon', html: icons.star }),
         h('span', { class: 'DocumentItem-title', text: b.title }),
         h('span', { class: 'DocumentItem-menuTrigger', html: icons.more }));
       row.addEventListener('click', (e) => {
         if (e.target.closest('.DocumentItem-menuTrigger')) {
-          showMenu([{ label: 'Quitar marcador', icon: 'trash', action: () => { const [b] = bms.splice(i, 1); this.setSetting('bookmarks', bms); this.renderBookmarks(); if (b) this.bookmarksChanged(b.node); } }], e.target.closest('.DocumentItem-menuTrigger').getBoundingClientRect());
+          showMenu([{ label: tr('Quitar marcador'), icon: 'trash', action: () => { const [b] = bms.splice(i, 1); this.setSetting('bookmarks', bms); this.renderBookmarks(); if (b) this.bookmarksChanged(b.node); } }], e.target.closest('.DocumentItem-menuTrigger').getBoundingClientRect());
           return;
         }
         if (e.ctrlKey || e.metaKey) this.peekDoc(b.doc, b.node);
@@ -458,24 +459,24 @@ class App {
     c.innerHTML = '';
     c.dataset.view = 'templates';
     const list = this.settings.templates || [];
-    if (!list.length) { c.append(h('div', { class: 'PaneEmpty', text: 'Sin plantillas. En el menú del punto de un ítem elegí "Guardar como plantilla": sus hijos se copian cada vez que la uses.' })); return; }
+    if (!list.length) { c.append(h('div', { class: 'PaneEmpty', text: tr('Sin plantillas. En el menú del punto de un ítem elegí "Guardar como plantilla": sus hijos se copian cada vez que la uses.') })); return; }
     list.forEach((t) => {
       const d = this.docs.find(x => x.id === t.doc);
-      const row = h('div', { class: 'DocumentItem-header TemplateItem', title: 'Clic: usar en el documento abierto' },
+      const row = h('div', { class: 'DocumentItem-header TemplateItem', title: tr('Clic: usar en el documento abierto') },
         h('span', { class: 'DocumentItem-icon', html: icons.template }),
         h('span', { class: 'TemplateItem-text' },
           h('span', { class: 'DocumentItem-title', text: t.name }),
-          h('span', { class: 'TemplateItem-sub', text: '/' + t.name.split(/\s+/)[0].toLowerCase() + (d ? ' · ' + (d.title || 'Sin título') : '') })),
-        h('span', { class: 'DocumentItem-menuTrigger', html: icons.more, title: 'Opciones' }));
+          h('span', { class: 'TemplateItem-sub', text: '/' + t.name.split(/\s+/)[0].toLowerCase() + (d ? ' · ' + (d.title || tr('Sin título')) : '') })),
+        h('span', { class: 'DocumentItem-menuTrigger', html: icons.more, title: tr('Opciones') }));
       row.addEventListener('mousedown', (e) => e.preventDefault()); // no saca el foco del ítem que se edita
       row.addEventListener('click', (e) => {
         const trig = e.target.closest('.DocumentItem-menuTrigger');
         if (trig) {
           showMenu([
-            { label: 'Usar en el documento abierto', icon: 'plus', action: () => useTemplate(this, t) },
-            { label: 'Ir a la plantilla', icon: 'zoomIn', action: () => this.goTo(t.doc, t.node, { zoom: true }) },
+            { label: tr('Usar en el documento abierto'), icon: 'plus', action: () => useTemplate(this, t) },
+            { label: tr('Ir a la plantilla'), icon: 'zoomIn', action: () => this.goTo(t.doc, t.node, { zoom: true }) },
             '-',
-            { label: 'Quitar de plantillas', icon: 'trash', action: () => removeTemplate(this, t.node) },
+            { label: tr('Quitar de plantillas'), icon: 'trash', action: () => removeTemplate(this, t.node) },
           ], trig.getBoundingClientRect());
           return;
         }
@@ -488,12 +489,12 @@ class App {
   addBookmark(docId, nodeId) {
     const store = this.stores.get(docId);
     const n = store && store.get(nodeId);
-    const title = n ? (plain(n.content).trim() || 'Ítem') : 'Ítem';
+    const title = n ? (plain(n.content).trim() || tr('Ítem')) : tr('Ítem');
     const bms = this.settings.bookmarks || [];
-    if (bms.some(b => b.node === nodeId)) { toast('Ya está en marcadores'); return; }
+    if (bms.some(b => b.node === nodeId)) { toast(tr('Ya está en marcadores')); return; }
     bms.push({ doc: docId, node: nodeId, title: title.slice(0, 80) });
     this.setSetting('bookmarks', bms);
-    toast('Agregado a marcadores');
+    toast(tr('Agregado a marcadores'));
     this.bookmarksChanged(nodeId);
   }
 
@@ -502,7 +503,7 @@ class App {
   removeBookmark(nodeId) {
     const bms = (this.settings.bookmarks || []).filter(b => b.node !== nodeId);
     this.setSetting('bookmarks', bms);
-    toast('Quitado de marcadores');
+    toast(tr('Quitado de marcadores'));
     this.bookmarksChanged(nodeId);
   }
 
@@ -542,7 +543,7 @@ class App {
     if (this.store) await this.store.flush();
     const tags = await this.allTags(true);
     const list = [...tags.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es'));
-    if (!list.length) { c.append(h('div', { class: 'PaneEmpty', text: 'Todavía no hay tags. Escribí #algo o @alguien en un ítem.' })); return; }
+    if (!list.length) { c.append(h('div', { class: 'PaneEmpty', text: tr('Todavía no hay tags. Escribí #algo o @alguien en un ítem.') })); return; }
     for (const [t, n] of list) {
       const row = h('div', { class: 'TagItem' }, h('span', { text: t }), h('span', { class: 'TagItem-count', text: n }));
       row.addEventListener('click', () => this.itemFinder(t));
@@ -571,7 +572,7 @@ class App {
           const n = s.get(id);
           const [md, text] = mdHeading(n.content);
           const level = n.heading || md;
-          if (level) list.push({ id, level, title: plain(text).trim() || 'Sin título', kids: s.children(id).length });
+          if (level) list.push({ id, level, title: plain(text).trim() || tr('Sin título'), kids: s.children(id).length });
           if (id === cur) current = list.length ? list[list.length - 1].id : null;
           walk(id, depth + 1);
         }
@@ -583,9 +584,9 @@ class App {
     this.indexKey = key;
     c.innerHTML = '';
     c.dataset.view = 'index';
-    if (!list.length) { c.append(h('div', { class: 'PaneEmpty', text: s ? 'Este documento no tiene cabeceras. Empezá un ítem con #, ## o ### para que aparezca acá.' : 'Abrí un documento para ver su índice.' })); return; }
-    const top = h('div', { class: 'IndexDoc', title: 'Ir al principio del documento' },
-      h('span', { class: 'IndexDoc-icon', html: icons.doc }), h('span', { class: 'IndexDoc-title', text: s.doc.title || 'Sin título' }),
+    if (!list.length) { c.append(h('div', { class: 'PaneEmpty', text: s ? tr('Este documento no tiene cabeceras. Empezá un ítem con #, ## o ### para que aparezca acá.') : tr('Abrí un documento para ver su índice.') })); return; }
+    const top = h('div', { class: 'IndexDoc', title: tr('Ir al principio del documento') },
+      h('span', { class: 'IndexDoc-icon', html: icons.doc }), h('span', { class: 'IndexDoc-title', text: s.doc.title || tr('Sin título') }),
       h('span', { class: 'IndexDoc-count', text: String(list.length) }));
     top.addEventListener('click', () => { if (out.rootId !== s.id) out.zoom(null); const m = document.getElementById('main'); if (m) m.scrollTop = 0; });
     c.append(top);
@@ -629,12 +630,12 @@ class App {
       node.append(self, children);
       return node;
     };
-    const title = rootId === store.id ? (d.title || 'Sin título') : plain(mdHeading(store.get(rootId).content)[1]);
+    const title = rootId === store.id ? (d.title || tr('Sin título')) : plain(mdHeading(store.get(rootId).content)[1]);
     const kids = store.children(rootId);
     kids.forEach(k => body.append(build(k)));
-    if (!kids.length) body.append(h('div', { class: 'PaneEmpty', text: 'Documento vacío.' }));
-    const open = h('button', { class: 'Btn', text: 'Abrir', onclick: () => { this.closePeek(); nodeId ? this.goTo(docId, nodeId, { zoom: true }) : this.openDoc(docId); } });
-    const close = h('span', { class: 'Peek-close', text: '×', title: 'Cerrar (Esc)', onclick: () => this.closePeek() });
+    if (!kids.length) body.append(h('div', { class: 'PaneEmpty', text: tr('Documento vacío.') }));
+    const open = h('button', { class: 'Btn', text: tr('Abrir'), onclick: () => { this.closePeek(); nodeId ? this.goTo(docId, nodeId, { zoom: true }) : this.openDoc(docId); } });
+    const close = h('span', { class: 'Peek-close', text: '×', title: tr('Cerrar (Esc)'), onclick: () => this.closePeek() });
     const panel = h('aside', { class: 'Peek' },
       h('div', { class: 'Peek-header' }, h('span', { class: 'Peek-title', text: title }), open, close),
       body);
@@ -677,7 +678,7 @@ class App {
     const n = s && s.get(nodeId);
     if (!n) return;
     await s.flush();
-    const title = plain(mdHeading(n.content)[1]).trim().slice(0, 200) || 'Sin título';
+    const title = plain(mdHeading(n.content)[1]).trim().slice(0, 200) || tr('Sin título');
     const cur = this.docs.find(x => x.id === s.id);
     const parentId = cur ? cur.parent_id || null : null;
     const sibs = this.childrenDocs(parentId);
@@ -697,7 +698,7 @@ class App {
     });
     await this.reloadDocs();
     this.renderPane();
-    toast('Ítem pasado a un documento nuevo');
+    toast(tr('Ítem pasado a un documento nuevo'));
   }
 
   // ---------------- Documentos ----------------
@@ -740,8 +741,8 @@ class App {
     const e = document.querySelector('.EmptyState');
     e.classList.remove('u-hidden');
     e.innerHTML = '';
-    e.append(h('span', { html: icons.dots }), h('div', { text: 'Creá un documento para empezar.' }));
-    const b = h('button', { class: 'Btn', text: 'Nuevo documento', style: { marginTop: '14px' }, onclick: () => this.newDoc('doc') });
+    e.append(h('span', { html: icons.dots }), h('div', { text: tr('Creá un documento para empezar.') }));
+    const b = h('button', { class: 'Btn', text: tr('Nuevo documento'), style: { marginTop: '14px' }, onclick: () => this.newDoc('doc') });
     e.append(b);
     this.updateStats();
   }
@@ -785,7 +786,7 @@ class App {
     if (dm) { this.openDoc(dm[1]); return; }
     let url = href;
     if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = 'https://' + url;
-    api.openUrl(url).catch(e => toast('No se pudo abrir el enlace: ' + e));
+    api.openUrl(url).catch(e => toast(tr('No se pudo abrir el enlace: ') + e));
   }
 
   // ---------------- Estado y estadísticas ----------------
@@ -794,10 +795,10 @@ class App {
     this.statusSaved = h('span', { class: 'saved' });
     this.statusPath = h('span', { class: 'st-path' });
     this.statusSel = h('span', { class: 'st-sel' });
-    this.statusTasks = h('span', { title: 'Tareas con checkbox completadas' });
+    this.statusTasks = h('span', { title: tr('Tareas con checkbox completadas') });
     this.statusWords = h('span'); this.statusItemsW = h('span'); this.statusNotesW = h('span'); this.statusItems = h('span');
-    this.statusBackup = h('span', { class: 'st-click', title: 'Última copia de seguridad. Clic: hacer una ahora', onclick: async () => { await runBackup(this, true); this.updateStats(); } });
-    this.statusScratch = h('span', { class: 'st-scratch st-click', title: 'Anotador del documento (Ctrl+Shift+N)', html: icons.note + '<span>Anotador</span>', onclick: () => this.scratch.toggle() });
+    this.statusBackup = h('span', { class: 'st-click', title: tr('Última copia de seguridad. Clic: hacer una ahora'), onclick: async () => { await runBackup(this, true); this.updateStats(); } });
+    this.statusScratch = h('span', { class: 'st-scratch st-click', title: tr('Anotador del documento (Ctrl+Shift+N)'), html: icons.note + '<span>Anotador</span>', onclick: () => this.scratch.toggle() });
     this.status.append(this.statusSaved, this.statusPath, this.statusSel, this.statusTasks, this.statusWords, this.statusItemsW, this.statusNotesW, this.statusItems, this.statusBackup, this.statusScratch);
     this.status.addEventListener('contextmenu', (e) => { e.preventDefault(); this.statusMenu(e); });
     // selección: texto marcado o varios ítems elegidos
@@ -807,8 +808,8 @@ class App {
 
   /** Partes de la barra de estado que se pueden ocultar (clic derecho). */
   statusParts() {
-    return [['path', 'Ubicación (ruta del zoom)', [this.statusPath]], ['selection', 'Selección', [this.statusSel]], ['tasks', 'Tareas', [this.statusTasks]],
-      ['words', 'Palabras e ítems', [this.statusWords, this.statusItemsW, this.statusNotesW, this.statusItems]], ['backup', 'Última copia de seguridad', [this.statusBackup]], ['scratch', 'Anotador', [this.statusScratch]]];
+    return [['path', tr('Ubicación (ruta del zoom)'), [this.statusPath]], ['selection', tr('Selección'), [this.statusSel]], ['tasks', tr('Tareas'), [this.statusTasks]],
+      ['words', tr('Palabras e ítems'), [this.statusWords, this.statusItemsW, this.statusNotesW, this.statusItems]], ['backup', tr('Última copia de seguridad'), [this.statusBackup]], ['scratch', tr('Anotador'), [this.statusScratch]]];
   }
 
   statusMenu(e) {
@@ -822,7 +823,7 @@ class App {
 
   setSaveState(s, err) {
     this.saveState = s;
-    const txt = { saved: 'Guardado', pending: 'Guardando…', saving: 'Guardando…', error: 'Error al guardar: ' + (err || '') }[s] || '';
+    const txt = { saved: tr('Guardado'), pending: tr('Guardando…'), saving: tr('Guardando…'), error: tr('Error al guardar: ') + (err || '') }[s] || '';
     this.statusSaved.textContent = txt;
     this.statusSaved.style.color = s === 'error' ? '#c0392b' : '';
     if (s === 'saved') this.tagCache = null;
@@ -839,22 +840,22 @@ class App {
     for (const [k, , els] of this.statusParts()) els.forEach(el => el.classList.toggle('u-hidden', hidden.has(k)));
     const out = this.outline;
     const st = out && this.store ? out.stats() : null;
-    const f = (n) => n.toLocaleString('es-AR');
+    const f = (n) => n.toLocaleString(locale);
     // anotador y copia: valen aunque no haya documento
     this.statusScratch.classList.toggle('has-text', !!(this.scratch && this.scratch.hasText));
     this.statusScratch.classList.toggle('is-open', !!(this.scratch && this.scratch.isOpen));
-    this.statusScratch.title = 'Anotador del documento (Ctrl+Shift+N)' + (this.scratch && this.scratch.hasText ? ' · tiene notas' : '');
+    this.statusScratch.title = tr('Anotador del documento (Ctrl+Shift+N)') + (this.scratch && this.scratch.hasText ? tr(' · tiene notas') : '');
     const lb = Number(this.settings.lastBackup) || 0;
-    this.statusBackup.textContent = 'Copia: ' + (lb ? whenText(lb) : 'nunca');
+    this.statusBackup.textContent = tr('Copia: ') + (lb ? whenText(lb) : tr('nunca'));
     if (!st) {
       [this.statusWords, this.statusItemsW, this.statusNotesW, this.statusItems, this.statusTasks, this.statusPath].forEach(e => e.textContent = '');
       return;
     }
-    this.statusWords.textContent = `${f(st.words)} palabras`;
-    this.statusItemsW.textContent = `${f(st.wItems)} en ítems`;
-    this.statusNotesW.textContent = `${f(st.wNotes)} en notas`;
-    this.statusItems.textContent = `${f(st.items)} ítems`;
-    this.statusTasks.textContent = st.tasks ? `${f(st.done)} de ${f(st.tasks)} tareas` : '';
+    this.statusWords.textContent = tr('{0} palabras', f(st.words));
+    this.statusItemsW.textContent = tr('{0} en ítems', f(st.wItems));
+    this.statusNotesW.textContent = tr('{0} en notas', f(st.wNotes));
+    this.statusItems.textContent = tr('{0} ítems', f(st.items));
+    this.statusTasks.textContent = st.tasks ? tr('{0} de {1} tareas', f(st.done), f(st.tasks)) : '';
     this.renderStatusPath();
     this.updateSelection();
   }
@@ -865,7 +866,7 @@ class App {
     p.textContent = '';
     if (!s || !out) return;
     const mk = (label, id) => h('a', { text: label, title: label, onclick: () => out.zoom(id) });
-    p.append(mk(s.doc.title || 'Sin título', null));
+    p.append(mk(s.doc.title || tr('Sin título'), null));
     if (!out.zoomId) return;
     const trail = [...s.ancestors(out.zoomId), out.zoomId];
     for (const id of trail) {
@@ -878,7 +879,7 @@ class App {
   updateSelection() {
     const el = this.statusSel;
     if (!el) return;
-    const f = (n) => n.toLocaleString('es-AR');
+    const f = (n) => n.toLocaleString(locale);
     const wc = (t) => (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-]*/gu) || []).length;
     const out = this.outline, s = this.store;
     const ids = out && out.selection && out.selection.length > 1 ? out.selection : null;
@@ -886,24 +887,24 @@ class App {
       let words = 0, items = 0;
       const seen = new Set();
       for (const id of ids) for (const x of s.walk(id)) { const n = s.get(x); if (!n || seen.has(x)) continue; seen.add(x); items++; words += wc(plain(n.content)) + wc(plain(n.note || '')); }
-      el.textContent = `Selección: ${f(items)} ítems, ${f(words)} palabras`;
+      el.textContent = tr('Selección: {0} ítems, {1} palabras', f(items), f(words));
       return;
     }
     const sel = window.getSelection();
     const txt = sel && !sel.isCollapsed && sel.anchorNode && document.getElementById('main').contains(sel.anchorNode) ? sel.toString() : '';
     const n = txt ? wc(txt) : 0;
-    el.textContent = n ? `Selección: ${f(n)} ${n === 1 ? 'palabra' : 'palabras'}` : '';
+    el.textContent = n ? (n === 1 ? tr('Selección: 1 palabra') : tr('Selección: {0} palabras', f(n))) : '';
   }
 
   updateTitle() {
-    const t = this.store ? (this.store.doc.title || 'Sin título') : '';
+    const t = this.store ? (this.store.doc.title || tr('Sin título')) : '';
     document.title = t ? `${t} - treedots` : 'treedots';
   }
 
   // ---------------- Buscadores ----------------
 
   fileFinder() {
-    const input = h('input', { class: 'Finder-input', placeholder: 'Buscar documento…' });
+    const input = h('input', { class: 'Finder-input', placeholder: tr('Buscar documento…') });
     const list = h('div');
     let items = [], idx = 0;
     const draw = () => {
@@ -913,12 +914,12 @@ class App {
       list.innerHTML = '';
       items.forEach((d, i) => {
         const folder = d.parent_id ? (this.docs.find(x => x.id === d.parent_id) || {}).title : '';
-        const row = h('div', { class: 'Finder-item' + (i === idx ? ' is-active' : '') }, h('span', { html: icons.doc, style: { width: '16px', color: 'var(--muted)' } }), h('span', { class: 'hit', text: d.title || 'Sin título' }), folder ? h('small', { text: folder }) : null);
+        const row = h('div', { class: 'Finder-item' + (i === idx ? ' is-active' : '') }, h('span', { html: icons.doc, style: { width: '16px', color: 'var(--muted)' } }), h('span', { class: 'hit', text: d.title || tr('Sin título') }), folder ? h('small', { text: folder }) : null);
         row.addEventListener('click', () => { m.close(); this.openDoc(d.id); });
         list.append(row);
       });
     };
-    const m = modal({ title: 'Abrir documento', body: h('div', {}, input, list), width: 520 });
+    const m = modal({ title: tr('Abrir documento'), body: h('div', {}, input, list), width: 520 });
     input.addEventListener('input', () => { idx = 0; draw(); });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown') { e.preventDefault(); idx = Math.min(items.length - 1, idx + 1); draw(); }
@@ -929,29 +930,29 @@ class App {
     setTimeout(() => input.focus(), 0);
   }
 
-  itemFinder(initial = '', { title = 'Buscar en todos los documentos', onPick = null, extra = null } = {}) {
-    const input = h('input', { class: 'Finder-input', placeholder: 'Buscar ítems… (filtros: pendiente, color:azul, fecha:semana, -palabra…)', value: initial });
+  itemFinder(initial = '', { title = tr('Buscar en todos los documentos'), onPick = null, extra = null } = {}) {
+    const input = h('input', { class: 'Finder-input', placeholder: tr('Buscar ítems… (filtros: pendiente, color:azul, fecha:semana, -palabra…)'), value: initial });
     const list = h('div');
     const help = h('div', { class: 'Finder-help u-hidden' }, ...FILTER_HELP.map(([k, v]) => h('span', {}, h('code', { text: k }), ' ' + v)));
-    const saveBtn = h('button', { class: 'Btn Finder-save', html: icons.star + '<span>Guardar búsqueda</span>', title: 'Aparece en el panel de marcadores', onclick: async () => {
+    const saveBtn = h('button', { class: 'Btn Finder-save', html: icons.star + '<span>' + tr('Guardar búsqueda') + '</span>', title: tr('Aparece en el panel de marcadores'), onclick: async () => {
       const q = input.value.trim();
       if (!q) return;
       const { promptDialog } = await import('./ui.js');
-      const name = ((await promptDialog('Nombre de la búsqueda', q, 'Por ejemplo: Pendientes de la semana')) || '').trim();
+      const name = ((await promptDialog(tr('Nombre de la búsqueda'), q, tr('Por ejemplo: Pendientes de la semana'))) || '').trim();
       if (!name) return;
       const list = (this.settings.savedSearches || []).filter(x => x.q !== q);
       list.push({ name, q });
       this.setSetting('savedSearches', list);
       if (this.settings.paneOpen && this.settings.pane === 'bookmarks') this.renderBookmarks();
-      toast('Búsqueda guardada en el panel de marcadores');
+      toast(tr('Búsqueda guardada en el panel de marcadores'));
       input.focus();
     } });
     const tools = onPick ? null : h('div', { class: 'Finder-tools' },
-      h('a', { class: 'Finder-helpLink', text: 'Filtros', onclick: () => help.classList.toggle('u-hidden') }), saveBtn);
+      h('a', { class: 'Finder-helpLink', text: tr('Filtros'), onclick: () => help.classList.toggle('u-hidden') }), saveBtn);
     let items = [], idx = 0, seq = 0;
     const draw = () => {
       list.innerHTML = '';
-      if (!items.length && input.value.trim()) list.append(h('div', { class: 'Autocomplete-empty', text: 'Sin resultados' }));
+      if (!items.length && input.value.trim()) list.append(h('div', { class: 'Autocomplete-empty', text: tr('Sin resultados') }));
       items.forEach((it, i) => {
         const row = h('div', { class: 'Finder-item' + (i === idx ? ' is-active' : '') }, h('span', { class: 'hit', text: it.label }), h('small', { text: it.sub }));
         row.addEventListener('click', () => pick(i));
@@ -975,7 +976,7 @@ class App {
         const base = baseQuery(f);
         const hits = (base || hasFilters(f)) ? await api.search(base, !base) : [];
         const now = new Date();
-        res = res.concat(hits.filter(r => matches(r, f, now)).map(r => ({ doc: r.doc_id, node: r.node_id, label: plain(r.content).slice(0, 140) || '(vacío)', sub: r.doc_title })));
+        res = res.concat(hits.filter(r => matches(r, f, now)).map(r => ({ doc: r.doc_id, node: r.node_id, label: plain(r.content).slice(0, 140) || tr('(vacío)'), sub: r.doc_title })));
       }
       if (my !== seq) return;
       items = res.slice(0, 200); idx = 0; draw();
@@ -993,7 +994,7 @@ class App {
   }
 
   showReferences(docId, nodeId) {
-    this.itemFinder(`treedots://node/${nodeId}`, { title: 'Referencias a este ítem' });
+    this.itemFinder(`treedots://node/${nodeId}`, { title: tr('Referencias a este ítem') });
   }
 
   /** Mover ítems a otro lugar (otro ítem o la raíz de cualquier documento). */
@@ -1003,12 +1004,12 @@ class App {
     const tops = out.topLevel(ids).filter(id => id !== s.id && id !== out.rootId);
     if (!tops.length) return;
     const docTargets = (q) => this.docs.filter(d => d.kind === 'doc' && (!q || d.title.toLowerCase().includes(q.toLowerCase())))
-      .slice(0, 8).map(d => ({ doc: d.id, node: null, label: '📄 ' + (d.title || 'Sin título') + ' (raíz)', sub: 'documento' }));
+      .slice(0, 8).map(d => ({ doc: d.id, node: null, label: '📄 ' + (d.title || tr('Sin título')) + tr(' (raíz)'), sub: 'documento' }));
     this.itemFinder('', {
-      title: `Mover ${tops.length === 1 ? 'ítem' : tops.length + ' ítems'} a…`,
+      title: tr("Mover {0} a…", tops.length === 1 ? tr('ítem') : tops.length + tr(' ítems')),
       extra: docTargets,
       onPick: async (it) => {
-        if (it.node && tops.some(t => t === it.node || (it.doc === s.id && s.isDescendant(it.node, t)))) { toast('No se puede mover un ítem dentro de sí mismo'); return; }
+        if (it.node && tops.some(t => t === it.node || (it.doc === s.id && s.isDescendant(it.node, t)))) { toast(tr('No se puede mover un ítem dentro de sí mismo')); return; }
         const trees = tops.map(id => s.cloneTree(id));
         if (it.doc === s.id) {
           out.op(() => tops.forEach(id => s.move(id, it.node || s.id, s.children(it.node || s.id).length)));
@@ -1025,7 +1026,7 @@ class App {
           await target.flush();
           out.op(() => tops.forEach(id => s.remove(id)));
         }
-        toast('Movido');
+        toast(tr('Movido'));
       },
     });
   }
@@ -1037,7 +1038,7 @@ class App {
     let format = 'markdown';
     const ta = h('textarea', { class: 'Export-text', readonly: true, spellcheck: 'false' });
     const tabs = h('div', { class: 'Export-tabs' });
-    const formats = [['markdown', 'Markdown'], ['text', 'Texto plano'], ['opml', 'OPML']];
+    const formats = [['markdown', 'Markdown'], ['text', tr('Texto plano')], ['opml', 'OPML']];
     const load = async () => {
       tabs.querySelectorAll('.Export-tab').forEach(t => t.classList.toggle('is-active', t.dataset.f === format));
       if (this.store) await this.store.flush();
@@ -1045,14 +1046,14 @@ class App {
     };
     formats.forEach(([f, label]) => { const t = h('span', { class: 'Export-tab', 'data-f': f, text: label, onclick: () => { format = f; load(); } }); tabs.append(t); });
     modal({
-      title: 'Exportar', width: 680,
+      title: tr('Exportar'), width: 680,
       body: h('div', {}, tabs, ta),
       buttons: [
-        { label: 'Copiar', action: () => { navigator.clipboard.writeText(ta.value).then(() => toast('Copiado')); return false; } },
-        { label: 'Guardar archivo…', primary: true, action: () => {
+        { label: tr('Copiar'), action: () => { navigator.clipboard.writeText(ta.value).then(() => toast(tr('Copiado'))); return false; } },
+        { label: tr('Guardar archivo…'), primary: true, action: () => {
           const ext = format === 'markdown' ? 'md' : format === 'opml' ? 'opml' : 'txt';
           const name = (title || 'documento').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80) + '.' + ext;
-          api.saveTextFile(name, ta.value, ext).then(p => { if (p) toast('Guardado en ' + p); }).catch(e => toast(String(e)));
+          api.saveTextFile(name, ta.value, ext).then(p => { if (p) toast(tr('Guardado en ') + p); }).catch(e => toast(String(e)));
           return false;
         } },
       ],
@@ -1062,15 +1063,15 @@ class App {
 
   dataMenu(rect) {
     showMenu([
-      { label: 'Exportar documento actual…', icon: 'export', disabled: !this.store, action: () => this.exportDialog(this.store.doc, this.outline.rootId) },
-      { label: 'Importar OPML / Markdown / texto…', icon: 'upload', action: () => this.importFile() },
+      { label: tr('Exportar documento actual…'), icon: 'export', disabled: !this.store, action: () => this.exportDialog(this.store.doc, this.outline.rootId) },
+      { label: tr('Importar OPML / Markdown / texto…'), icon: 'upload', action: () => this.importFile() },
       '-',
-      { label: 'Copia de seguridad completa (JSON)…', icon: 'download', action: () => this.backup() },
-      { label: 'Restaurar copia de seguridad…', icon: 'upload', action: () => this.restore() },
+      { label: tr('Copia de seguridad completa (JSON)…'), icon: 'download', action: () => this.backup() },
+      { label: tr('Restaurar copia de seguridad…'), icon: 'upload', action: () => this.restore() },
       '-',
-      { label: 'Guardar copia de la base de datos…', icon: 'database', action: () => this.copyDb() },
-      { label: 'Abrir otra base de datos…', icon: 'folderOpen', action: () => this.openDb(false) },
-      { label: 'Crear base de datos nueva…', icon: 'plus', action: () => this.openDb(true) },
+      { label: tr('Guardar copia de la base de datos…'), icon: 'database', action: () => this.copyDb() },
+      { label: tr('Abrir otra base de datos…'), icon: 'folderOpen', action: () => this.openDb(false) },
+      { label: tr('Crear base de datos nueva…'), icon: 'plus', action: () => this.openDb(true) },
     ], rect, { side: 'right' });
   }
 
@@ -1078,33 +1079,33 @@ class App {
     try {
       if (this.store) await this.store.flush();
       const p = await api.exportBackup();
-      if (p) toast('Copia guardada en ' + p, 3500);
-    } catch (e) { toast('Error: ' + e, 4000); }
+      if (p) toast(tr('Copia guardada en ') + p, 3500);
+    } catch (e) { toast(tr('Error: ') + e, 4000); }
   }
 
   async restore() {
-    const ok = await confirmDialog('Restaurar una copia reemplaza TODO el contenido actual por el de la copia. ¿Continuar?', { okLabel: 'Elegir archivo…', danger: true });
+    const ok = await confirmDialog(tr('Restaurar una copia reemplaza TODO el contenido actual por el de la copia. ¿Continuar?'), { okLabel: tr('Elegir archivo…'), danger: true });
     if (!ok) return;
     try {
       if (this.store) await this.store.flush();
-      if (await api.importBackup()) await this.reloadAll('Copia restaurada');
-    } catch (e) { toast('Error: ' + e, 4000); }
+      if (await api.importBackup()) await this.reloadAll(tr('Copia restaurada'));
+    } catch (e) { toast(tr('Error: ') + e, 4000); }
   }
 
   async copyDb() {
     try {
       if (this.store) await this.store.flush();
       const p = await api.copyDatabase();
-      if (p) toast('Base de datos copiada a ' + p, 3500);
-    } catch (e) { toast('Error: ' + e, 4000); }
+      if (p) toast(tr('Base de datos copiada a ') + p, 3500);
+    } catch (e) { toast(tr('Error: ') + e, 4000); }
   }
 
   async openDb(create) {
     try {
       if (this.store) await this.store.flush();
       const p = await api.openDatabase(create);
-      if (p) { await ensureUnlocked(); await this.reloadAll('Usando ' + p); }
-    } catch (e) { toast('Error: ' + e, 4000); }
+      if (p) { await ensureUnlocked(); await this.reloadAll(tr('Usando ') + p); }
+    } catch (e) { toast(tr('Error: ') + e, 4000); }
   }
 
   async reloadAll(msg) {
@@ -1143,8 +1144,8 @@ class App {
       this.stores.set(d.id, store);
       await this.openDoc(d.id);
       this.renderPane();
-      toast(`Importado: ${res.name}`);
-    } catch (e) { toast('Error al importar: ' + e, 4000); }
+      toast(tr("Importado: {0}", res.name));
+    } catch (e) { toast(tr('Error al importar: ') + e, 4000); }
   }
 
   // ---------------- Configuración ----------------
@@ -1159,13 +1160,13 @@ class App {
     };
     const row = (label, ctl, sub) => h('div', { class: 'Settings-row' }, h('div', { class: 'Settings-label' }, label, sub ? (sub instanceof Node ? sub : h('small', { text: sub })) : null), ctl);
     const onOff = (key, after) => {
-      const el = h('select', {}, [['1', 'Activado'], ['0', 'Desactivado']].map(([v, l]) => h('option', { value: v, text: l, selected: ((s[key] !== false) ? '1' : '0') === v ? 'selected' : null })));
+      const el = h('select', {}, [['1', tr('Activado')], ['0', tr('Desactivado')]].map(([v, l]) => h('option', { value: v, text: l, selected: ((s[key] !== false) ? '1' : '0') === v ? 'selected' : null })));
       el.addEventListener('change', () => { this.setSetting(key, el.value === '1'); after && after(); });
       return el;
     };
-    const checked = h('select', {}, [['1', 'Mostrar'], ['0', 'Ocultar']].map(([v, l]) => h('option', { value: v, text: l, selected: (s.showChecked ? '1' : '0') === v ? 'selected' : null })));
+    const checked = h('select', {}, [['1', tr('Mostrar')], ['0', tr('Ocultar')]].map(([v, l]) => h('option', { value: v, text: l, selected: (s.showChecked ? '1' : '0') === v ? 'selected' : null })));
     checked.addEventListener('change', () => { this.setSetting('showChecked', checked.value === '1'); this.outline.renderAll(); });
-    const fontPreview = h('small', { class: 'Settings-fontPreview', text: 'Así se ve: notas, ideas y tareas 1234' });
+    const fontPreview = h('small', { class: 'Settings-fontPreview', text: tr('Así se ve: notas, ideas y tareas 1234') });
     const fontSel = h('select', { class: 'Settings-font' });
     for (const group of [...new Set(FONT_LIST.map(f => f[3]))]) {
       fontSel.append(h('optgroup', { label: group }, FONT_LIST.filter(f => f[3] === group).map(([v, l, css]) =>
@@ -1177,31 +1178,31 @@ class App {
     const secRows = await securityRows(this, row);
     this.openSettingsAgain = () => { this.settingsModal && this.settingsModal.close(); this.openSettings(); };
     const body = h('div', {},
-      h('div', { class: 'Settings-section', text: 'Apariencia' }),
-      row('Tema', sel('theme', [['light', 'Claro'], ['dark', 'Oscuro']])),
-      row('Tamaño de letra', sel('fontSize', [['small', 'Chico'], ['medium', 'Mediano'], ['normal', 'Normal'], ['large', 'Grande']], () => this.outline.renderAll())),
-      row('Fuente', fontSel, fontPreview),
-      row('Ítems completados', checked),
-      h('div', { class: 'Settings-section', text: 'Edición' }),
-      row('Barra de formato', onOff('formatBar'), 'Al seleccionar texto aparece una barra con negrita, itálica, tachado, resaltado, código y enlace'),
-      row('Hilo de bullets', onOff('threading', () => { this.applyAppearance(); this.outline.scheduleThread(); }), 'Resalta la línea desde los ítems padre hasta el ítem activo'),
-      h('div', { class: 'Settings-section', text: 'Plantillas' }),
+      h('div', { class: 'Settings-section', text: tr('Apariencia') }),
+      row(tr('Tema'), sel('theme', [['light', tr('Claro')], ['dark', tr('Oscuro')]])),
+      row(tr('Tamaño de letra'), sel('fontSize', [['small', tr('Chico')], ['medium', tr('Mediano')], ['normal', 'Normal'], ['large', tr('Grande')]], () => this.outline.renderAll())),
+      row(tr('Fuente'), fontSel, fontPreview),
+      row(tr('Ítems completados'), checked),
+      h('div', { class: 'Settings-section', text: tr('Edición') }),
+      row(tr('Barra de formato'), onOff('formatBar'), tr('Al seleccionar texto aparece una barra con negrita, itálica, tachado, resaltado, código y enlace')),
+      row(tr('Hilo de bullets'), onOff('threading', () => { this.applyAppearance(); this.outline.scheduleThread(); }), tr('Resalta la línea desde los ítems padre hasta el ítem activo')),
+      h('div', { class: 'Settings-section', text: tr('Plantillas') }),
       ...templateSettingsRows(this, row),
-      h('div', { class: 'Settings-section', text: 'Copias de seguridad' }),
+      h('div', { class: 'Settings-section', text: tr('Copias de seguridad') }),
       ...backupSettingsRows(this, row),
-      h('div', { class: 'Settings-section', text: 'Corrector' }),
-      row('Corrector ortográfico', onOff('spellcheck', () => { const ed = this.outline.editing; if (ed) ed.el.spellcheck = this.settings.spellcheck; }), 'El del sistema; marca en rojo las palabras mal escritas'),
-      h('div', { class: 'Settings-section', text: 'Seguridad' }),
+      h('div', { class: 'Settings-section', text: tr('Corrector') }),
+      row(tr('Corrector ortográfico'), onOff('spellcheck', () => { const ed = this.outline.editing; if (ed) ed.el.spellcheck = this.settings.spellcheck; }), tr('El del sistema; marca en rojo las palabras mal escritas')),
+      h('div', { class: 'Settings-section', text: tr('Seguridad') }),
       ...secRows,
-      h('div', { class: 'Settings-section', text: 'Datos' }),
-      row('Base de datos', h('button', { class: 'Btn', text: 'Opciones…', onclick: (e) => this.dataMenu(e.target.getBoundingClientRect()) }), info.db_path),
-      h('div', { class: 'Settings-section', text: 'Acerca de' }),
-      row('treedots', h('span', { text: 'v' + info.version, style: { color: 'var(--muted)' } }), isTauri ? 'Rust + Tauri · datos 100% locales' : 'Modo navegador (pruebas)'),
-      row('Avisar si hay versiones nuevas', onOff('checkUpdates'), 'Consulta GitHub una vez por día; no envía ningún dato tuyo'),
-      row('Registro de errores', h('button', { class: 'Btn', text: 'Abrir carpeta', onclick: () => api.openLogs().catch(e => toast('No se pudo abrir: ' + e)) }), 'Si algo falla, el detalle queda acá (no se envía a ningún lado)'),
-      row('Buscar actualizaciones', h('button', { class: 'Btn', text: 'Buscar ahora', onclick: () => checkForUpdates(this, true) }), 'Código y descargas: github.com/benabhi/treedots'),
+      h('div', { class: 'Settings-section', text: tr('Datos') }),
+      row(tr('Base de datos'), h('button', { class: 'Btn', text: tr('Opciones…'), onclick: (e) => this.dataMenu(e.target.getBoundingClientRect()) }), info.db_path),
+      h('div', { class: 'Settings-section', text: tr('Acerca de') }),
+      row('treedots', h('span', { text: 'v' + info.version, style: { color: 'var(--muted)' } }), isTauri ? tr('Rust + Tauri · datos 100% locales') : tr('Modo navegador (pruebas)')),
+      row(tr('Avisar si hay versiones nuevas'), onOff('checkUpdates'), tr('Consulta GitHub una vez por día; no envía ningún dato tuyo')),
+      row(tr('Registro de errores'), h('button', { class: 'Btn', text: tr('Abrir carpeta'), onclick: () => api.openLogs().catch(e => toast(tr('No se pudo abrir: ') + e)) }), tr('Si algo falla, el detalle queda acá (no se envía a ningún lado)')),
+      row(tr('Buscar actualizaciones'), h('button', { class: 'Btn', text: tr('Buscar ahora'), onclick: () => checkForUpdates(this, true) }), tr('Código y descargas: github.com/benabhi/treedots')),
     );
-    this.settingsModal = modal({ title: 'Configuración', body, width: 560 });
+    this.settingsModal = modal({ title: tr('Configuración'), body, width: 560 });
   }
 
   // ---------------- Ayuda ----------------
@@ -1219,71 +1220,71 @@ class App {
     this.help.innerHTML = '';
     this.help.append(
       h('span', { class: 'HelpPane-close', text: '×', onclick: () => this.toggleHelp() }),
-      h('h3', { text: 'Disparadores' }),
-      row('Autocompletar tag', '@ o #'),
-      row('Elegir fecha', '!'),
-      row('Enlace a otro ítem', '[['),
-      h('h3', { text: 'Formato' }),
-      row('**Negrita**', '<b>negrita</b>', false),
-      row('__Itálica__', '<i>Itálica</i>', false),
-      row('~~Tachado~~', '<span class="node-strike">Tachado</span>', false),
-      row('==Resaltado==', '<span class="node-highlight">Resaltado</span>', false),
-      row('`código`', '<span class="node-inline-code">código</span>', false),
-      row('```rust ...```', '<span class="node-inline-code" style="color:var(--text)">bloque</span>', false),
-      row('# Título', '<b>Título</b>', false),
+      h('h3', { text: tr('Disparadores') }),
+      row(tr('Autocompletar tag'), '@ o #'),
+      row(tr('Elegir fecha'), '!'),
+      row(tr('Enlace a otro ítem'), '[['),
+      h('h3', { text: tr('Formato') }),
+      row(tr('**Negrita**'), '<b>negrita</b>', false),
+      row(tr('__Itálica__'), '<i>' + tr('Itálica') + '</i>', false),
+      row(tr('~~Tachado~~'), '<span class="node-strike">' + tr('Tachado') + '</span>', false),
+      row(tr('==Resaltado=='), '<span class="node-highlight">' + tr('Resaltado') + '</span>', false),
+      row(tr('`código`'), '<span class="node-inline-code">' + tr('código') + '</span>', false),
+      row(tr('```rust ...```'), '<span class="node-inline-code" style="color:var(--text)">' + tr('bloque') + '</span>', false),
+      row(tr('# Título'), '<b>' + tr('Título') + '</b>', false),
       row('[texto](url)', '<span class="node-link">texto</span>', false),
       row('![imagen](url)', 'imagen', false),
-      row('Pegar / soltar archivo', 'se guarda', false),
-      row('![nombre](archivo)', 'se ve en la app', false),
+      row(tr('Pegar / soltar archivo'), 'se guarda', false),
+      row('![nombre](archivo)', tr('se ve en la app'), false),
       row('[nombre](archivo)', 'adjunto 📎', false),
-      row('Clic derecho en un archivo', 'opciones', false),
-      h('h3', { text: 'Atajos' }),
-      sec('Básicos'),
-      row('Indentar', 'Tab'), row('Desindentar', 'Shift+Tab'), row('Expandir/colapsar', 'Ctrl+.'),
-      row('Zoom', 'Ctrl+]'), row('Salir del zoom', 'Ctrl+['), row('Eliminar ítem', 'Ctrl+Shift+⌫'),
-      sec('General'),
-      row('Mostrar ayuda', 'Ctrl+/'), row('Configuración', 'Ctrl+,'), row('Panel de archivos', 'Ctrl+Shift+F'),
-      row('Panel de marcadores', 'Ctrl+Shift+B'), row('Índice del documento', 'Ctrl+Shift+I'), row('Vista rápida de un documento', 'Ctrl+clic'),
-      row('Comandos', 'Ctrl+Shift+P'), row('Diario: hoy', 'Ctrl+Shift+J'), row('Modo foco', 'F11'), row('Captura rápida (global)', 'Ctrl+Alt+Espacio'), row('Usar una plantilla', '/ en ítem vacío'), row('Guardar versión del ítem', 'Ctrl+S'), row('Tema claro/oscuro', 'Ctrl+Shift+D'),
-      row('Acercar / alejar', 'Ctrl + / Ctrl -'), row('Zoom normal', 'Ctrl+0'),
-      sec('PDF'),
-      row('Anotar un PDF', 'menú del PDF → Anotar', false),
-      row('Resaltar', 'seleccionar texto → color', false),
-      row('Recortar un área', 'Alt + arrastrar', false),
-      row('Ir al ítem del resaltado', 'clic en el resaltado', false),
-      sec('Mapas'),
-      row('Anotar una imagen', 'menú del ítem → Anotar imagen (marcadores, dibujos y textos)', false),
-      row('Poner un marcador', 'doble clic en el mapa', false),
-      row('Mover el mapa / zoom', 'arrastrar / rueda', false),
-      row('Mover un marcador', 'arrastrarlo', false),
-      row('Color, nombre y capa del marcador', 'clic derecho en el marcador', false),
-      row('Dibujar (texto, lápiz, flecha, línea, rectángulo, elipse)', 'barra de herramientas del mapa', false),
-      row('Elegir y mover un dibujo', '✋ + clic / arrastrar', false),
-      row('Curvar una flecha o línea', 'elegirla y arrastrar el puntito del medio', false),
-      row('Editar un texto', 'doble clic en el texto', false),
-      row('Borrar el dibujo elegido', 'Supr', false),
-      row('Deshacer en el dibujo', 'Ctrl+Z (con el mapa enfocado)', false),
-      row('Herramientas', 'V M T P A L R E', false),
-      row('Copia con los dibujos', 'botón PNG (disquete)', false),
-      sec('Anotador'),
-      row('Abrir o cerrar el anotador del documento', 'Ctrl+Shift+N'),
-      row('Cambiar su altura', 'arrastrar el borde de arriba', false),
-      row('Despegarlo como ventanita / acoplarlo', 'botón de su cabecera', false),
-      row('Partes de la barra de estado', 'clic derecho en la barra', false),
-      sec('Listas'),
-      row('Ítem ↔ nota', 'Shift+↵'), row('Marcar completado', 'Ctrl+↵'), row('Expandir/colapsar todo', 'Ctrl+Shift+.'),
-      row('Checkbox', 'Ctrl+Shift+C'), row('Lista numerada', 'Ctrl+Shift+X'), row('Seleccionar con anterior', 'Shift+↑'),
-      row('Seleccionar con siguiente', 'Shift+↓'), row('Seleccionar todo', 'Ctrl+Shift+A'), row('Deshacer', 'Ctrl+Z'), row('Rehacer', 'Ctrl+Y'),
-      sec('Navegar y mover'),
-      row('Mover ítem a…', 'Ctrl+Shift+M'), row('Subir', 'Ctrl+↑'), row('Bajar', 'Ctrl+↓'),
-      row('Zoom al anterior', 'Ctrl+Shift+['), row('Zoom al siguiente', 'Ctrl+Shift+]'),
-      row('Ir al primer ítem', 'Ctrl+Home'), row('Ir al último ítem', 'Ctrl+End'),
-      sec('Buscar'),
-      row('Buscar en el documento', 'Ctrl+F'), row('Buscar en todo', 'Ctrl+Shift+O'), row('Abrir documento', 'Ctrl+O'),
-      sec('Formato'),
-      row('Negrita', 'Ctrl+B'), row('Itálica', 'Ctrl+I'), row('Resaltado', 'Ctrl+U'), row('Código', 'Ctrl+`'),
-      row('Enlace', 'Ctrl+K'), row('Fecha', 'Ctrl+D'), row('Nueva línea en el ítem', 'Ctrl+Shift+↵'),
-      row('Cambiar título (H1-H3)', 'Ctrl+Shift+H'), row('Cambiar color', 'Ctrl+Shift+L'),
+      row(tr('Clic derecho en un archivo'), 'opciones', false),
+      h('h3', { text: tr('Atajos') }),
+      sec(tr('Básicos')),
+      row(tr('Indentar'), 'Tab'), row(tr('Desindentar'), 'Shift+Tab'), row(tr('Expandir/colapsar'), 'Ctrl+.'),
+      row(tr('Zoom'), 'Ctrl+]'), row(tr('Salir del zoom'), 'Ctrl+['), row(tr('Eliminar ítem'), 'Ctrl+Shift+⌫'),
+      sec(tr('General')),
+      row(tr('Mostrar ayuda'), 'Ctrl+/'), row(tr('Configuración'), 'Ctrl+,'), row(tr('Panel de archivos'), 'Ctrl+Shift+F'),
+      row(tr('Panel de marcadores'), 'Ctrl+Shift+B'), row(tr('Índice del documento'), 'Ctrl+Shift+I'), row(tr('Vista rápida de un documento'), 'Ctrl+clic'),
+      row(tr('Comandos'), 'Ctrl+Shift+P'), row(tr('Diario: hoy'), 'Ctrl+Shift+J'), row(tr('Modo foco'), 'F11'), row(tr('Captura rápida (global)'), 'Ctrl+Alt+Espacio'), row(tr('Usar una plantilla'), tr('/ en ítem vacío')), row(tr('Guardar versión del ítem'), 'Ctrl+S'), row(tr('Tema claro/oscuro'), 'Ctrl+Shift+D'),
+      row(tr('Acercar / alejar'), 'Ctrl + / Ctrl -'), row(tr('Zoom normal'), 'Ctrl+0'),
+      sec(tr('PDF')),
+      row(tr('Anotar un PDF'), tr('menú del PDF → Anotar'), false),
+      row(tr('Resaltar'), tr('seleccionar texto → color'), false),
+      row(tr('Recortar un área'), 'Alt + arrastrar', false),
+      row(tr('Ir al ítem del resaltado'), tr('clic en el resaltado'), false),
+      sec(tr('Mapas')),
+      row(tr('Anotar una imagen'), tr('menú del ítem → Anotar imagen (marcadores, dibujos y textos)'), false),
+      row(tr('Poner un marcador'), tr('doble clic en el mapa'), false),
+      row(tr('Mover el mapa / zoom'), 'arrastrar / rueda', false),
+      row(tr('Mover un marcador'), 'arrastrarlo', false),
+      row(tr('Color, nombre y capa del marcador'), tr('clic derecho en el marcador'), false),
+      row(tr('Dibujar (texto, lápiz, flecha, línea, rectángulo, elipse)'), tr('barra de herramientas del mapa'), false),
+      row(tr('Elegir y mover un dibujo'), '✋ + clic / arrastrar', false),
+      row(tr('Curvar una flecha o línea'), tr('elegirla y arrastrar el puntito del medio'), false),
+      row(tr('Editar un texto'), tr('doble clic en el texto'), false),
+      row(tr('Borrar el dibujo elegido'), 'Supr', false),
+      row(tr('Deshacer en el dibujo'), tr('Ctrl+Z (con el mapa enfocado)'), false),
+      row(tr('Herramientas'), 'V M T P A L R E', false),
+      row(tr('Copia con los dibujos'), tr('botón PNG (disquete)'), false),
+      sec(tr('Anotador')),
+      row(tr('Abrir o cerrar el anotador del documento'), 'Ctrl+Shift+N'),
+      row(tr('Cambiar su altura'), tr('arrastrar el borde de arriba'), false),
+      row(tr('Despegarlo como ventanita / acoplarlo'), tr('botón de su cabecera'), false),
+      row(tr('Partes de la barra de estado'), tr('clic derecho en la barra'), false),
+      sec(tr('Listas')),
+      row(tr('Ítem ↔ nota'), 'Shift+↵'), row(tr('Marcar completado'), 'Ctrl+↵'), row(tr('Expandir/colapsar todo'), 'Ctrl+Shift+.'),
+      row(tr('Checkbox'), 'Ctrl+Shift+C'), row(tr('Lista numerada'), 'Ctrl+Shift+X'), row(tr('Seleccionar con anterior'), 'Shift+↑'),
+      row(tr('Seleccionar con siguiente'), 'Shift+↓'), row(tr('Seleccionar todo'), 'Ctrl+Shift+A'), row(tr('Deshacer'), 'Ctrl+Z'), row(tr('Rehacer'), 'Ctrl+Y'),
+      sec(tr('Navegar y mover')),
+      row(tr('Mover ítem a…'), 'Ctrl+Shift+M'), row(tr('Subir'), 'Ctrl+↑'), row(tr('Bajar'), 'Ctrl+↓'),
+      row(tr('Zoom al anterior'), 'Ctrl+Shift+['), row(tr('Zoom al siguiente'), 'Ctrl+Shift+]'),
+      row(tr('Ir al primer ítem'), 'Ctrl+Home'), row(tr('Ir al último ítem'), 'Ctrl+End'),
+      sec(tr('Buscar')),
+      row(tr('Buscar en el documento'), 'Ctrl+F'), row(tr('Buscar en todo'), 'Ctrl+Shift+O'), row(tr('Abrir documento'), 'Ctrl+O'),
+      sec(tr('Formato')),
+      row(tr('Negrita'), 'Ctrl+B'), row(tr('Itálica'), 'Ctrl+I'), row(tr('Resaltado'), 'Ctrl+U'), row(tr('Código'), 'Ctrl+`'),
+      row(tr('Enlace'), 'Ctrl+K'), row(tr('Fecha'), 'Ctrl+D'), row(tr('Nueva línea en el ítem'), 'Ctrl+Shift+↵'),
+      row(tr('Cambiar título (H1-H3)'), 'Ctrl+Shift+H'), row(tr('Cambiar color'), 'Ctrl+Shift+L'),
     );
   }
 
@@ -1309,7 +1310,7 @@ class App {
         e.preventDefault();
         if (!this.store) return;
         this.store.flush().then(() => out ? out.saveVersionNow() : null)
-          .then(ok => toast(ok ? 'Guardado. Versión agregada al historial del ítem' : 'Guardado'));
+          .then(ok => toast(ok ? tr('Guardado. Versión agregada al historial del ítem') : tr('Guardado')));
         return;
       }
       if (ctrl && (key === '/' || e.code === 'Slash')) { e.preventDefault(); this.toggleHelp(); return; }
@@ -1358,16 +1359,16 @@ window.addEventListener('error', (e) => report(`${e.message} (${(e.filename || '
 window.addEventListener('unhandledrejection', (e) => report('Promesa rechazada: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
 app.init().catch(e => {
   console.error(e);
-  document.body.append(h('div', { class: 'Toast', text: 'Error al iniciar: ' + e }));
+  document.body.append(h('div', { class: 'Toast', text: tr('Error al iniciar: ') + e }));
 });
 
 /** "hoy 9:00", "ayer 18:30" o la fecha corta. */
 function whenText(ms) {
   const d = new Date(ms), now = new Date();
-  const hm = d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const hm = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(now) - day(d)) / 86400000);
-  if (diff === 0) return 'hoy ' + hm;
-  if (diff === 1) return 'ayer ' + hm;
-  return d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
+  if (diff === 0) return tr('hoy ') + hm;
+  if (diff === 1) return tr('ayer ') + hm;
+  return d.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
 }

@@ -1,6 +1,7 @@
 // Utilidades de interfaz: menús, popups, modales, avisos.
 import { icons } from './icons.js';
 import { esc } from './markup.js';
+import { t as tr } from './i18n.js';
 
 const layer = () => document.getElementById('layer');
 
@@ -118,14 +119,14 @@ export function modal({ title, body, buttons = [], width, onClose }) {
   return { close, el: box };
 }
 
-export function confirmDialog(message, { okLabel = 'Aceptar', danger = false } = {}) {
+export function confirmDialog(message, { okLabel = tr('Aceptar'), danger = false } = {}) {
   return new Promise(resolve => {
     let done = false;
     modal({
-      title: 'Confirmar',
+      title: tr('Confirmar'),
       body: h('div', { text: message }),
       buttons: [
-        { label: 'Cancelar', action: () => { done = true; resolve(false); } },
+        { label: tr('Cancelar'), action: () => { done = true; resolve(false); } },
         { label: okLabel, primary: !danger, danger, action: () => { done = true; resolve(true); } },
       ],
       width: 420,
@@ -141,8 +142,8 @@ export function promptDialog(title, value = '', placeholder = '') {
     const m = modal({
       title, body: input, width: 440,
       buttons: [
-        { label: 'Cancelar', action: () => { done = true; resolve(null); } },
-        { label: 'Aceptar', primary: true, action: () => { done = true; resolve(input.value); } },
+        { label: tr('Cancelar'), action: () => { done = true; resolve(null); } },
+        { label: tr('Aceptar'), primary: true, action: () => { done = true; resolve(input.value); } },
       ],
       onClose: () => { if (!done) resolve(null); },
     });

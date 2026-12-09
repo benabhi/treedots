@@ -8,6 +8,7 @@ import { render, plain, mdHeading, esc } from './markup.js';
 import { MONTHS, toToken } from './dates.js';
 import { drawMermaidNow } from './mermaid.js';
 import { h, modal, toast, confirmDialog } from './ui.js';
+import { t as tr, lang, locale } from './i18n.js';
 
 const isMac = navigator.platform.includes('Mac');
 const sc = (k) => isMac ? k.replace(/Ctrl/g, '⌘') : k;
@@ -50,41 +51,41 @@ function commands(app) {
     : (out && out.selection && out.selection.length === 1 ? out.selection[0] : null);
   const has = !!app.store;
   const list = [
-    { label: 'Nuevo documento', run: () => app.newDoc('doc') },
-    { label: 'Abrir documento…', key: 'Ctrl+O', run: () => app.fileFinder() },
-    { label: 'Buscar en todos los documentos…', key: 'Ctrl+Shift+O', run: () => app.itemFinder('') },
-    { label: 'Buscar en este documento', key: 'Ctrl+F', when: has, run: () => out.openSearch() },
-    { label: 'Diario: ir a hoy', key: 'Ctrl+Shift+J', run: () => openJournal(app) },
-    { label: 'Captura rápida', key: 'Ctrl+Alt+Espacio', run: () => quickCapture(app) },
-    { label: 'Guía de bienvenida', run: () => openWelcome(app) },
-    { label: 'Modo foco', key: 'F11', run: () => toggleFocus(app) },
-    { label: 'Cambiar tema claro/oscuro', key: 'Ctrl+Shift+D', run: () => app.toggleTheme() },
-    { label: 'Panel de archivos', key: 'Ctrl+Shift+F', run: () => app.togglePane('files') },
-    { label: 'Panel de marcadores', key: 'Ctrl+Shift+B', run: () => app.togglePane('bookmarks') },
-    { label: 'Panel de tags', run: () => app.togglePane('tags') },
-    { label: 'Índice del documento', key: 'Ctrl+Shift+I', run: () => app.togglePane('index') },
-    { label: 'Atajos y formato', key: 'Ctrl+/', run: () => app.toggleHelp() },
-    { label: 'Configuración', key: 'Ctrl+,', run: () => app.openSettings() },
-    { label: 'Colapsar todo', when: has, run: () => out.setCollapsedDeep(out.rootId, true) },
-    { label: 'Expandir todo', when: has, run: () => out.setCollapsedDeep(out.rootId, false) },
-    { label: 'Salir del zoom', key: 'Ctrl+[', when: has && out.rootId !== app.store.id, run: () => out.zoomOut() },
-    { label: 'Historial del ítem…', when: !!cur, run: () => showHistory(app, cur) },
-    { label: 'Guardar versión del ítem ahora', key: 'Ctrl+S', when: !!cur, run: () => app.store.flush().then(() => app.outline.saveVersionNow()).then(ok => toast(ok ? 'Versión agregada al historial del ítem' : 'No hay ítem para guardar')) },
-    { label: 'Guardar ítem como plantilla', when: !!cur && !isTemplate(app, cur), run: () => toggleTemplate(app, cur) },
-    { label: 'Quitar ítem de plantillas', when: !!cur && isTemplate(app, cur), run: () => removeTemplate(app, cur) },
-    { label: 'Panel de plantillas', run: () => app.togglePane('templates') },
-    ...(app.settings.templates || []).map(t => ({ label: `Usar plantilla: ${t.name}`, when: has, run: () => useTemplate(app, t) })),
-    ...(app.settings.templates || []).map(t => ({ label: `Quitar plantilla: ${t.name}`, run: () => removeTemplate(app, t.node) })),
-    { label: 'Agregar ítem a marcadores', when: !!cur && !app.isBookmarked(cur), run: () => app.addBookmark(app.store.id, cur) },
-    { label: 'Quitar ítem de marcadores', when: !!cur && app.isBookmarked(cur), run: () => app.removeBookmark(cur) },
-    { label: 'Pasar ítem a documento nuevo', when: !!cur, run: () => app.itemToNewDoc(cur) },
-    { label: 'Exportar documento a HTML', when: has, run: () => exportHtml(app) },
-    { label: 'Imprimir o guardar como PDF', when: has, run: () => printPdf(app) },
-    { label: 'Exportar (Markdown, texto, OPML)…', when: has, run: () => app.exportDialog(app.store.doc, out.rootId) },
-    { label: 'Abrir o cerrar el anotador del documento', when: has, run: () => app.scratch.toggle() },
-    { label: 'Buscar actualizaciones', run: () => checkForUpdates(app, true) },
-    { label: 'Hacer una copia de seguridad ahora', run: () => runBackup(app, true) },
-    { label: 'Abrir carpeta de copias de seguridad', when: isTauri, run: () => openBackupFolder(app) },
+    { label: tr('Nuevo documento'), run: () => app.newDoc('doc') },
+    { label: tr('Abrir documento…'), key: 'Ctrl+O', run: () => app.fileFinder() },
+    { label: tr('Buscar en todos los documentos…'), key: 'Ctrl+Shift+O', run: () => app.itemFinder('') },
+    { label: tr('Buscar en este documento'), key: 'Ctrl+F', when: has, run: () => out.openSearch() },
+    { label: tr('Diario: ir a hoy'), key: 'Ctrl+Shift+J', run: () => openJournal(app) },
+    { label: tr('Captura rápida'), key: 'Ctrl+Alt+Espacio', run: () => quickCapture(app) },
+    { label: tr('Guía de bienvenida'), run: () => openWelcome(app) },
+    { label: tr('Modo foco'), key: 'F11', run: () => toggleFocus(app) },
+    { label: tr('Cambiar tema claro/oscuro'), key: 'Ctrl+Shift+D', run: () => app.toggleTheme() },
+    { label: tr('Panel de archivos'), key: 'Ctrl+Shift+F', run: () => app.togglePane('files') },
+    { label: tr('Panel de marcadores'), key: 'Ctrl+Shift+B', run: () => app.togglePane('bookmarks') },
+    { label: tr('Panel de tags'), run: () => app.togglePane('tags') },
+    { label: tr('Índice del documento'), key: 'Ctrl+Shift+I', run: () => app.togglePane('index') },
+    { label: tr('Atajos y formato'), key: 'Ctrl+/', run: () => app.toggleHelp() },
+    { label: tr('Configuración'), key: 'Ctrl+,', run: () => app.openSettings() },
+    { label: tr('Colapsar todo'), when: has, run: () => out.setCollapsedDeep(out.rootId, true) },
+    { label: tr('Expandir todo'), when: has, run: () => out.setCollapsedDeep(out.rootId, false) },
+    { label: tr('Salir del zoom'), key: 'Ctrl+[', when: has && out.rootId !== app.store.id, run: () => out.zoomOut() },
+    { label: tr('Historial del ítem…'), when: !!cur, run: () => showHistory(app, cur) },
+    { label: tr('Guardar versión del ítem ahora'), key: 'Ctrl+S', when: !!cur, run: () => app.store.flush().then(() => app.outline.saveVersionNow()).then(ok => toast(ok ? tr('Versión agregada al historial del ítem') : tr('No hay ítem para guardar'))) },
+    { label: tr('Guardar ítem como plantilla'), when: !!cur && !isTemplate(app, cur), run: () => toggleTemplate(app, cur) },
+    { label: tr('Quitar ítem de plantillas'), when: !!cur && isTemplate(app, cur), run: () => removeTemplate(app, cur) },
+    { label: tr('Panel de plantillas'), run: () => app.togglePane('templates') },
+    ...(app.settings.templates || []).map(t => ({ label: tr("Usar plantilla: {0}", t.name), when: has, run: () => useTemplate(app, t) })),
+    ...(app.settings.templates || []).map(t => ({ label: tr("Quitar plantilla: {0}", t.name), run: () => removeTemplate(app, t.node) })),
+    { label: tr('Agregar ítem a marcadores'), when: !!cur && !app.isBookmarked(cur), run: () => app.addBookmark(app.store.id, cur) },
+    { label: tr('Quitar ítem de marcadores'), when: !!cur && app.isBookmarked(cur), run: () => app.removeBookmark(cur) },
+    { label: tr('Pasar ítem a documento nuevo'), when: !!cur, run: () => app.itemToNewDoc(cur) },
+    { label: tr('Exportar documento a HTML'), when: has, run: () => exportHtml(app) },
+    { label: tr('Imprimir o guardar como PDF'), when: has, run: () => printPdf(app) },
+    { label: tr('Exportar (Markdown, texto, OPML)…'), when: has, run: () => app.exportDialog(app.store.doc, out.rootId) },
+    { label: tr('Abrir o cerrar el anotador del documento'), when: has, run: () => app.scratch.toggle() },
+    { label: tr('Buscar actualizaciones'), run: () => checkForUpdates(app, true) },
+    { label: tr('Hacer una copia de seguridad ahora'), run: () => runBackup(app, true) },
+    { label: tr('Abrir carpeta de copias de seguridad'), when: isTauri, run: () => openBackupFolder(app) },
   ];
   return list.filter(c => c.when !== false);
 }
@@ -109,7 +110,7 @@ function fuzzy(text, q) {
 export function openPalette(app) {
   if (document.querySelector('.Palette')) return;
   const all = commands(app);
-  const input = h('input', { class: 'Finder-input', placeholder: 'Escribí un comando…' });
+  const input = h('input', { class: 'Finder-input', placeholder: tr('Escribí un comando…') });
   const list = h('div', { class: 'Palette-list' });
   let items = [], idx = 0;
   const draw = () => {
@@ -117,7 +118,7 @@ export function openPalette(app) {
     items = all.map(c => ({ c, s: fuzzy(c.label, q) })).filter(x => x.s >= (q ? -50 : 0)).sort((a, b) => b.s - a.s).map(x => x.c);
     idx = Math.min(idx, Math.max(0, items.length - 1));
     list.innerHTML = '';
-    if (!items.length) list.append(h('div', { class: 'Autocomplete-empty', text: 'Ningún comando coincide' }));
+    if (!items.length) list.append(h('div', { class: 'Autocomplete-empty', text: tr('Ningún comando coincide') }));
     items.forEach((c, i) => {
       const row = h('div', { class: 'Finder-item' + (i === idx ? ' is-active' : '') }, h('span', { class: 'hit', text: c.label }), c.key ? h('kbd', { text: sc(c.key) }) : null);
       row.addEventListener('mousedown', (e) => { e.preventDefault(); run(i); });
@@ -126,7 +127,7 @@ export function openPalette(app) {
     const act = list.querySelector('.is-active'); act && act.scrollIntoView({ block: 'nearest' });
   };
   const run = (i) => { const c = items[i]; if (!c) return; m.close(); setTimeout(() => c.run(), 0); };
-  const m = modal({ title: 'Comandos', body: h('div', { class: 'Palette' }, input, list), width: 520 });
+  const m = modal({ title: tr('Comandos'), body: h('div', { class: 'Palette' }, input, list), width: 520 });
   input.addEventListener('input', () => { idx = 0; draw(); });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); idx = Math.min(items.length - 1, idx + 1); draw(); }
@@ -147,11 +148,11 @@ export async function runBackup(app, manual = false) {
     if (app.store) await app.store.flush();
     const path = await api.autoBackup(s.backupDir || '', Number(s.backupKeep) || 10);
     app.setSetting('lastBackup', Date.now());
-    if (manual) toast('Copia guardada: ' + path, 3500);
+    if (manual) toast(tr('Copia guardada: ') + path, 3500);
     return path;
   } catch (e) {
-    if (manual) toast('No se pudo hacer la copia: ' + e, 4000);
-    else console.warn('copia automática', e);
+    if (manual) toast(tr('No se pudo hacer la copia: ') + e, 4000);
+    else console.warn(tr('copia automática'), e);
     return null;
   }
 }
@@ -174,29 +175,29 @@ export async function backupFolder(app) {
 
 async function openBackupFolder(app) {
   const dir = await backupFolder(app);
-  if (dir) api.openFolder(dir).catch(e => toast('No se pudo abrir: ' + e));
+  if (dir) api.openFolder(dir).catch(e => toast(tr('No se pudo abrir: ') + e));
 }
 
 /** Filas para la sección "Copias de seguridad" de la configuración. */
 export function backupSettingsRows(app, row) {
   const s = app.settings;
-  const onOff = h('select', {}, [['1', 'Activadas (una por día)'], ['0', 'Desactivadas']].map(([v, l]) => h('option', { value: v, text: l, selected: ((s.autoBackup !== false) ? '1' : '0') === v ? 'selected' : null })));
+  const onOff = h('select', {}, [['1', tr('Activadas (una por día)')], ['0', tr('Desactivadas')]].map(([v, l]) => h('option', { value: v, text: l, selected: ((s.autoBackup !== false) ? '1' : '0') === v ? 'selected' : null })));
   onOff.addEventListener('change', () => app.setSetting('autoBackup', onOff.value === '1'));
-  const keep = h('select', {}, ['5', '10', '30', '90'].map(v => h('option', { value: v, text: `Últimas ${v}`, selected: String(s.backupKeep || 10) === v ? 'selected' : null })));
+  const keep = h('select', {}, ['5', '10', '30', '90'].map(v => h('option', { value: v, text: tr("Últimas {0}", v), selected: String(s.backupKeep || 10) === v ? 'selected' : null })));
   keep.addEventListener('change', () => app.setSetting('backupKeep', Number(keep.value)));
   const dirLabel = h('small', { text: '…' });
-  backupFolder(app).then(d => { dirLabel.textContent = d || '(carpeta de datos)'; });
-  const pick = h('button', { class: 'Btn', text: 'Elegir…', onclick: async () => {
+  backupFolder(app).then(d => { dirLabel.textContent = d || tr('(carpeta de datos)'); });
+  const pick = h('button', { class: 'Btn', text: tr('Elegir…'), onclick: async () => {
     const d = await api.pickFolder().catch(() => null);
     if (d) { app.setSetting('backupDir', d); dirLabel.textContent = d; }
   } });
-  const now = h('button', { class: 'Btn', text: 'Copiar ahora', onclick: () => runBackup(app, true) });
-  const last = s.lastBackup ? new Date(Number(s.lastBackup)).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca';
+  const now = h('button', { class: 'Btn', text: tr('Copiar ahora'), onclick: () => runBackup(app, true) });
+  const last = s.lastBackup ? new Date(Number(s.lastBackup)).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' }) : tr('nunca');
   return [
-    row('Copias automáticas', onOff, `Última: ${last}`),
-    row(h('span', {}, 'Carpeta', h('br'), dirLabel), h('span', { style: { display: 'flex', gap: '6px' } }, pick, isTauri ? h('button', { class: 'Btn', text: 'Abrir', onclick: () => openBackupFolder(app) }) : null)),
-    row('Cuántas conservar', keep),
-    row('Copia manual', now),
+    row(tr('Copias automáticas'), onOff, tr("Última: {0}", last)),
+    row(h('span', {}, tr('Carpeta'), h('br'), dirLabel), h('span', { style: { display: 'flex', gap: '6px' } }, pick, isTauri ? h('button', { class: 'Btn', text: tr('Abrir'), onclick: () => openBackupFolder(app) }) : null)),
+    row(tr('Cuántas conservar'), keep),
+    row(tr('Copia manual'), now),
   ];
 }
 
@@ -212,35 +213,35 @@ export async function showHistory(app, nodeId) {
   const body = h('div', { class: 'History' });
   const cur = s.get(nodeId);
   body.append(h('div', { class: 'History-item is-current' },
-    h('div', { class: 'History-head' }, h('span', { class: 'History-date', text: 'Versión actual' })),
-    h('div', { class: 'History-content', html: render(mdHeading(cur.content)[1], ctx) || '<i>(vacío)</i>' }),
+    h('div', { class: 'History-head' }, h('span', { class: 'History-date', text: tr('Versión actual') })),
+    h('div', { class: 'History-content', html: render(mdHeading(cur.content)[1], ctx) || '<i>' + tr('(vacío)') + '</i>' }),
     cur.note ? h('div', { class: 'History-note', html: render(cur.note, ctx) }) : null));
   body.append(h('div', { class: 'History-hint', text: versions.length
-    ? 'Versiones anteriores: se guarda una cada vez que terminás de editar el ítem, y con Ctrl+S guardás la actual cuando quieras.'
-    : 'Todavía no hay versiones anteriores. Se guarda una cada vez que terminás de editar el ítem (al salir de él o pasar a otro). Con Ctrl+S guardás la versión actual cuando quieras.' }));
+    ? tr('Versiones anteriores: se guarda una cada vez que terminás de editar el ítem, y con Ctrl+S guardás la actual cuando quieras.')
+    : tr('Todavía no hay versiones anteriores. Se guarda una cada vez que terminás de editar el ítem (al salir de él o pasar a otro). Con Ctrl+S guardás la versión actual cuando quieras.') }));
   let m;
   for (const v of versions) {
-    const when = new Date(v.ts).toLocaleString('es-AR', { dateStyle: 'medium', timeStyle: 'short' });
-    const restore = h('button', { class: 'Btn', text: 'Restaurar', onclick: () => {
+    const when = new Date(v.ts).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+    const restore = h('button', { class: 'Btn', text: tr('Restaurar'), onclick: () => {
       // la versión actual también queda en el historial, para poder volver
       api.addVersion(nodeId, s.id, cur.content, cur.note).catch(() => {});
       app.outline.op(() => s.update(nodeId, { content: v.content, note: v.note }));
       m.close();
-      toast('Versión restaurada (Ctrl+Z para deshacer)');
+      toast(tr('Versión restaurada (Ctrl+Z para deshacer)'));
     } });
     body.append(h('div', { class: 'History-item' + (v.manual ? ' is-manual' : '') },
-      h('div', { class: 'History-head' }, h('span', { class: 'History-date' }, when, v.manual ? h('span', { class: 'History-tag', text: 'Guardado a mano' }) : null), restore),
-      h('div', { class: 'History-content', html: render(mdHeading(v.content)[1], ctx) || '<i>(vacío)</i>' }),
+      h('div', { class: 'History-head' }, h('span', { class: 'History-date' }, when, v.manual ? h('span', { class: 'History-tag', text: tr('Guardado a mano') }) : null), restore),
+      h('div', { class: 'History-content', html: render(mdHeading(v.content)[1], ctx) || '<i>' + tr('(vacío)') + '</i>' }),
       v.note ? h('div', { class: 'History-note', html: render(v.note, ctx) }) : null));
   }
-  m = modal({ title: 'Historial del ítem', body, width: 560 });
+  m = modal({ title: tr('Historial del ítem'), body, width: 560 });
 }
 
 // ---------------- 4. Modo foco ----------------
 
 export function toggleFocus(app, on = !document.body.classList.contains('is-focus')) {
   document.body.classList.toggle('is-focus', on);
-  if (on) toast('Modo foco: F11 o Esc para salir', 1800);
+  if (on) toast(tr('Modo foco: F11 o Esc para salir'), 1800);
   app.outline && app.outline.scheduleThread();
 }
 
@@ -260,11 +261,11 @@ export function toggleTemplate(app, nodeId) {
   const list = (app.settings.templates || []).slice();
   const i = list.findIndex(t => t.node === nodeId);
   if (i >= 0) { removeTemplate(app, nodeId); return; }
-  const name = plain(mdHeading(s.get(nodeId).content)[1]).trim().slice(0, 60) || 'Plantilla';
+  const name = plain(mdHeading(s.get(nodeId).content)[1]).trim().slice(0, 60) || tr('Plantilla');
   list.push({ doc: s.id, node: nodeId, name });
   app.setSetting('templates', list);
   templatesChanged(app, nodeId);
-  toast(`Plantilla "${name}": escribí /${name.split(/\s+/)[0].toLowerCase()} en un ítem vacío para usarla`, 4000);
+  toast(tr("Plantilla \"{0}\": escribí /{1} en un ítem vacío para usarla", name, name.split(/\s+/)[0].toLowerCase()), 4000);
 }
 
 /** Quita una plantilla de la lista (el ítem original queda como estaba). */
@@ -272,13 +273,13 @@ export function removeTemplate(app, nodeId) {
   const t = (app.settings.templates || []).find(x => x.node === nodeId);
   app.setSetting('templates', (app.settings.templates || []).filter(x => x.node !== nodeId));
   templatesChanged(app, nodeId);
-  toast(`Plantilla${t ? ` "${t.name}"` : ''} quitada (el ítem original no se borra)`);
+  toast(tr("Plantilla{0} quitada (el ítem original no se borra)", t ? ` "${t.name}"` : ''));
 }
 
 /** Inserta una plantilla en el documento abierto: en el ítem vacío que se edita o debajo del ítem actual. */
 export async function useTemplate(app, t) {
   const out = app.outline, s = app.store;
-  if (!s) { toast('Abrí un documento para usar la plantilla'); return; }
+  if (!s) { toast(tr('Abrí un documento para usar la plantilla')); return; }
   const ed = out.editing;
   const cur = ed && ed.id !== out.rootId && s.get(ed.id) ? ed.id : (out.selection && out.selection.length === 1 ? out.selection[0] : null);
   let target = null;
@@ -302,10 +303,10 @@ export function templateItems(app, q) {
 /** Filas de Configuración: lista de plantillas con botón para quitarlas. */
 export function templateSettingsRows(app, row) {
   const list = app.settings.templates || [];
-  if (!list.length) return [row('Sin plantillas', h('span'), 'Para crear una: menú del punto de un ítem → Guardar como plantilla')];
+  if (!list.length) return [row(tr('Sin plantillas'), h('span'), tr('Para crear una: menú del punto de un ítem → Guardar como plantilla'))];
   return list.map(t => {
-    const b = h('button', { class: 'Btn', text: 'Quitar' });
-    const r = row(t.name, b, 'Se usa escribiendo /' + t.name.split(/\s+/)[0].toLowerCase() + ' en un ítem vacío');
+    const b = h('button', { class: 'Btn', text: tr('Quitar') });
+    const r = row(t.name, b, tr('Se usa escribiendo /') + t.name.split(/\s+/)[0].toLowerCase() + tr(' en un ítem vacío'));
     b.addEventListener('click', () => { removeTemplate(app, t.node); r.remove(); });
     return r;
   });
@@ -318,7 +319,7 @@ export async function insertTemplate(app, t, targetId) {
   const src = await storeOf(app, t.doc);
   const n = src && src.get(t.node);
   if (!n) {
-    toast('La plantilla ya no existe');
+    toast(tr('La plantilla ya no existe'));
     app.setSetting('templates', (app.settings.templates || []).filter(x => x.node !== t.node));
     return;
   }
@@ -339,7 +340,7 @@ export async function insertTemplate(app, t, targetId) {
 const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
 
 export async function openJournal(app, date = new Date()) {
-  const d = await docByTitle(app, 'Diario');
+  const d = await docByTitle(app, tr('Diario'));
   const s = await storeOf(app, d.id);
   const find = (pid, test) => s.children(pid).find(id => test(s.get(id).content));
   const y = String(date.getFullYear());
@@ -363,23 +364,23 @@ export async function openJournal(app, date = new Date()) {
 
 export function quickCapture(app) {
   if (document.querySelector('.QuickCapture')) { document.querySelector('.QuickCapture textarea').focus(); return; }
-  const ta = h('textarea', { class: 'QuickCapture-text', placeholder: 'Escribí algo… (Enter guarda, Shift+Enter nueva línea, Esc cancela)', rows: 3 });
+  const ta = h('textarea', { class: 'QuickCapture-text', placeholder: tr('Escribí algo… (Enter guarda, Shift+Enter nueva línea, Esc cancela)'), rows: 3 });
   const save = async () => {
     const text = ta.value.replace(/\r/g, '').trim();
     if (!text) { m.close(); return; }
-    const d = await docByTitle(app, 'Bandeja de entrada');
+    const d = await docByTitle(app, tr('Bandeja de entrada'));
     const s = await storeOf(app, d.id);
     const isOpen = app.store === s;
     const add = () => text.split('\n').filter(l => l.trim()).forEach(l => s.create(s.id, s.children(s.id).length, { content: l.trim() }));
     if (isOpen) app.outline.op(add); else { add(); await s.flush(); }
     m.close();
-    toast('Guardado en "Bandeja de entrada"');
+    toast(tr('Guardado en "Bandeja de entrada"'));
   };
   const m = modal({
-    title: 'Captura rápida',
-    body: h('div', { class: 'QuickCapture' }, ta, h('small', { class: 'QuickCapture-hint', text: 'Va al final del documento "Bandeja de entrada". Desde cualquier programa: Ctrl+Alt+Espacio.' })),
+    title: tr('Captura rápida'),
+    body: h('div', { class: 'QuickCapture' }, ta, h('small', { class: 'QuickCapture-hint', text: tr('Va al final del documento "Bandeja de entrada". Desde cualquier programa: Ctrl+Alt+Espacio.') })),
     width: 520,
-    buttons: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, action: () => { save(); return false; } }],
+    buttons: [{ label: tr('Cancelar') }, { label: tr('Guardar'), primary: true, action: () => { save(); return false; } }],
   });
   ta.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save(); }
@@ -593,11 +594,11 @@ export async function buildExportHtml(app, docId = app.store && app.store.id, ro
       const sub = build(id);
       const cls = ['it', sub ? 'has-kids' : '', sub && n.collapsed ? 'is-collapsed' : '', lvl ? 'h' + lvl : '', n.checked ? 'done' : '', n.color ? 'cl' + n.color : ''].filter(Boolean).join(' ');
       const cb = n.checkbox ? `<input type="checkbox" class="cb"${n.checked ? ' checked' : ''} disabled>` : '';
-      return `<li class="${cls}" data-id="${esc(id)}"><div class="row"><span class="tog" title="Colapsar / expandir"></span><a class="bul" href="#${esc(id)}" title="Entrar"></a>${cb}<div class="c">${render(text, ctx)}</div></div>${n.note ? `<div class="n">${render(n.note, ctx)}</div>` : ''}${sub}</li>`;
+      return `<li class="${cls}" data-id="${esc(id)}"><div class="row"><span class="tog" title="${tr('Colapsar / expandir')}"></span><a class="bul" href="#${esc(id)}" title="${tr('Entrar')}"></a>${cb}<div class="c">${render(text, ctx)}</div></div>${n.note ? `<div class="n">${render(n.note, ctx)}</div>` : ''}${sub}</li>`;
     }).join('') + '</ul>';
   };
   const root = rootId === s.id ? null : s.get(rootId);
-  const title = root ? plain(mdHeading(root.content)[1]) : (d.title || 'Sin título');
+  const title = root ? plain(mdHeading(root.content)[1]) : (d.title || tr('Sin título'));
   const wrap = document.createElement('div');
   wrap.style.cssText = 'position:absolute;left:-99999px;top:0;width:800px';
   wrap.innerHTML = build(rootId);
@@ -624,25 +625,25 @@ export async function buildExportHtml(app, docId = app.store && app.store.id, ro
     const src = e.dataset.src || '', name = e.dataset.name || 'archivo';
     const url = src.startsWith('tdimg:') ? (data.get(src.slice(6)) || '') : src;
     const cap = e.querySelector('.node-embed-caption');
-    if (cap) { cap.removeAttribute('title'); if (url && !/youtube/.test(url)) cap.insertAdjacentHTML('beforeend', `<a href="${esc(url)}" download="${esc(name)}">Descargar</a>`); }
+    if (cap) { cap.removeAttribute('title'); if (url && !/youtube/.test(url)) cap.insertAdjacentHTML('beforeend', `<a href="${esc(url)}" download="${esc(name)}">${tr('Descargar')}</a>`); }
     const fr = e.querySelector('iframe');
     if (fr && fr.getAttribute('src') && fr.getAttribute('src').startsWith('data:')) { fr.dataset.src = fr.getAttribute('src'); fr.removeAttribute('src'); }
   });
   wrap.querySelectorAll('[loading="lazy"]').forEach(e => e.removeAttribute('loading'));
   let hl = '';
   try { hl = await (await fetch('vendor/hl-light.css')).text(); } catch { /* sin resaltado */ }
-  const when = new Date().toLocaleString('es-AR', { dateStyle: 'long', timeStyle: 'short' });
+  const when = new Date().toLocaleString(locale, { dateStyle: 'long', timeStyle: 'short' });
   const titleHtml = root ? render(mdHeading(root.content)[1], ctx) : esc(title);
   return `<!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="treedots">
 <title>${esc(title)}</title><style>${EXPORT_CSS}${hl}</style></head>
 <body data-title="${esc(title)}">
-<div class="bar"><div class="crumbs"></div><span class="badge">Solo lectura</span><button data-act="expand" title="Expandir todo">Expandir todo</button><button data-act="collapse" title="Colapsar todo">Colapsar todo</button></div>
+<div class="bar"><div class="crumbs"></div><span class="badge">${tr('Solo lectura')}</span><button data-act="expand" title="${tr('Expandir todo')}">${tr('Expandir todo')}</button><button data-act="collapse" title="${tr('Colapsar todo')}">${tr('Colapsar todo')}</button></div>
 <div class="page"><h1 class="title">${titleHtml}</h1><div class="title-note"${root && root.note ? '' : ' style="display:none"'}>${root && root.note ? render(root.note, ctx) : ''}</div>
 <div id="tree">${wrap.innerHTML}</div>
-<div class="foot">Exportado de treedots el ${esc(when)}. Clic en un punto para entrar; la flecha a la izquierda colapsa.</div></div>
-<div class="lb"><div class="lb-top"><span class="lb-name"></span><a class="lb-dl" href="#">Descargar</a><button class="lb-close" title="Cerrar (Esc)">Cerrar</button></div><div class="lb-body"></div></div>
+<div class="foot">${esc(tr('Exportado de treedots el {0}. Clic en un punto para entrar; la flecha a la izquierda colapsa.', when))}</div></div>
+<div class="lb"><div class="lb-top"><span class="lb-name"></span><a class="lb-dl" href="#">${tr('Descargar')}</a><button class="lb-close" title="${tr('Cerrar (Esc)')}">${tr('Cerrar')}</button></div><div class="lb-body"></div></div>
 <script>${EXPORT_JS}</script>
 </body></html>`;
 }
@@ -658,8 +659,8 @@ export async function exportHtml(app, docId) {
   if (!html) return;
   try {
     const p = await api.saveTextFile(fileName(app, docId) + '.html', html, 'html');
-    if (p) toast('Exportado: ' + p, 3000);
-  } catch (e) { toast('Error al exportar: ' + e, 4000); }
+    if (p) toast(tr('Exportado: ') + p, 3000);
+  } catch (e) { toast(tr('Error al exportar: ') + e, 4000); }
 }
 
 export async function printPdf(app, docId) {
@@ -669,57 +670,57 @@ export async function printPdf(app, docId) {
   document.body.append(frame);
   frame.addEventListener('load', () => {
     setTimeout(() => {
-      try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (e) { toast('No se pudo imprimir: ' + e); }
+      try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (e) { toast(tr('No se pudo imprimir: ') + e); }
       setTimeout(() => frame.remove(), 60000);
     }, 300);
   }, { once: true });
   frame.srcdoc = html;
-  toast('En el diálogo de impresión elegí "Guardar como PDF"', 3500);
+  toast(tr('En el diálogo de impresión elegí "Guardar como PDF"'), 3500);
 }
 
 // ---------------- 9. Guía de bienvenida ----------------
 
-export const WELCOME_TITLE = 'Bienvenida a treedots';
+export const WELCOME_TITLE = tr('Bienvenida a treedots');
 
 // [texto, nota, hijos, extras]
 const WELCOME = [
-  ['treedots es un outliner rápido, local y sin cuentas', 'Esta guía es un documento común: editala o borrala. Si la necesitás de nuevo, está en el logo de arriba a la izquierda.', [
-    ['Cada línea es un **ítem**. Los ítems se anidan sin límite.'],
-    ['Probá acá: hacé clic al final de esta línea y apretá Enter', '', [], { checkbox: true }],
+  [tr('treedots es un outliner rápido, local y sin cuentas'), tr('Esta guía es un documento común: editala o borrala. Si la necesitás de nuevo, está en el logo de arriba a la izquierda.'), [
+    [tr('Cada línea es un **ítem**. Los ítems se anidan sin límite.')],
+    [tr('Probá acá: hacé clic al final de esta línea y apretá Enter'), '', [], { checkbox: true }],
   ]],
-  ['## Lo básico', '', [
-    ['`Enter` crea un ítem, `Tab` lo indenta y `Shift+Tab` lo desindenta'],
-    ['`Shift+Enter` agrega una nota debajo del ítem', 'Así se ve una nota. Sirve para detalles que no querés ver como ítem.'],
-    ['Hacé clic en un punto para entrar en el ítem (zoom)', '', [
-      ['Adentro solo ves esta rama'],
-      ['`Ctrl+[` vuelve hacia afuera'],
+  [tr('## Lo básico'), '', [
+    [tr('`Enter` crea un ítem, `Tab` lo indenta y `Shift+Tab` lo desindenta')],
+    [tr('`Shift+Enter` agrega una nota debajo del ítem'), tr('Así se ve una nota. Sirve para detalles que no querés ver como ítem.')],
+    [tr('Hacé clic en un punto para entrar en el ítem (zoom)'), '', [
+      [tr('Adentro solo ves esta rama')],
+      [tr('`Ctrl+[` vuelve hacia afuera')],
     ]],
-    ['`Ctrl+Enter` marca el ítem como completado', '', [], { checked: true }],
-    ['`Ctrl+.` colapsa o expande los hijos'],
+    [tr('`Ctrl+Enter` marca el ítem como completado'), '', [], { checked: true }],
+    [tr('`Ctrl+.` colapsa o expande los hijos')],
   ]],
-  ['## Formato', '', [
-    ['**negrita**, __itálica__, ~~tachado~~, ==resaltado== y `código`'],
-    ['Títulos con `#`, `##` o `###` al principio'],
-    ['Etiquetas como #ideas o @persona, y fechas con `!` como !(2026-12-08)'],
-    ['Colores con `Ctrl+Shift+L`', '', [], { color: 4 }],
-    ['Enlaces a otro ítem con `[[` y enlaces web como [Tauri](https://tauri.app)'],
-    ['```js\n// Bloques de código con resaltado\nconst hola = () => "treedots";\n```'],
-    ['```mermaid\nflowchart LR\n  Idea --> Outline --> Hecho\n```'],
-    ['Pegá o arrastrá imágenes y archivos: quedan guardados dentro de la base'],
+  [tr('## Formato'), '', [
+    [tr('**negrita**, __itálica__, ~~tachado~~, ==resaltado== y `código`')],
+    [tr('Títulos con `#`, `##` o `###` al principio')],
+    [tr('Etiquetas como #ideas o @persona, y fechas con `!` como !(2026-12-08)')],
+    [tr('Colores con `Ctrl+Shift+L`'), '', [], { color: 4 }],
+    [tr('Enlaces a otro ítem con `[[` y enlaces web como [Tauri](https://tauri.app)')],
+    ['```js\n// ' + tr('Bloques de código con resaltado') + '\nconst hola = () => "treedots";\n```'],
+    ['```mermaid\nflowchart LR\n  Idea --> Outline --> ' + tr('Hecho') + '\n```'],
+    [tr('Pegá o arrastrá imágenes y archivos: quedan guardados dentro de la base')],
   ]],
-  ['## Para el día a día', '', [
-    ['`Ctrl+Shift+P` abre la paleta de comandos'],
-    ['`Ctrl+Shift+J` abre el diario de hoy'],
-    ['`Ctrl+Alt+Espacio` guarda una idea desde cualquier programa'],
-    ['`F11` activa el modo foco'],
-    ['Escribí `/` en un ítem vacío para usar una plantilla'],
-    ['El menú del punto tiene historial, plantillas, mover y más'],
+  [tr('## Para el día a día'), '', [
+    [tr('`Ctrl+Shift+P` abre la paleta de comandos')],
+    [tr('`Ctrl+Shift+J` abre el diario de hoy')],
+    [tr('`Ctrl+Alt+Espacio` guarda una idea desde cualquier programa')],
+    [tr('`F11` activa el modo foco')],
+    [tr('Escribí `/` en un ítem vacío para usar una plantilla')],
+    [tr('El menú del punto tiene historial, plantillas, mover y más')],
   ]],
-  ['## Tus datos', '', [
-    ['Todo vive en un solo archivo en tu PC; se copia solo una vez por día'],
-    ['Exportá a HTML, PDF, Markdown, OPML o JSON desde el menú del documento'],
+  [tr('## Tus datos'), '', [
+    [tr('Todo vive en un solo archivo en tu PC; se copia solo una vez por día')],
+    [tr('Exportá a HTML, PDF, Markdown, OPML o JSON desde el menú del documento')],
   ]],
-  ['`Ctrl+/` muestra todos los atajos. ¡A escribir!'],
+  [tr('`Ctrl+/` muestra todos los atajos. ¡A escribir!')],
 ];
 
 /** Crea (o abre si ya existe) el documento de bienvenida. */
@@ -761,22 +762,22 @@ export async function checkForUpdates(app, manual = false) {
   let current = '';
   try { current = (await api.getInfo()).version; } catch { /* sin versión */ }
   let rel = null;
-  try { rel = await latestRelease(); } catch (e) { if (manual) toast('No se pudo consultar GitHub: ' + e, 3500); return; }
+  try { rel = await latestRelease(); } catch (e) { if (manual) toast(tr('No se pudo consultar GitHub: ') + e, 3500); return; }
   app.setSetting('lastUpdateCheck', Date.now());
   if (!rel || !current || current === 'dev' || !newer(rel.version, current)) {
-    if (manual) toast(current === 'dev' ? 'Modo navegador: no hay versión para comparar' : `Tenés la última versión (${current})`);
+    if (manual) toast(current === 'dev' ? tr('Modo navegador: no hay versión para comparar') : tr("Tenés la última versión ({0})", current));
     return;
   }
   if (!manual && app.settings.skipVersion === rel.version) return;
   modal({
-    title: 'Hay una versión nueva de treedots',
-    body: h('div', {}, h('p', { text: `Versión ${rel.version} disponible (tenés la ${current}).` }),
-      h('p', { style: { color: 'var(--muted)' }, text: 'Descargá el instalador desde GitHub. Tus datos no se tocan al actualizar.' })),
+    title: tr('Hay una versión nueva de treedots'),
+    body: h('div', {}, h('p', { text: tr("Versión {0} disponible (tenés la {1}).", rel.version, current) }),
+      h('p', { style: { color: 'var(--muted)' }, text: tr('Descargá el instalador desde GitHub. Tus datos no se tocan al actualizar.') })),
     width: 440,
     buttons: [
-      { label: 'Omitir esta versión', action: () => app.setSetting('skipVersion', rel.version) },
-      { label: 'Más tarde' },
-      { label: 'Ver y descargar', primary: true, action: () => api.openUrl(rel.url) },
+      { label: tr('Omitir esta versión'), action: () => app.setSetting('skipVersion', rel.version) },
+      { label: tr('Más tarde') },
+      { label: tr('Ver y descargar'), primary: true, action: () => api.openUrl(rel.url) },
     ],
   });
 }

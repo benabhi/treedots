@@ -1,6 +1,7 @@
 // Selector de fecha (se abre al escribir "!" o al hacer clic en una fecha).
 import { h, place } from './ui.js';
 import { MONTHS, DOW_SHORT, toToken, parseNatural, parseDateToken, formatDate } from './dates.js';
+import { t as tr } from './i18n.js';
 
 let current = null;
 
@@ -18,7 +19,7 @@ export function openDatePicker(rect, { initial = null, onPick }) {
   let sel = init ? init.date : null;
   let withTime = init ? init.time : false;
   let view = new Date((sel || new Date()).getFullYear(), (sel || new Date()).getMonth(), 1);
-  const input = h('input', { class: 'DatePicker-input', placeholder: 'hoy, mañana, lunes, 15/3, 2026-03-15 10:30…', value: initial || '' });
+  const input = h('input', { class: 'DatePicker-input', placeholder: tr('hoy, mañana, lunes, 15/3, 2026-03-15 10:30…'), value: initial || '' });
   const hint = h('span', { class: 'DatePicker-hint' });
   const title = h('span');
   const grid = h('div', { class: 'DatePicker-grid' });
@@ -30,7 +31,7 @@ export function openDatePicker(rect, { initial = null, onPick }) {
       h('span', { class: 'DatePicker-nav', text: '›', onclick: () => { view.setMonth(view.getMonth() + 1); draw(); } })),
     grid,
     h('div', { class: 'DatePicker-foot' },
-      h('a', { text: 'Hoy', onclick: () => finish({ date: new Date(), time: false }) }),
+      h('a', { text: tr('Hoy'), onclick: () => finish({ date: new Date(), time: false }) }),
       hint),
   );
   el.addEventListener('mousedown', e => { if (e.target !== input) e.preventDefault(); });

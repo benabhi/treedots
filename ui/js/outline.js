@@ -9,6 +9,7 @@ import { uid } from './store.js';
 import { openPdf } from './pdf.js';
 import { openMap } from './map.js';
 import { showHistory, toggleTemplate, isTemplate, templateItems, insertTemplate } from './features.js';
+import { t as tr, locale } from './i18n.js';
 
 const isMac = navigator.platform.includes('Mac');
 const mod = (e) => (isMac ? e.metaKey : e.ctrlKey);
@@ -266,7 +267,7 @@ export class Outline {
   // ---------------- Dibujo ----------------
 
   buildTools() {
-    const search = h('div', { class: 'DocumentTools-icon', html: icons.search, title: 'Buscar en el documento (Ctrl+F)' });
+    const search = h('div', { class: 'DocumentTools-icon', html: icons.search, title: tr('Buscar en el documento (Ctrl+F)') });
     search.addEventListener('click', () => this.openSearch());
     this.toolsEl.append(search);
   }
@@ -297,7 +298,7 @@ export class Outline {
     }
     root.append(kids);
     if (!this.store.children(this.rootId).length) {
-      const add = h('div', { class: 'Document-addButton', text: '+', title: 'Agregar ítem' });
+      const add = h('div', { class: 'Document-addButton', text: '+', title: tr('Agregar ítem') });
       add.addEventListener('click', () => this.addFirstChild());
       root.append(add);
     }
@@ -320,7 +321,7 @@ export class Outline {
       a.addEventListener('click', () => this.zoom(id));
       return a;
     };
-    bc.append(mk(doc.title || 'Sin título', null));
+    bc.append(mk(doc.title || tr('Sin título'), null));
     for (const a of this.store.ancestors(this.zoomId)) {
       bc.append(h('span', { class: 'sep', text: '›' }));
       const t = plain(this.store.get(a).content).trim() || '…';
@@ -330,7 +331,7 @@ export class Outline {
     const links = [...bc.querySelectorAll('a')];
     if (bc.scrollWidth > bc.clientWidth + 1 && links.length > 2) {
       const ids = [null, ...this.store.ancestors(this.zoomId)];
-      const more = h('a', { text: '…', title: 'Niveles ocultos' });
+      const more = h('a', { text: '…', title: tr('Niveles ocultos') });
       links[1].before(more, h('span', { class: 'sep', text: '›' }));
       let i = 1;
       while (bc.scrollWidth > bc.clientWidth + 1 && i < links.length - 1) {
@@ -354,7 +355,7 @@ export class Outline {
     const raw = isDoc ? this.store.doc.title : n.content;
     if (isDoc) rendered.textContent = raw;
     else rendered.innerHTML = render(mdHeading(raw)[1], this.imageCtx());
-    if (!raw) rendered.innerHTML = `<span style="color:var(--faint)">${isDoc ? 'Sin título' : ''}</span>`;
+    if (!raw) rendered.innerHTML = `<span style="color:var(--faint)">${isDoc ? tr('Sin título') : ''}</span>`;
     cc.append(content, rendered);
     self.append(cc);
     if (!isDoc) {
@@ -390,11 +391,11 @@ export class Outline {
     const self = h('div', { class: 'Node-self' + (level ? ` is-heading${level}` : '') + (isTemplate(this.app, id) ? ' is-template' : '') + (this.app.isBookmarked(id) ? ' is-bookmarked' : '') });
 
     const controls = h('div', { class: 'Node-controls' },
-      h('span', { class: 'Node-controlButton', 'data-action': 'menu', html: icons.menu, title: 'Opciones' }),
-      h('span', { class: 'Node-controlButton', 'data-action': 'zoom', html: icons.zoomIn, title: 'Zoom' }));
+      h('span', { class: 'Node-controlButton', 'data-action': 'menu', html: icons.menu, title: tr('Opciones') }),
+      h('span', { class: 'Node-controlButton', 'data-action': 'zoom', html: icons.zoomIn, title: tr('Zoom') }));
     const num = this.numberFor(id);
-    const fmt = (t) => t ? new Date(t).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '?';
-    const bullet = h('a', { class: 'Node-bullet' + (num ? ' is-numbered' : ''), 'data-action': 'bullet', title: `Creado: ${fmt(n.created)} · Editado: ${fmt(n.modified)}` });
+    const fmt = (t) => t ? new Date(t).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' }) : '?';
+    const bullet = h('a', { class: 'Node-bullet' + (num ? ' is-numbered' : ''), 'data-action': 'bullet', title: tr("Creado: {0} · Editado: {1}", fmt(n.created), fmt(n.modified)) });
     if (num) bullet.append(h('span', { text: num + '.' }));
     self.append(controls, bullet);
     if (n.checkbox) self.append(h('div', { class: 'Node-checkbox' }, h('span', { 'data-action': 'check', html: icons.check })));
@@ -483,7 +484,7 @@ export class Outline {
     if (fence) {
       value = fence.code;
       self.classList.add('is-codeEditing');
-      self.querySelector('.Node-contentContainer').dataset.lang = fence.lang || 'código';
+      self.querySelector('.Node-contentContainer').dataset.lang = fence.lang || tr('código');
       if (typeof caret === 'number') { caret = Math.min(caret, value.length); if (caretEnd != null) caretEnd = Math.min(caretEnd, value.length); }
     }
     this.setEditorText(el, value);
@@ -1082,12 +1083,12 @@ export class Outline {
       onmousedown: (e) => e.preventDefault(),
       onclick: (e) => { e.preventDefault(); fn(); this.updateFormatBar(); } });
     this.formatBar = h('div', { class: 'FormatBar u-hidden' },
-      btn('is-bold', 'Negrita (Ctrl+B)', 'B', () => this.wrapSelection('**')),
-      btn('is-italic', 'Itálica (Ctrl+I)', 'I', () => this.wrapSelection('__')),
-      btn('is-strike', 'Tachado', 'S', () => this.wrapSelection('~~')),
-      btn('is-mark', 'Resaltado (Ctrl+U)', '<span>A</span>', () => this.wrapSelection('==')),
-      btn('is-code', 'Código (Ctrl+`)', '&lt;/&gt;', () => this.wrapSelection('`')),
-      btn('is-link', 'Enlace (Ctrl+K)', icons.link, () => { this.hideFormatBar(); this.addLink(); }));
+      btn('is-bold', tr('Negrita (Ctrl+B)'), 'B', () => this.wrapSelection('**')),
+      btn('is-italic', tr('Itálica (Ctrl+I)'), 'I', () => this.wrapSelection('__')),
+      btn('is-strike', tr('Tachado'), 'S', () => this.wrapSelection('~~')),
+      btn('is-mark', tr('Resaltado (Ctrl+U)'), '<span>A</span>', () => this.wrapSelection('==')),
+      btn('is-code', tr('Código (Ctrl+`)'), '&lt;/&gt;', () => this.wrapSelection('`')),
+      btn('is-link', tr('Enlace (Ctrl+K)'), icons.link, () => { this.hideFormatBar(); this.addLink(); }));
     document.body.append(this.formatBar); // fuera de #layer: ahí cuentan los popups abiertos (Esc)
     let t = null;
     document.addEventListener('selectionchange', () => { clearTimeout(t); t = setTimeout(() => this.updateFormatBar(), 80); });
@@ -1221,7 +1222,7 @@ export class Outline {
     internalClipboard = { text: text.trim(), trees: tops.map(id => this.store.cloneTree(id)) };
     navigator.clipboard && navigator.clipboard.writeText(text).catch(() => {});
     if (cut) this.deleteItems(tops);
-    else toast(`${tops.length === 1 ? '1 ítem copiado' : tops.length + ' ítems copiados'}`);
+    else toast(`${tops.length === 1 ? tr('1 ítem copiado') : tops.length + tr(' ítems copiados')}`);
   }
 
   // ---------------- Pegar ----------------
@@ -1296,10 +1297,10 @@ export class Outline {
     return new Promise((resolve) => {
       let done = false;
       const pick = (v) => { if (!done) { done = true; resolve(v); } };
-      const what = files.length === 1 ? 'el archivo' : 'los archivos';
+      const what = files.length === 1 ? tr('el archivo') : tr('los archivos');
       showMenu([
-        { label: `Mostrar ${what} en la app`, icon: 'video', action: () => pick('embed') },
-        { label: 'Adjuntar como archivo', icon: 'clip', action: () => pick('attach') },
+        { label: tr("Mostrar {0} en la app", what), icon: 'video', action: () => pick('embed') },
+        { label: tr('Adjuntar como archivo'), icon: 'clip', action: () => pick('attach') },
       ], { left: anchor.left, right: anchor.left, top: anchor.bottom, bottom: anchor.bottom, width: 0, height: 0 },
       { onClose: () => setTimeout(() => pick(null), 0) });
     });
@@ -1322,14 +1323,14 @@ export class Outline {
     if (!this.editing || !files.length) return;
     const ed = { ...this.editing };
     const big = files.find(f => f.size > 512 * 1024 * 1024);
-    if (big) { toast(`"${big.name}" supera 512 MB. Usá "Insertar archivo…" del menú del ítem.`); return; }
+    if (big) { toast(tr("\"{0}\" supera 512 MB. Usá \"Insertar archivo…\" del menú del ítem.", big.name)); return; }
     const mode = await this.chooseFileMode(files);
     if (!mode) return;
     const tokens = [];
     for (const f of files) {
       const id = uid();
-      if (f.size > 20 * 1024 * 1024) toast(`Guardando ${f.name}…`);
-      try { await api.saveBlob(id, f); } catch (err) { toast('No se pudo guardar ' + f.name + ': ' + err); continue; }
+      if (f.size > 20 * 1024 * 1024) toast(tr("Guardando {0}…", f.name));
+      try { await api.saveBlob(id, f); } catch (err) { toast(tr('No se pudo guardar ') + f.name + ': ' + err); continue; }
       const name = f.name || (f.type.startsWith('image/') ? 'imagen.' + (f.type.split('/')[1] || 'png') : 'archivo');
       tokens.push(this.fileToken(name, id, mode));
     }
@@ -1361,10 +1362,10 @@ export class Outline {
 
   /** Video/audio/PDF desde una URL (YouTube, .mp4, .mp3, .pdf…): se muestra en el ítem. */
   async insertMediaLink(id) {
-    const url = ((await promptDialog('Enlace a video, audio o PDF', '', 'https://…')) || '').trim();
+    const url = ((await promptDialog(tr('Enlace a video, audio o PDF'), '', tr('https://…'))) || '').trim();
     if (!url) return;
-    if (!/^https?:\/\//i.test(url)) { toast('El enlace tiene que empezar con http:// o https://'); return; }
-    if (fileKind(url) === 'file') toast('No reconozco el tipo por la extensión: se intentará mostrar como imagen');
+    if (!/^https?:\/\//i.test(url)) { toast(tr('El enlace tiene que empezar con http:// o https://')); return; }
+    if (fileKind(url) === 'file') toast(tr('No reconozco el tipo por la extensión: se intentará mostrar como imagen'));
     let name = url.split(/[?#]/)[0].split('/').pop() || 'enlace';
     try { name = decodeURIComponent(name); } catch { /* queda como está */ }
     name = name.replace(/[\[\]]/g, '') || 'enlace';
@@ -1388,17 +1389,17 @@ export class Outline {
     const tokenRe = new RegExp(`${embedded ? '!' : '(?<!!)'}\\[${esc(name)}\\]\\(${esc(src)}\\)`);
     const rewrite = (fn) => this.setField([id], field, (n) => (n[field] || '').replace(tokenRe, fn));
     showMenu([
-      isFile && kind === 'pdf' ? { label: 'Anotar', icon: 'filePdf', action: () => openPdf(this.app, fid, name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast('No se pudo abrir el PDF: ' + e)) } : null,
-      isFile && kind === 'image' ? { label: 'Anotar', icon: 'image', action: () => openMap(this.app, fid, name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast('No se pudo abrir el mapa: ' + e)) } : null,
+      isFile && kind === 'pdf' ? { label: tr('Anotar'), icon: 'filePdf', action: () => openPdf(this.app, fid, name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast(tr('No se pudo abrir el PDF: ') + e)) } : null,
+      isFile && kind === 'image' ? { label: tr('Anotar'), icon: 'image', action: () => openMap(this.app, fid, name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast(tr('No se pudo abrir el mapa: ') + e)) } : null,
       isFile && (kind === 'pdf' || kind === 'image') ? '-' : null,
       embedded
-        ? { label: isFile ? 'Mostrar como adjunto' : 'Mostrar como enlace', icon: isFile ? 'clip' : 'link', action: () => rewrite((m) => m.slice(1)) }
-        : { label: 'Mostrar en la app', icon: 'video', disabled: kind === 'file', action: () => rewrite((m) => '!' + m) },
-      isFile ? { label: 'Abrir con el programa del sistema', icon: 'open', action: () => api.openFile(fid, name).catch(e => toast(String(e))) } : null,
-      isFile ? { label: 'Guardar como…', icon: 'download', action: async () => { try { const p = await api.saveFileAs(fid, name); if (p) toast('Guardado'); } catch (e) { toast(String(e)); } } } : null,
-      !isFile ? { label: 'Abrir enlace', icon: 'link', action: () => api.openUrl(src) } : null,
+        ? { label: isFile ? tr('Mostrar como adjunto') : tr('Mostrar como enlace'), icon: isFile ? 'clip' : 'link', action: () => rewrite((m) => m.slice(1)) }
+        : { label: tr('Mostrar en la app'), icon: 'video', disabled: kind === 'file', action: () => rewrite((m) => '!' + m) },
+      isFile ? { label: tr('Abrir con el programa del sistema'), icon: 'open', action: () => api.openFile(fid, name).catch(e => toast(String(e))) } : null,
+      isFile ? { label: tr('Guardar como…'), icon: 'download', action: async () => { try { const p = await api.saveFileAs(fid, name); if (p) toast(tr('Guardado')); } catch (e) { toast(String(e)); } } } : null,
+      !isFile ? { label: tr('Abrir enlace'), icon: 'link', action: () => api.openUrl(src) } : null,
       '-',
-      { label: 'Quitar del ítem', icon: 'trash', action: () => rewrite(() => '') },
+      { label: tr('Quitar del ítem'), icon: 'trash', action: () => rewrite(() => '') },
     ], rect, {});
   }
 
@@ -1466,7 +1467,7 @@ export class Outline {
   renderAutocomplete(kind, items, from) {
     this.closeAutocomplete();
     const el = h('div', { class: 'Popup Autocomplete' });
-    if (!items.length) el.append(h('div', { class: 'Autocomplete-empty', text: kind === 'link' ? 'Escribí para buscar un ítem…' : 'Sin coincidencias' }));
+    if (!items.length) el.append(h('div', { class: 'Autocomplete-empty', text: kind === 'link' ? tr('Escribí para buscar un ítem…') : tr('Sin coincidencias') }));
     items.forEach((it, i) => {
       const row = h('div', { class: 'Autocomplete-item' + (i === 0 ? ' is-active' : '') }, it.label, it.sub ? h('span', { class: 'Autocomplete-sub', text: it.sub }) : null);
       row.addEventListener('mousedown', e => { e.preventDefault(); this.acPick(i); });
@@ -1652,45 +1653,45 @@ export class Outline {
     }
     const items = [
       hasKids ? (n.collapsed
-        ? { label: 'Expandir', icon: 'plus', shortcut: sc('Ctrl+.'), action: () => this.toggleCollapse(id, false) }
-        : { label: 'Colapsar', icon: 'minus', shortcut: sc('Ctrl+.'), action: () => this.toggleCollapse(id, true) }) : null,
-      { label: 'Colapsar todo', icon: 'minus', shortcut: sc('Ctrl+Shift+.'), disabled: !hasKids, action: () => this.setCollapsedDeep(id, true) },
-      { label: 'Expandir hasta nivel', icon: 'plus', disabled: !hasKids, submenu: [1, 2, 3, 4, 5].map(l => ({ label: `Nivel ${l}`, action: () => this.setCollapsedDeep(id, false, l) })).concat([{ label: 'Todo', action: () => this.setCollapsedDeep(id, false) }]) },
-      { label: 'Colapsar hermanos', icon: null, action: () => this.op(() => { for (const sib of s.children(s.parentOf(id))) if (sib !== id && s.hasChildren(sib)) s.update(sib, { collapsed: true }); }) },
-      { label: 'Zoom', icon: 'zoomIn', shortcut: sc('Ctrl+]'), action: () => this.zoom(id) },
-      { label: n.note ? 'Editar nota' : 'Agregar nota', icon: 'note', shortcut: 'Shift+↵', action: () => this.edit(id, 'note', 'end') },
-      { label: 'Insertar archivo…', icon: 'clip', action: () => { this.edit(id, 'content', 'end'); this.pickFiles(); } },
-      { label: 'Insertar video o audio desde enlace…', icon: 'video', action: () => this.insertMediaLink(id) },
-      mapImage ? { label: 'Anotar imagen', icon: 'image', action: () => openMap(this.app, mapImage.id, mapImage.name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast('No se pudo abrir el mapa: ' + e)) } : null,
-      { label: 'Eliminar', icon: 'trash', shortcut: sc('Ctrl+Shift+⌫'), action: () => this.deleteItems(ids) },
-      { label: 'Eliminar ítems completados', icon: 'trash', disabled: !hasKids, action: () => this.deleteChecked(id) },
+        ? { label: tr('Expandir'), icon: 'plus', shortcut: sc('Ctrl+.'), action: () => this.toggleCollapse(id, false) }
+        : { label: tr('Colapsar'), icon: 'minus', shortcut: sc('Ctrl+.'), action: () => this.toggleCollapse(id, true) }) : null,
+      { label: tr('Colapsar todo'), icon: 'minus', shortcut: sc('Ctrl+Shift+.'), disabled: !hasKids, action: () => this.setCollapsedDeep(id, true) },
+      { label: tr('Expandir hasta nivel'), icon: 'plus', disabled: !hasKids, submenu: [1, 2, 3, 4, 5].map(l => ({ label: tr("Nivel {0}", l), action: () => this.setCollapsedDeep(id, false, l) })).concat([{ label: tr('Todo'), action: () => this.setCollapsedDeep(id, false) }]) },
+      { label: tr('Colapsar hermanos'), icon: null, action: () => this.op(() => { for (const sib of s.children(s.parentOf(id))) if (sib !== id && s.hasChildren(sib)) s.update(sib, { collapsed: true }); }) },
+      { label: tr('Zoom'), icon: 'zoomIn', shortcut: sc('Ctrl+]'), action: () => this.zoom(id) },
+      { label: n.note ? tr('Editar nota') : tr('Agregar nota'), icon: 'note', shortcut: 'Shift+↵', action: () => this.edit(id, 'note', 'end') },
+      { label: tr('Insertar archivo…'), icon: 'clip', action: () => { this.edit(id, 'content', 'end'); this.pickFiles(); } },
+      { label: tr('Insertar video o audio desde enlace…'), icon: 'video', action: () => this.insertMediaLink(id) },
+      mapImage ? { label: tr('Anotar imagen'), icon: 'image', action: () => openMap(this.app, mapImage.id, mapImage.name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast(tr('No se pudo abrir el mapa: ') + e)) } : null,
+      { label: tr('Eliminar'), icon: 'trash', shortcut: sc('Ctrl+Shift+⌫'), action: () => this.deleteItems(ids) },
+      { label: tr('Eliminar ítems completados'), icon: 'trash', disabled: !hasKids, action: () => this.deleteChecked(id) },
       this.app.isBookmarked(id)
-        ? { label: 'Quitar de marcadores', icon: 'star', action: () => this.app.removeBookmark(id) }
-        : { label: 'Agregar a marcadores', icon: 'star', action: () => this.app.addBookmark(this.store.id, id) },
-      { label: 'Pasar a documento nuevo', icon: 'doc', action: () => this.app.itemToNewDoc(id) },
-      { label: 'Historial…', icon: 'refs', action: () => showHistory(this.app, id) },
-      { label: isTemplate(this.app, id) ? 'Quitar de plantillas' : 'Guardar como plantilla', icon: 'copy', action: () => toggleTemplate(this.app, id) },
-      { label: 'Ordenar', icon: 'sort', disabled: !hasKids, submenu: [
+        ? { label: tr('Quitar de marcadores'), icon: 'star', action: () => this.app.removeBookmark(id) }
+        : { label: tr('Agregar a marcadores'), icon: 'star', action: () => this.app.addBookmark(this.store.id, id) },
+      { label: tr('Pasar a documento nuevo'), icon: 'doc', action: () => this.app.itemToNewDoc(id) },
+      { label: tr('Historial…'), icon: 'refs', action: () => showHistory(this.app, id) },
+      { label: isTemplate(this.app, id) ? tr('Quitar de plantillas') : tr('Guardar como plantilla'), icon: 'copy', action: () => toggleTemplate(this.app, id) },
+      { label: tr('Ordenar'), icon: 'sort', disabled: !hasKids, submenu: [
         { label: 'A → Z', action: () => this.sortChildren(id, 'az') },
         { label: 'Z → A', action: () => this.sortChildren(id, 'za') },
-        { label: 'Por fecha (!)', action: () => this.sortChildren(id, 'date') },
-        { label: 'Completados al final', action: () => this.sortChildren(id, 'checked') },
+        { label: tr('Por fecha (!)'), action: () => this.sortChildren(id, 'date') },
+        { label: tr('Completados al final'), action: () => this.sortChildren(id, 'checked') },
       ] },
-      { label: 'Buscar y reemplazar…', icon: 'replace', action: () => this.searchReplace(id) },
+      { label: tr('Buscar y reemplazar…'), icon: 'replace', action: () => this.searchReplace(id) },
       '-',
-      { label: 'Indentar', icon: 'indent', shortcut: 'Tab', action: () => this.indent(ids) },
-      s.parentOf(id) !== this.rootId ? { label: 'Desindentar', icon: 'indent', shortcut: 'Shift+Tab', action: () => this.outdent(ids) } : null,
-      { label: 'Mover a…', icon: 'move', shortcut: sc('Ctrl+Shift+M'), action: () => this.app.moveTo(ids) },
-      { label: 'Duplicar', icon: 'copy', action: () => this.duplicate(ids) },
+      { label: tr('Indentar'), icon: 'indent', shortcut: 'Tab', action: () => this.indent(ids) },
+      s.parentOf(id) !== this.rootId ? { label: tr('Desindentar'), icon: 'indent', shortcut: 'Shift+Tab', action: () => this.outdent(ids) } : null,
+      { label: tr('Mover a…'), icon: 'move', shortcut: sc('Ctrl+Shift+M'), action: () => this.app.moveTo(ids) },
+      { label: tr('Duplicar'), icon: 'copy', action: () => this.duplicate(ids) },
       '-',
-      { label: n.checkbox ? 'Quitar checkbox' : 'Agregar checkbox', icon: 'checkbox', shortcut: sc('Ctrl+Shift+C'), action: () => this.toggleCheckbox(ids) },
-      { label: 'Agregar checkbox a los hijos', icon: 'checkbox', disabled: !hasKids, action: () => this.op(() => s.children(id).forEach(k => s.update(k, { checkbox: true }))) },
-      { label: n.checked ? 'Desmarcar' : 'Marcar como completado', icon: 'check', shortcut: sc('Ctrl+↵'), action: () => this.toggleChecked(ids) },
-      { label: n.numbered ? 'Quitar numeración' : 'Numerar hijos', icon: 'number', shortcut: sc('Ctrl+Shift+X'), action: () => this.toggleNumbered(id) },
+      { label: n.checkbox ? tr('Quitar checkbox') : tr('Agregar checkbox'), icon: 'checkbox', shortcut: sc('Ctrl+Shift+C'), action: () => this.toggleCheckbox(ids) },
+      { label: tr('Agregar checkbox a los hijos'), icon: 'checkbox', disabled: !hasKids, action: () => this.op(() => s.children(id).forEach(k => s.update(k, { checkbox: true }))) },
+      { label: n.checked ? tr('Desmarcar') : tr('Marcar como completado'), icon: 'check', shortcut: sc('Ctrl+↵'), action: () => this.toggleChecked(ids) },
+      { label: n.numbered ? tr('Quitar numeración') : tr('Numerar hijos'), icon: 'number', shortcut: sc('Ctrl+Shift+X'), action: () => this.toggleNumbered(id) },
       '-',
-      { label: 'Copiar enlace al ítem', icon: 'link', action: () => this.copyLink(id) },
-      { label: 'Ver referencias', icon: 'refs', action: () => this.app.showReferences(this.store.id, id) },
-      { label: 'Exportar…', icon: 'export', action: () => this.app.exportDialog(this.store.doc, id) },
+      { label: tr('Copiar enlace al ítem'), icon: 'link', action: () => this.copyLink(id) },
+      { label: tr('Ver referencias'), icon: 'refs', action: () => this.app.showReferences(this.store.id, id) },
+      { label: tr('Exportar…'), icon: 'export', action: () => this.app.exportDialog(this.store.doc, id) },
       { custom: colors },
       { custom: heads },
     ];
@@ -1701,9 +1702,9 @@ export class Outline {
     const s = this.store;
     const del = [];
     for (const k of s.walk(id)) if (s.get(k) && s.get(k).checked) del.push(k);
-    if (!del.length) { toast('No hay ítems completados'); return; }
+    if (!del.length) { toast(tr('No hay ítems completados')); return; }
     this.op(() => this.topLevel(del).forEach(k => s.remove(k)));
-    toast(`${del.length} ítem${del.length === 1 ? '' : 's'} eliminado${del.length === 1 ? '' : 's'}`);
+    toast(tr("{0} ítem{1} eliminado{2}", del.length, del.length === 1 ? '' : 's', del.length === 1 ? '' : 's'));
   }
 
   sortChildren(id, how) {
@@ -1734,14 +1735,14 @@ export class Outline {
   }
 
   copyLink(id) {
-    const t = plain(this.store.get(id).content).replace(/[\[\]]/g, '').trim().slice(0, 120) || 'ítem';
+    const t = plain(this.store.get(id).content).replace(/[\[\]]/g, '').trim().slice(0, 120) || tr('ítem');
     const link = `[${t}](treedots://node/${id}?doc=${this.store.id})`;
-    navigator.clipboard.writeText(link).then(() => toast('Enlace copiado: pegalo en cualquier ítem'));
+    navigator.clipboard.writeText(link).then(() => toast(tr('Enlace copiado: pegalo en cualquier ítem')));
   }
 
   searchReplace(rootId) {
-    const find = h('input', { class: 'Finder-input', placeholder: 'Buscar' });
-    const repl = h('input', { class: 'Finder-input', placeholder: 'Reemplazar con' });
+    const find = h('input', { class: 'Finder-input', placeholder: tr('Buscar') });
+    const repl = h('input', { class: 'Finder-input', placeholder: tr('Reemplazar con') });
     const info = h('div', { style: { color: 'var(--muted)', fontSize: '13px' } });
     const count = () => {
       const q = find.value; if (!q) { info.textContent = ''; return 0; }
@@ -1750,15 +1751,15 @@ export class Outline {
     };
     find.addEventListener('input', count);
     modal({
-      title: 'Buscar y reemplazar', width: 460,
+      title: tr('Buscar y reemplazar'), width: 460,
       body: h('div', {}, find, repl, info),
       buttons: [
-        { label: 'Cancelar' },
-        { label: 'Reemplazar todo', primary: true, action: () => {
+        { label: tr('Cancelar') },
+        { label: tr('Reemplazar todo'), primary: true, action: () => {
           const q = find.value; if (!q) return false;
           const c = count();
           this.op(() => { for (const id of [...this.store.walk(rootId)]) { const n = this.store.get(id); this.store.update(id, { content: n.content.split(q).join(repl.value), note: n.note.split(q).join(repl.value) }); } });
-          toast(`${c} reemplazo${c === 1 ? '' : 's'}`);
+          toast(tr("{0} reemplazo{1}", c, c === 1 ? '' : 's'));
         } },
       ],
     });
@@ -1892,7 +1893,7 @@ export class Outline {
       const copy = t.closest('.node-codeblock-copy');
       if (copy) {
         const code = copy.parentElement.querySelector('code').textContent;
-        navigator.clipboard.writeText(code).then(() => toast('Código copiado'));
+        navigator.clipboard.writeText(code).then(() => toast(tr('Código copiado')));
       }
     });
 
@@ -2143,7 +2144,7 @@ export class Outline {
     let media;
     if (kind === 'image') media = h('img', { src: url, alt: name });
     else if (kind === 'video') { media = h('video', { src: url, muted: true, autoplay: true, loop: true }); media.muted = true; }
-    else media = h('div', { class: 'FilePreview-none', text: 'Sin vista previa para este tipo de archivo. Hacé clic para abrirlo.' });
+    else media = h('div', { class: 'FilePreview-none', text: tr('Sin vista previa para este tipo de archivo. Hacé clic para abrirlo.') });
     const box = h('div', { class: 'FilePreview' }, media, h('div', { class: 'FilePreview-name', text: name }));
     document.getElementById('layer').append(box);
     // como un tooltip: al lado del puntero del mouse

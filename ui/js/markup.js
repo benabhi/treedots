@@ -1,6 +1,7 @@
 // Convierte el texto de un ítem (sintaxis tipo Markdown de Dynalist) en HTML.
 import { icons } from './icons.js';
 import { formatDate, parseDateToken } from './dates.js';
+import { t as tr } from './i18n.js';
 
 export function esc(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -58,7 +59,7 @@ function renderEmbed(name, src, ctx) {
   const kind = isFile ? fileKind(name, hasExt ? 'file' : 'image') : fileKind(src, 'image');
   const data = `data-src="${esc(src)}" data-name="${esc(name)}"`;
   if (kind === 'image') return `<img class="node-image" src="${esc(url)}" alt="${esc(name)}" ${data} loading="lazy" draggable="false">`;
-  const cap = `<span class="node-embed-caption" title="Opciones del archivo">${icons[kind === 'pdf' ? 'filePdf' : kind === 'audio' ? 'audio' : 'video'] || ''}<span>${esc(name || src)}</span></span>`;
+  const cap = `<span class="node-embed-caption" title="${tr('Opciones del archivo')}">${icons[kind === 'pdf' ? 'filePdf' : kind === 'audio' ? 'audio' : 'video'] || ''}<span>${esc(name || src)}</span></span>`;
   if (kind === 'audio') return `<span class="node-embed node-audio" ${data}>${cap}<audio controls preload="metadata" src="${esc(url)}"></audio></span>`;
   if (kind === 'video') return `<span class="node-embed node-video" ${data}>${cap}<video controls preload="metadata" src="${esc(url)}"></video></span>`;
   if (kind === 'youtube') return `<span class="node-embed node-video" ${data}>${cap}<iframe src="https://www.youtube-nocookie.com/embed/${esc(youtubeId(src))}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></span>`;
@@ -103,7 +104,7 @@ export function render(text, ctx = {}, depth = 0) {
         out += esc(text.slice(last, start)) + html; last = start + m[0].length; continue;
       }
       html = `<div class="node-codeblock" data-lang="${esc(lang)}"><code class="hljs">${highlightCode(code, lang)}</code>` +
-        `<button class="node-codeblock-copy" data-copy="1">Copiar</button>` +
+        `<button class="node-codeblock-copy" data-copy="1">${tr('Copiar')}</button>` +
         (lang ? `<span class="node-codeblock-lang">${esc(lang)}</span>` : '') + `</div>`;
     } else if (m[3] !== undefined) {
       html = `<span class="node-inline-code">${esc(m[3])}</span>`;

@@ -97,6 +97,7 @@ class T:
         await self.p.set_viewport_size({"width": width, "height": height})
         await self.p.goto(self.url)
         await self.p.evaluate("localStorage.clear()")
+        await self.p.evaluate("localStorage.setItem('treedots-lang', 'es')")
         if data is not None:
             await self.p.evaluate("d => localStorage.setItem('treedots-mock', JSON.stringify(d))", data)
         await self.p.reload()

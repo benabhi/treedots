@@ -6,14 +6,15 @@ import { api } from './api.js';
 import { h, toast } from './ui.js';
 import { uid } from './store.js';
 import { icons } from './icons.js';
+import { t as tr } from './i18n.js';
 
 // [clave, nombre, color de etiqueta del ítem (1-6)]
 export const PDF_COLORS = [
-  ['yellow', 'Amarillo', 3],
-  ['green', 'Verde', 4],
-  ['blue', 'Azul', 5],
-  ['red', 'Rosa', 1],
-  ['purple', 'Violeta', 6],
+  ['yellow', tr('Amarillo'), 3],
+  ['green', tr('Verde'), 4],
+  ['blue', tr('Azul'), 5],
+  ['red', tr('Rosa'), 1],
+  ['purple', tr('Violeta'), 6],
 ];
 
 let pdfjsPromise = null;
@@ -87,7 +88,7 @@ export function openPdfLink(app, href) {
   const l = parsePdfLink(href);
   if (!l) return false;
   openPdf(app, l.fileId, null, { ann: l.ann, page: l.page })
-    .catch(e => toast('No se pudo abrir el PDF: ' + e));
+    .catch(e => toast(tr('No se pudo abrir el PDF: ') + e));
   return true;
 }
 
@@ -99,16 +100,16 @@ class PdfPanel {
     this.title = h('span', { class: 'PdfPanel-title', text: name, title: name });
     this.pageInfo = h('span', { class: 'PdfPanel-page' });
     const btn = (icon, title, fn, text) => h('button', { class: 'PdfPanel-btn', title, onclick: fn, html: (icons[icon] || '') + (text ? `<span>${text}</span>` : '') });
-    this.areaBtn = btn('image', 'Recortar un área como imagen (o Alt + arrastrar)', () => this.setArea(!this.area), 'Recortar');
+    this.areaBtn = btn('image', tr('Recortar un área como imagen (o Alt + arrastrar)'), () => this.setArea(!this.area), tr('Recortar'));
     this.body = h('div', { class: 'PdfPanel-pages' });
     this.el = h('aside', { class: 'PdfPanel' },
-      h('div', { class: 'PdfPanel-resizer', title: 'Arrastrá para cambiar el ancho' }),
+      h('div', { class: 'PdfPanel-resizer', title: tr('Arrastrá para cambiar el ancho') }),
       h('div', { class: 'PdfPanel-header' }, this.title, this.pageInfo,
         h('span', { class: 'PdfPanel-tools' },
-          btn('', 'Alejar', () => this.setZoom(this.zoom / 1.15), '−'),
-          btn('', 'Acercar', () => this.setZoom(this.zoom * 1.15), '+'),
+          btn('', tr('Alejar'), () => this.setZoom(this.zoom / 1.15), '−'),
+          btn('', tr('Acercar'), () => this.setZoom(this.zoom * 1.15), '+'),
           this.areaBtn,
-          h('span', { class: 'PdfPanel-close', text: '×', title: 'Cerrar el PDF (Esc)', onclick: () => this.close() }))),
+          h('span', { class: 'PdfPanel-close', text: '×', title: tr('Cerrar el PDF (Esc)'), onclick: () => this.close() }))),
       this.body);
     this.el.style.width = Math.max(320, Math.min(window.innerWidth - 360, s.pdfWidth || Math.round(window.innerWidth * 0.48))) + 'px';
     document.getElementById('app').append(this.el);
@@ -122,19 +123,19 @@ class PdfPanel {
   }
 
   async load() {
-    this.body.append(h('div', { class: 'PdfPanel-msg', text: 'Abriendo el PDF…' }));
+    this.body.append(h('div', { class: 'PdfPanel-msg', text: tr('Abriendo el PDF…') }));
     try {
       const lib = await loadPdfjs();
       this.lib = lib;
       const res = await fetch(api.imageUrl(this.fileId));
-      if (!res.ok) throw new Error('no se encontró el archivo');
+      if (!res.ok) throw new Error(tr('no se encontró el archivo'));
       const data = new Uint8Array(await res.arrayBuffer());
       const base = new URL('../vendor/pdfjs/', import.meta.url).href;
       this.task = lib.getDocument({ data, cMapUrl: base + 'cmaps/', cMapPacked: true, standardFontDataUrl: base + 'standard_fonts/', isEvalSupported: false });
       this.doc = await this.task.promise;
     } catch (e) {
       this.body.textContent = '';
-      this.body.append(h('div', { class: 'PdfPanel-msg', text: 'No se pudo abrir el PDF: ' + (e && e.message || e) }));
+      this.body.append(h('div', { class: 'PdfPanel-msg', text: tr('No se pudo abrir el PDF: ') + (e && e.message || e) }));
       throw e;
     }
     this.anns = await api.pdfAnnotations(this.fileId).catch(() => []);
@@ -254,7 +255,7 @@ class PdfPanel {
     this.area = on;
     this.areaBtn.classList.toggle('is-active', on);
     this.el.classList.toggle('is-area', on);
-    if (on) toast('Arrastrá sobre el PDF para recortar un área', 1800);
+    if (on) toast(tr('Arrastrá sobre el PDF para recortar un área'), 1800);
   }
 
   updatePageInfo() {
@@ -324,9 +325,9 @@ class PdfPanel {
     const last = rects[rects.length - 1] || range.getBoundingClientRect();
     const bar = h('div', { class: 'PdfBar' });
     for (const [key, label] of PDF_COLORS) {
-      bar.append(h('button', { class: `PdfBar-color c-${key}`, title: `Resaltar en ${label.toLowerCase()} y crear un ítem`, onmousedown: (ev) => ev.preventDefault(), onclick: () => this.highlight(key) }));
+      bar.append(h('button', { class: `PdfBar-color c-${key}`, title: tr("Resaltar en {0} y crear un ítem", label.toLowerCase()), onmousedown: (ev) => ev.preventDefault(), onclick: () => this.highlight(key) }));
     }
-    bar.append(h('button', { class: 'PdfBar-btn', text: 'Copiar', onmousedown: (ev) => ev.preventDefault(), onclick: () => { navigator.clipboard.writeText(sel.toString()).catch(() => {}); this.closeBar(); toast('Copiado'); } }));
+    bar.append(h('button', { class: 'PdfBar-btn', text: tr('Copiar'), onmousedown: (ev) => ev.preventDefault(), onclick: () => { navigator.clipboard.writeText(sel.toString()).catch(() => {}); this.closeBar(); toast(tr('Copiado')); } }));
     document.getElementById('layer').append(bar);
     const bw = bar.offsetWidth;
     bar.style.left = Math.max(8, Math.min(window.innerWidth - bw - 8, last.right - bw / 2)) + 'px';
@@ -376,7 +377,7 @@ class PdfPanel {
       setTimeout(() => { this.dragging = false; }, 0);
       if (!rect || rect.w < 8 || rect.h < 8) return;
       const norm = [rect.x / pr.width, rect.y / pr.height, rect.w / pr.width, rect.h / pr.height].map(v => Math.round(v * 10000) / 10000);
-      this.crop(Number(pageEl.dataset.page), norm).catch(err => toast('No se pudo recortar: ' + err));
+      this.crop(Number(pageEl.dataset.page), norm).catch(err => toast(tr('No se pudo recortar: ') + err));
     };
     document.addEventListener('mousemove', move);
     document.addEventListener('mouseup', up);
@@ -396,7 +397,7 @@ class PdfPanel {
     out.width = Math.max(1, Math.round(w * full.width)); out.height = Math.max(1, Math.round(hh * full.height));
     out.getContext('2d').drawImage(full, Math.round(x * full.width), Math.round(y * full.height), out.width, out.height, 0, 0, out.width, out.height);
     const blob = await new Promise(res => out.toBlob(res, 'image/png'));
-    if (!blob) throw new Error('imagen vacía');
+    if (!blob) throw new Error(tr('imagen vacía'));
     const imgId = uid();
     const fileName = `recorte-p${page}.png`;
     await api.saveBlob(imgId, new File([blob], fileName, { type: 'image/png' }));
@@ -425,7 +426,7 @@ class PdfPanel {
     });
     const ann = { ...a, rects: JSON.stringify(a.rects), file_id: this.fileId, node_id: node.id, doc_id: docId, created: Date.now() };
     this.anns.push(ann);
-    await api.savePdfAnnotation(ann).catch(e => toast('No se pudo guardar el resaltado: ' + e));
+    await api.savePdfAnnotation(ann).catch(e => toast(tr('No se pudo guardar el resaltado: ') + e));
     this.drawHighlights(this.pages[a.page - 1]);
     const el = out.selfOf(node.id);
     if (el) { el.scrollIntoView({ block: 'nearest' }); el.animate([{ background: 'var(--select)' }, { background: 'transparent' }], { duration: 1000 }); }

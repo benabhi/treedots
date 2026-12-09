@@ -3,6 +3,7 @@
 import { api } from './api.js';
 import { h, toast } from './ui.js';
 import { icons } from './icons.js';
+import { t as tr } from './i18n.js';
 
 export class Scratch {
   constructor(app) {
@@ -10,15 +11,15 @@ export class Scratch {
     this.docId = null;
     this.text = '';
     this.dirty = false;
-    this.ta = h('textarea', { class: 'Scratch-text', placeholder: 'Notas, borradores, cosas para recordar… (se guarda solo)', spellcheck: app.settings.spellcheck === false ? 'false' : 'true' });
+    this.ta = h('textarea', { class: 'Scratch-text', placeholder: tr('Notas, borradores, cosas para recordar… (se guarda solo)'), spellcheck: app.settings.spellcheck === false ? 'false' : 'true' });
     this.title = h('span', { class: 'Scratch-title' });
     this.saved = h('span', { class: 'Scratch-saved' });
     this.el = h('section', { class: 'Scratch u-hidden' },
-      h('div', { class: 'Scratch-grip', title: 'Arrastrá para cambiar la altura' }),
+      h('div', { class: 'Scratch-grip', title: tr('Arrastrá para cambiar la altura') }),
       h('div', { class: 'Scratch-header' },
         h('span', { class: 'Scratch-icon', html: icons.note }), this.title, this.saved,
         this.floatBtn = h('button', { class: 'Scratch-btn', onclick: () => this.setFloating(!this.floating) }),
-        h('button', { class: 'Scratch-close', title: 'Cerrar (Ctrl+Shift+N o Esc)', text: '×', onclick: () => this.close() })),
+        h('button', { class: 'Scratch-close', title: tr('Cerrar (Ctrl+Shift+N o Esc)'), text: '×', onclick: () => this.close() })),
       this.ta);
     // fija sobre el área de los ítems (#main se desplaza, por eso va afuera y sigue su tamaño)
     document.getElementById('app').append(this.el);
@@ -62,7 +63,7 @@ export class Scratch {
     this.floating = on;
     this.el.classList.toggle('is-floating', on);
     this.floatBtn.innerHTML = on ? icons.dockBottom : icons.popOut;
-    this.floatBtn.title = on ? 'Acoplar abajo' : 'Despegar como ventana flotante';
+    this.floatBtn.title = on ? tr('Acoplar abajo') : tr('Despegar como ventana flotante');
     if (save) this.app.setSetting('scratchFloat', on);
     if (on) this.placeFloating();
     else { this.el.style.width = ''; this.applyHeight(); this.place(); }
@@ -124,11 +125,11 @@ export class Scratch {
 
   updateTitle() {
     const d = this.app.docs && this.app.docs.find(x => x.id === this.docId);
-    this.title.textContent = 'Anotador' + (d ? ' · ' + (d.title || 'Sin título') : '');
+    this.title.textContent = tr('Anotador') + (d ? ' · ' + (d.title || tr('Sin título')) : '');
   }
 
   open() {
-    if (!this.docId) { toast('Abrí un documento para usar su anotador'); return; }
+    if (!this.docId) { toast(tr('Abrí un documento para usar su anotador')); return; }
     if (this.app.outline && this.app.outline.editing) this.app.outline.exitEdit();
     this.updateTitle();
     this.el.classList.remove('u-hidden');
@@ -159,10 +160,10 @@ export class Scratch {
     this.text = text;
     try {
       await api.saveScratch(doc, text);
-      if (doc === this.docId) this.saved.textContent = 'Guardado';
+      if (doc === this.docId) this.saved.textContent = tr('Guardado');
     } catch (e) {
       this.dirty = true;
-      toast('No se pudo guardar el anotador: ' + e);
+      toast(tr('No se pudo guardar el anotador: ') + e);
     }
     this.app.updateStats && this.app.updateStats();
   }

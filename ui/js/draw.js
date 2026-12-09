@@ -5,20 +5,21 @@ import { api } from './api.js';
 import { h, toast, modal } from './ui.js';
 import { uid } from './store.js';
 import { icons } from './icons.js';
+import { t as tr, locale } from './i18n.js';
 
 export const DRAW_COLORS = [
-  ['#ff3b4f', 'Rojo'], ['#ffd600', 'Amarillo'], ['#2fb344', 'Verde'], ['#2f7ff0', 'Azul'],
-  ['#8a5cf6', 'Violeta'], ['#111111', 'Negro'], ['#ffffff', 'Blanco'],
+  ['#ff3b4f', tr('Rojo')], ['#ffd600', tr('Amarillo')], ['#2fb344', tr('Verde')], ['#2f7ff0', tr('Azul')],
+  ['#8a5cf6', tr('Violeta')], ['#111111', tr('Negro')], ['#ffffff', tr('Blanco')],
 ];
 export const TOOLS = [
-  ['move', 'toolHand', 'Mover y seleccionar (V)'],
-  ['pin', 'toolPin', 'Marcador: crea un ítem (M)'],
-  ['text', 'toolText', 'Texto (T)'],
-  ['pen', 'toolPen', 'Lápiz a mano alzada (P)'],
-  ['arrow', 'toolArrow', 'Flecha (A)'],
-  ['line', 'toolLine', 'Línea (L)'],
-  ['rect', 'toolRect', 'Rectángulo (R)'],
-  ['ellipse', 'toolEllipse', 'Elipse (E)'],
+  ['move', 'toolHand', tr('Mover y seleccionar (V)')],
+  ['pin', 'toolPin', tr('Marcador: crea un ítem (M)')],
+  ['text', 'toolText', tr('Texto (T)')],
+  ['pen', 'toolPen', tr('Lápiz a mano alzada (P)')],
+  ['arrow', 'toolArrow', tr('Flecha (A)')],
+  ['line', 'toolLine', tr('Línea (L)')],
+  ['rect', 'toolRect', tr('Rectángulo (R)')],
+  ['ellipse', 'toolEllipse', tr('Elipse (E)')],
 ];
 const SVGNS = 'http://www.w3.org/2000/svg';
 
@@ -123,7 +124,7 @@ function lengthPx(sh, W, H) {
 function formatLength(px, scale) {
   const v = px * scale.perPx;
   const n = v >= 100 ? Math.round(v) : v >= 10 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100;
-  return n.toLocaleString('es-AR') + (scale.unit ? ' ' + scale.unit : '');
+  return n.toLocaleString(locale) + (scale.unit ? ' ' + scale.unit : '');
 }
 
 /** Rótulo con la medida en el medio de una línea. */
@@ -176,9 +177,9 @@ const drawingMethods = {
   buildTools() {
     this.toolBtns = TOOLS.map(([k, icon, title]) => h('button', { class: 'MapTools-btn', 'data-tool': k, title, html: icons[icon], onclick: () => this.setTool(k) }));
     this.drawColorBtns = DRAW_COLORS.map(([c, label]) => h('button', { class: 'MapTools-color', title: label, 'data-color': c, style: { background: c }, onclick: () => { this.setView({ drawColor: c }); this.restyleSelected({ color: c }); } }));
-    this.widthBtns = [1, 2, 3].map(w => h('button', { class: 'MapTools-width', title: ['Fino', 'Medio', 'Grueso'][w - 1], 'data-w': w, onclick: () => { this.setView({ drawWidth: w }); this.restyleSelected({ w }); } }, h('span', { style: { height: [0, 2, 4, 7][w] + 'px' } })));
-    this.drawToggle = h('button', { class: 'PdfPanel-btn MapTools-text', html: icons.eye + '<span>Dibujos</span>', title: 'Mostrar u ocultar los dibujos y textos', onclick: () => this.setView({ hideDrawings: !this.viewState().hideDrawings }) });
-    this.exportBtn = h('button', { class: 'PdfPanel-btn MapTools-text', html: icons.save + '<span>PNG</span>', title: 'Guardar como imagen: crea una copia PNG con los dibujos, como hijo del ítem', onclick: () => this.exportImage().catch(e => toast('No se pudo guardar la imagen: ' + e)) });
+    this.widthBtns = [1, 2, 3].map(w => h('button', { class: 'MapTools-width', title: [tr('Fino'), tr('Medio'), tr('Grueso')][w - 1], 'data-w': w, onclick: () => { this.setView({ drawWidth: w }); this.restyleSelected({ w }); } }, h('span', { style: { height: [0, 2, 4, 7][w] + 'px' } })));
+    this.drawToggle = h('button', { class: 'PdfPanel-btn MapTools-text', html: icons.eye + '<span>' + tr('Dibujos') + '</span>', title: tr('Mostrar u ocultar los dibujos y textos'), onclick: () => this.setView({ hideDrawings: !this.viewState().hideDrawings }) });
+    this.exportBtn = h('button', { class: 'PdfPanel-btn MapTools-text', html: icons.save + '<span>PNG</span>', title: tr('Guardar como imagen: crea una copia PNG con los dibujos, como hijo del ítem'), onclick: () => this.exportImage().catch(e => toast(tr('No se pudo guardar la imagen: ') + e)) });
     this.tools = h('div', { class: 'MapTools' },
       h('span', { class: 'MapTools-group' }, ...this.toolBtns),
       h('span', { class: 'MapTools-group is-colors' }, ...this.drawColorBtns),
@@ -241,12 +242,12 @@ const drawingMethods = {
 
   select(id) { this.selected = id; this.renderShapes(); },
 
-  async saveShape(a) { await api.savePdfAnnotation(a).catch(e => toast('No se pudo guardar el dibujo: ' + e)); },
+  async saveShape(a) { await api.savePdfAnnotation(a).catch(e => toast(tr('No se pudo guardar el dibujo: ') + e)); },
 
   async addShape(sh) {
     const anchor = this.anchorId || await findAnchorLazy(this);
     const st = this.app.store;
-    if (!anchor || !st) { toast('No encuentro el ítem de la imagen'); return null; }
+    if (!anchor || !st) { toast(tr('No encuentro el ítem de la imagen')); return null; }
     const layer = this.viewState().activeLayer;
     if (layer && !sh.layer) sh.layer = layer;
     const a = { id: uid(), file_id: this.fileId, page: 0, kind: 'shape', rects: JSON.stringify(sh), text: sh.text || '', color: sh.color, node_id: anchor, doc_id: st.id, created: Date.now() };
@@ -269,7 +270,7 @@ const drawingMethods = {
 
   async undoDraw() {
     const op = this.undoStack.pop();
-    if (!op) { toast('No hay nada para deshacer en el dibujo'); return; }
+    if (!op) { toast(tr('No hay nada para deshacer en el dibujo')); return; }
     if (op.type === 'add') await this.deleteShape(op.id, false);
     else if (op.type === 'del') { this.shapes.push(op.ann); await this.saveShape(op.ann); }
     else if (op.type === 'edit') { const a = this.shapes.find(x => x.id === op.id); if (a) { a.rects = op.prev; await this.saveShape(a); } }
@@ -303,14 +304,14 @@ const drawingMethods = {
       this.saveShape(a);
       this.refresh();
     };
-    bar.append(h('span', { class: 'PdfBar-label', text: 'Capa:' }));
+    bar.append(h('span', { class: 'PdfBar-label', text: tr('Capa:') }));
     const pick = (name, label) => bar.append(h('button', { class: 'PdfBar-btn' + (name === cur ? ' is-active' : ''), text: label, onclick: () => { close(); setLayer(name); } }));
-    pick(null, 'Sin capa');
+    pick(null, tr('Sin capa'));
     this.layers().forEach(l => pick(l.name, l.name));
-    bar.append(h('button', { class: 'PdfBar-btn', text: '+ Nueva', onclick: async () => {
+    bar.append(h('button', { class: 'PdfBar-btn', text: tr('+ Nueva'), onclick: async () => {
       close();
       const { promptDialog } = await import('./ui.js');
-      const name = ((await promptDialog('Nombre de la capa', '', 'Ciudades, Peligros, Rutas…')) || '').replace(/[\[\]\n]/g, ' ').replace(/\s+/g, ' ').trim();
+      const name = ((await promptDialog(tr('Nombre de la capa'), '', tr('Ciudades, Peligros, Rutas…'))) || '').replace(/[\[\]\n]/g, ' ').replace(/\s+/g, ' ').trim();
         this.view.focus({ preventScroll: true });
       if (!name) return;
       const v = this.viewState();
@@ -319,20 +320,20 @@ const drawingMethods = {
     } }));
     const sh0 = this.shapeOf(a);
     if (sh0 && (sh0.t === 'line' || sh0.t === 'arrow')) {
-      bar.append(h('button', { class: 'PdfBar-btn', text: 'Usar como escala', title: 'Decí cuánto mide esta línea en la realidad y las líneas muestran su largo', onclick: async () => {
+      bar.append(h('button', { class: 'PdfBar-btn', text: tr('Usar como escala'), title: tr('Decí cuánto mide esta línea en la realidad y las líneas muestran su largo'), onclick: async () => {
         close();
         const { promptDialog } = await import('./ui.js');
-        const ans = await promptDialog('¿Cuánto mide esta línea?', '', 'Por ejemplo: 10 km, 250 m, 3 leguas');
+        const ans = await promptDialog(tr('¿Cuánto mide esta línea?'), '', tr('Por ejemplo: 10 km, 250 m, 3 leguas'));
         this.view.focus({ preventScroll: true });
         const m = /^\s*([\d.,]+)\s*(.*)$/.exec(ans || '');
         const val = m && parseFloat(m[1].replace(/\./g, '').replace(',', '.'));
-        if (!val) { if (ans) toast('Escribí un número, por ejemplo: 10 km'); return; }
+        if (!val) { if (ans) toast(tr('Escribí un número, por ejemplo: 10 km')); return; }
         this.setView({ scale: { perPx: val / lengthPx(this.shapeOf(a), this.W, this.H), unit: m[2].trim() } });
-        toast('Listo: las líneas muestran su largo');
+        toast(tr('Listo: las líneas muestran su largo'));
       } }));
     }
-    if (this.viewState().scale) bar.append(h('button', { class: 'PdfBar-btn', text: 'Quitar escala', onclick: () => { close(); this.setView({ scale: null }); } }));
-    bar.append(h('button', { class: 'PdfBar-btn', text: 'Borrar', onclick: () => { close(); this.deleteShape(a.id); } }));
+    if (this.viewState().scale) bar.append(h('button', { class: 'PdfBar-btn', text: tr('Quitar escala'), onclick: () => { close(); this.setView({ scale: null }); } }));
+    bar.append(h('button', { class: 'PdfBar-btn', text: tr('Borrar'), onclick: () => { close(); this.deleteShape(a.id); } }));
     document.getElementById('layer').append(bar);
     bar.style.left = Math.min(window.innerWidth - bar.offsetWidth - 8, x) + 'px';
     bar.style.top = Math.min(window.innerHeight - 40, y + 8) + 'px';
@@ -405,7 +406,7 @@ const drawingMethods = {
     const st = this.style();
     const p0 = this.toImage(e.clientX, e.clientY);
     if (t === 'pin') {
-      if (p0.x >= 0 && p0.y >= 0 && p0.x <= 1 && p0.y <= 1) this.addPin(p0).catch(err => toast('No se pudo agregar el marcador: ' + err));
+      if (p0.x >= 0 && p0.y >= 0 && p0.x <= 1 && p0.y <= 1) this.addPin(p0).catch(err => toast(tr('No se pudo agregar el marcador: ') + err));
       return true;
     }
     if (t === 'text') {
@@ -564,11 +565,11 @@ const drawingMethods = {
       withPins = await new Promise((resolve) => {
         let done = false;
         modal({
-          title: 'Guardar como imagen',
-          body: h('div', { text: `¿Incluir los ${pins.length === 1 ? 'marcador' : pins.length + ' marcadores'} que se ven ahora, con sus nombres?` }),
+          title: tr('Guardar como imagen'),
+          body: h('div', { text: tr("¿Incluir los {0} que se ven ahora, con sus nombres?", pins.length === 1 ? 'marcador' : pins.length + ' marcadores') }),
           buttons: [
-            { label: 'Solo dibujos', action: () => { done = true; resolve(false); } },
-            { label: 'Con marcadores', primary: true, action: () => { done = true; resolve(true); } },
+            { label: tr('Solo dibujos'), action: () => { done = true; resolve(false); } },
+            { label: tr('Con marcadores'), primary: true, action: () => { done = true; resolve(true); } },
           ],
           width: 420,
           onClose: () => { if (!done) resolve(null); },
@@ -594,16 +595,16 @@ const drawingMethods = {
     const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(out)], { type: 'image/svg+xml' }));
     try { ctx.drawImage(await loadImage(url), 0, 0, cw, chh); } finally { URL.revokeObjectURL(url); }
     const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
-    if (!blob) throw new Error('imagen vacía');
+    if (!blob) throw new Error(tr('imagen vacía'));
     const id = uid();
     const name = (this.name || 'imagen').replace(/\.[a-z0-9]+$/i, '') + '-anotada.png';
     await api.saveBlob(id, new File([blob], name, { type: 'image/png' }));
     const anchor = this.anchorId || await findAnchorLazy(this);
     const s = this.app.store, out2 = this.app.outline;
-    if (!anchor || !s || !s.get(anchor)) { toast('No encuentro el ítem de la imagen'); return; }
+    if (!anchor || !s || !s.get(anchor)) { toast(tr('No encuentro el ítem de la imagen')); return; }
     if (out2.editing) out2.exitEdit();
     out2.op(() => { if (s.get(anchor).collapsed) s.update(anchor, { collapsed: false }); return s.create(anchor, -1, { content: `![${name}](tdimg:${id})` }); });
-    toast('Se agregó la imagen con los dibujos debajo del ítem');
+    toast(tr('Se agregó la imagen con los dibujos debajo del ítem'));
   },
 };
 
@@ -629,7 +630,7 @@ function loadImage(src, cors = false) {
     const im = new Image();
     if (cors && !src.startsWith('data:') && !src.startsWith('blob:')) im.crossOrigin = 'anonymous';
     im.onload = () => res(im);
-    im.onerror = () => rej(new Error('no se pudo cargar la imagen'));
+    im.onerror = () => rej(new Error(tr('no se pudo cargar la imagen')));
     im.src = src;
   });
 }

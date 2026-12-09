@@ -8,6 +8,7 @@ import { icons } from './icons.js';
 import { plain } from './markup.js';
 import { rememberAnchor, findAnchor, PDF_COLORS } from './pdf.js';
 import { installDrawing } from './draw.js';
+import { t as tr } from './i18n.js';
 
 // Mismos colores que los resaltados de PDF; el color sale de la etiqueta de color del ítem.
 const PIN_COLORS = { 0: '#ff6478', 1: '#ff6478', 2: '#f08c00', 3: '#ffd600', 4: '#50c864', 5: '#4696ff', 6: '#9664ff' };
@@ -23,7 +24,7 @@ export function parseMapLink(href) {
 /** Abre la imagen como mapa. anchor: { doc, node } del ítem que la tiene (ahí van los marcadores). */
 export async function openMap(app, fileId, name, { ann = null, anchor = null } = {}) {
   const info = rememberAnchor(app, fileId, anchor, name);
-  name = name || info.name || 'Mapa';
+  name = name || info.name || tr('Mapa');
   if (app.pdfPanel && app.pdfPanel.fileId === fileId) { app.pdfPanel.goTo(ann); return app.pdfPanel; }
   if (app.pdfPanel) app.pdfPanel.close();
   app.closePeek && app.closePeek(true);
@@ -44,7 +45,7 @@ export async function openMap(app, fileId, name, { ann = null, anchor = null } =
 export function openMapLink(app, href) {
   const l = parseMapLink(href);
   if (!l) return false;
-  openMap(app, l.fileId, null, { ann: l.ann }).catch(e => toast('No se pudo abrir el mapa: ' + e));
+  openMap(app, l.fileId, null, { ann: l.ann }).catch(e => toast(tr('No se pudo abrir el mapa: ') + e));
   return true;
 }
 
@@ -52,7 +53,7 @@ const PIN_LINK = /\[📍\s*([^\]]*)\]\((treedots:\/\/map\/[^)\s]*)\)/;
 
 /** Texto de un ítem sin el enlace 📍 (para capas y marcadores viejos). */
 function pinLabel(content) {
-  return plain(content.replace(new RegExp(PIN_LINK.source, 'g'), '')).trim() || 'Sin nombre';
+  return plain(content.replace(new RegExp(PIN_LINK.source, 'g'), '')).trim() || tr('Sin nombre');
 }
 
 /** Nombre del marcador: el que va dentro del enlace [📍 Nombre](…); si no tiene, el texto del ítem. */
@@ -91,18 +92,18 @@ class MapPanel {
     this.view = h('div', { class: 'MapView' });
     this.stage = h('div', { class: 'MapView-stage' });
     this.pins = h('div', { class: 'MapView-pins' });
-    this.view.append(this.stage, this.pins, h('div', { class: 'MapView-hint', text: 'Rueda: zoom · Doble clic: marcador · Supr: borrar dibujo · Ctrl+Z: deshacer' }));
+    this.view.append(this.stage, this.pins, h('div', { class: 'MapView-hint', text: tr('Rueda: zoom · Doble clic: marcador · Supr: borrar dibujo · Ctrl+Z: deshacer') }));
     this.buildBar();
     installDrawing(this);
     this.el = h('aside', { class: 'PdfPanel MapPanel' },
-      h('div', { class: 'PdfPanel-resizer', title: 'Arrastrá para cambiar el ancho' }),
+      h('div', { class: 'PdfPanel-resizer', title: tr('Arrastrá para cambiar el ancho') }),
       h('div', { class: 'PdfPanel-header' },
         h('span', { class: 'PdfPanel-title', text: name, title: name }),
         h('span', { class: 'PdfPanel-tools' },
-          btn('Alejar', '−', () => this.zoomBy(1 / 1.3)),
-          btn('Acercar', '+', () => this.zoomBy(1.3)),
-          btn('Ver todo el mapa', 'Ajustar', () => this.fit()),
-          h('span', { class: 'PdfPanel-close', text: '×', title: 'Cerrar el mapa (Esc)', onclick: () => this.close() }))),
+          btn(tr('Alejar'), '−', () => this.zoomBy(1 / 1.3)),
+          btn(tr('Acercar'), '+', () => this.zoomBy(1.3)),
+          btn(tr('Ver todo el mapa'), tr('Ajustar'), () => this.fit()),
+          h('span', { class: 'PdfPanel-close', text: '×', title: tr('Cerrar el mapa (Esc)'), onclick: () => this.close() }))),
       this.bar,
       this.tools,
       h('div', { class: 'MapBody' }, this.list, this.view));
@@ -119,7 +120,7 @@ class MapPanel {
     this.img = h('img', { class: 'MapView-img', draggable: 'false', alt: this.name });
     await new Promise((res, rej) => {
       this.img.onload = res;
-      this.img.onerror = () => rej(new Error('no se pudo cargar la imagen'));
+      this.img.onerror = () => rej(new Error(tr('no se pudo cargar la imagen')));
       this.img.src = api.imageUrl(this.fileId);
     });
     this.W = this.img.naturalWidth; this.H = this.img.naturalHeight;
@@ -253,7 +254,7 @@ class MapPanel {
       const parent = st.parentOf(a.node_id);
       if (!parent || parent === this.anchorId || pinNodes.has(parent) || st.parentOf(parent) !== this.anchorId) continue;
       const name = cleanName(pinLabel(st.get(parent).content));
-      if (name && name !== 'Sin nombre') st.update(a.node_id, { content: withLayer(n.content, name) });
+      if (name && name !== tr('Sin nombre')) st.update(a.node_id, { content: withLayer(n.content, name) });
     }
   }
 
@@ -270,21 +271,21 @@ class MapPanel {
   }
 
   buildBar() {
-    this.search = h('input', { class: 'MapBar-search', type: 'search', placeholder: 'Buscar marcadores…', spellcheck: 'false' });
+    this.search = h('input', { class: 'MapBar-search', type: 'search', placeholder: tr('Buscar marcadores…'), spellcheck: 'false' });
     let t = null;
     this.search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => this.setView({ q: this.search.value }), 120); });
     this.search.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.search.value = ''; this.setView({ q: '' }); } });
     this.colorBtns = h('span', { class: 'MapBar-colors' });
-    for (const [label, n, css] of [['Sin color', 0, 'none'], ...PDF_COLORS.map(([k, l, n]) => [l, n, k])]) {
-      this.colorBtns.append(h('button', { class: `MapBar-color c-${css}`, title: `${label}: mostrar u ocultar`, 'data-color': n, onclick: () => {
+    for (const [label, n, css] of [[tr('Sin color'), 0, 'none'], ...PDF_COLORS.map(([k, l, n]) => [l, n, k])]) {
+      this.colorBtns.append(h('button', { class: `MapBar-color c-${css}`, title: tr("{0}: mostrar u ocultar", label), 'data-color': n, onclick: () => {
         const hidden = new Set(this.viewState().hiddenColors || []);
         hidden.has(n) ? hidden.delete(n) : hidden.add(n);
         this.setView({ hiddenColors: [...hidden] });
       } }));
     }
-    this.layersBtn = h('button', { class: 'PdfPanel-btn MapBar-layers', title: 'Capas', html: (icons.layers || icons.list || '') + '<span>Capas</span>', onclick: (e) => this.layersMenu(e.currentTarget) });
-    this.labelsBtn = h('button', { class: 'PdfPanel-btn', title: 'Mostrar u ocultar los nombres', text: 'Nombres', onclick: () => this.setView({ hideLabels: !this.viewState().hideLabels }) });
-    this.listBtn = h('button', { class: 'PdfPanel-btn', title: 'Lista de marcadores', text: 'Lista', onclick: () => this.setView({ showList: !this.viewState().showList }) });
+    this.layersBtn = h('button', { class: 'PdfPanel-btn MapBar-layers', title: tr('Capas'), html: (icons.layers || icons.list || '') + '<span>Capas</span>', onclick: (e) => this.layersMenu(e.currentTarget) });
+    this.labelsBtn = h('button', { class: 'PdfPanel-btn', title: tr('Mostrar u ocultar los nombres'), text: tr('Nombres'), onclick: () => this.setView({ hideLabels: !this.viewState().hideLabels }) });
+    this.listBtn = h('button', { class: 'PdfPanel-btn', title: tr('Lista de marcadores'), text: tr('Lista'), onclick: () => this.setView({ showList: !this.viewState().showList }) });
     this.count = h('span', { class: 'MapBar-count' });
     this.bar = h('div', { class: 'MapBar' }, this.search, this.colorBtns, this.layersBtn, this.labelsBtn, this.listBtn, this.count);
     this.list = h('div', { class: 'MapList u-hidden' });
@@ -302,22 +303,22 @@ class MapPanel {
     const hl = (v.hiddenLayers || []).length;
     this.layersBtn.classList.toggle('is-active', hl > 0);
     const active = this.layers().find(l => l.id === v.activeLayer);
-    this.layersBtn.title = 'Capas' + (active ? ` · los pines y dibujos nuevos van a "${active.name}"` : '');
+    this.layersBtn.title = tr('Capas') + (active ? tr(' · los pines y dibujos nuevos van a "{0}"', active.name) : '');
     this.list.classList.toggle('u-hidden', !v.showList);
   }
 
   updateCount(vis) {
     const all = this.liveAnns().length;
-    this.count.textContent = vis.length === all ? `${all} ${all === 1 ? 'marcador' : 'marcadores'}` : `${vis.length} de ${all}`;
+    this.count.textContent = vis.length === all ? (all === 1 ? tr('1 marcador') : tr('{0} marcadores', all)) : tr('{0} de {1}', vis.length, all);
   }
 
   renderList(vis) {
     if (this.list.classList.contains('u-hidden')) return;
     this.list.textContent = '';
-    if (!vis.length) { this.list.append(h('div', { class: 'MapList-empty', text: 'No hay marcadores con estos filtros.' })); return; }
+    if (!vis.length) { this.list.append(h('div', { class: 'MapList-empty', text: tr('No hay marcadores con estos filtros.') })); return; }
     for (const a of vis) {
       const n = this.nodeOf(a);
-      const label = n ? pinName(n.content) : 'Marcador';
+      const label = n ? pinName(n.content) : tr('Marcador');
       this.list.append(h('div', { class: 'MapList-item', onclick: () => this.goTo(a.id) },
         h('span', { class: 'MapList-dot', style: { background: PIN_COLORS[(n && n.color) || 0] } }), h('span', { text: label })));
     }
@@ -332,29 +333,29 @@ class MapPanel {
     const close = () => { box.remove(); document.removeEventListener('mousedown', outside, true); };
     const outside = (ev) => { if (!box.contains(ev.target) && ev.target !== anchorEl) close(); };
     const layers = this.layers();
-    box.append(h('div', { class: 'MapLayers-head' }, h('span', { text: 'Ver' }), h('span', { text: 'Capa' }), h('span', { text: 'Lo nuevo va acá' })));
+    box.append(h('div', { class: 'MapLayers-head' }, h('span', { text: tr('Ver') }), h('span', { text: tr('Capa') }), h('span', { text: tr('Lo nuevo va acá') })));
     const row = (id, name) => {
       const vis = h('input', { type: 'checkbox' }); vis.checked = !id || !hidden.has(id); vis.disabled = !id;
       vis.addEventListener('change', () => { vis.checked ? hidden.delete(id) : hidden.add(id); this.setView({ hiddenLayers: [...hidden] }); });
       const act = h('input', { type: 'radio', name: 'mapActive' }); act.checked = (v.activeLayer || null) === id || (!id && !layers.some(l => l.id === v.activeLayer));
       act.addEventListener('change', () => this.setView({ activeLayer: id }));
       const nameEl = h('span', { class: 'MapLayers-name' }, h('span', { text: name }));
-      if (id) nameEl.append(h('button', { class: 'MapLayers-edit', text: '✎', title: 'Renombrar o quitar la capa', onclick: async (ev) => {
+      if (id) nameEl.append(h('button', { class: 'MapLayers-edit', text: '✎', title: tr('Renombrar o quitar la capa'), onclick: async (ev) => {
         ev.preventDefault(); ev.stopPropagation(); close();
-        const nn = await promptDialog('Renombrar capa (vacío = quitar la capa, los pines quedan sin capa)', id, 'Nombre de la capa');
+        const nn = await promptDialog(tr('Renombrar capa (vacío = quitar la capa, los pines quedan sin capa)'), id, tr('Nombre de la capa'));
         if (nn === null) return;
         this.renameLayer(id, cleanName(nn) || null);
       } }));
       box.append(h('label', { class: 'MapLayers-row' + (id ? '' : ' is-none') }, vis, nameEl, act));
     };
-    row(null, 'Sin capa');
+    row(null, tr('Sin capa'));
     layers.forEach(l => row(l.id, l.name));
-    box.append(h('button', { class: 'Btn MapLayers-new', text: '+ Nueva capa', onclick: async () => {
+    box.append(h('button', { class: 'Btn MapLayers-new', text: tr('+ Nueva capa'), onclick: async () => {
       close();
-      const name = cleanName((await promptDialog('Nombre de la capa', '', 'Ciudades, Peligros, Rutas…')) || '');
+      const name = cleanName((await promptDialog(tr('Nombre de la capa'), '', tr('Ciudades, Peligros, Rutas…'))) || '');
       if (name) this.addLayer(name);
     } }));
-    if (!layers.length) box.append(h('div', { class: 'MapLayers-hint', text: 'Las capas agrupan pines y dibujos. En los pines va en su enlace: podés mover sus ítems a donde quieras.' }));
+    if (!layers.length) box.append(h('div', { class: 'MapLayers-hint', text: tr('Las capas agrupan pines y dibujos. En los pines va en su enlace: podés mover sus ítems a donde quieras.') }));
     document.getElementById('layer').append(box);
     const r = anchorEl.getBoundingClientRect();
     box.style.left = Math.min(window.innerWidth - box.offsetWidth - 8, r.left) + 'px';
@@ -365,7 +366,7 @@ class MapPanel {
   addLayer(name) {
     const v = this.viewState();
     this.setView({ layers: [...new Set([...(v.layers || []), name])], activeLayer: name });
-    toast(`Los pines y dibujos nuevos van a "${name}"`);
+    toast(tr("Los pines y dibujos nuevos van a \"{0}\"", name));
   }
 
   pos(a) { try { const r = JSON.parse(a.rects)[0]; return { x: r[0], y: r[1] }; } catch { return { x: 0.5, y: 0.5 }; } }
@@ -378,7 +379,7 @@ class MapPanel {
       let el = this.pins.querySelector(`.MapPin[data-ann="${a.id}"]`);
       const st = this.app.stores && this.app.stores.get(a.doc_id);
       const n = st && st.get(a.node_id);
-      const label = n ? pinName(n.content) : (a.text || 'Marcador');
+      const label = n ? pinName(n.content) : (a.text || tr('Marcador'));
       const color = PIN_COLORS[(n && n.color) || 0];
       if (!el) {
         el = h('div', { class: 'MapPin', 'data-ann': a.id }, h('span', { class: 'MapPin-icon', html: PIN_SVG }), h('span', { class: 'MapPin-label' }));
@@ -470,7 +471,7 @@ class MapPanel {
         document.removeEventListener('mouseup', up);
         this.view.classList.remove('is-dragging');
         this.dragPin = false;
-        if (a && moved) api.savePdfAnnotation(a).catch(err => toast('No se pudo mover el marcador: ' + err));
+        if (a && moved) api.savePdfAnnotation(a).catch(err => toast(tr('No se pudo mover el marcador: ') + err));
         else if (a && !moved) { this.flash(a.id); this.app.goTo(a.doc_id, a.node_id); }
       };
       document.addEventListener('mousemove', move);
@@ -496,7 +497,7 @@ class MapPanel {
       e.preventDefault();
       const p = this.toImage(e.clientX, e.clientY);
       if (p.x < 0 || p.y < 0 || p.x > 1 || p.y > 1) return;
-      this.addPin(p).catch(err => toast('No se pudo agregar el marcador: ' + err));
+      this.addPin(p).catch(err => toast(tr('No se pudo agregar el marcador: ') + err));
     });
   }
 
@@ -517,11 +518,11 @@ class MapPanel {
         close(); this.placePins();
       } }));
     }
-    bar.append(h('button', { class: 'PdfBar-btn', text: 'Renombrar', onclick: async () => {
+    bar.append(h('button', { class: 'PdfBar-btn', text: tr('Renombrar'), onclick: async () => {
       close();
       const n = st.get(a.node_id);
       if (!n) return;
-      const name = cleanName((await promptDialog('Nombre del marcador', pinName(n.content), 'Nombre del lugar')) || '');
+      const name = cleanName((await promptDialog(tr('Nombre del marcador'), pinName(n.content), tr('Nombre del lugar'))) || '');
       if (!name) return;
       const content = PIN_LINK.test(n.content)
         ? n.content.replace(PIN_LINK, (m0, old, link) => `[📍 ${name}](${link})`)
@@ -530,15 +531,15 @@ class MapPanel {
       else st.update(a.node_id, { content });
       this.placePins();
     } }));
-    bar.append(h('button', { class: 'PdfBar-btn', text: 'Capa', title: 'Elegir la capa del marcador', onclick: () => {
+    bar.append(h('button', { class: 'PdfBar-btn', text: tr('Capa'), title: tr('Elegir la capa del marcador'), onclick: () => {
       const cur = this.layerOf(a);
       bar.textContent = '';
       const pick = (name, label) => bar.append(h('button', { class: 'PdfBar-btn' + (name === cur ? ' is-active' : ''), text: label, onclick: () => { close(); this.setPinLayer(a, name); this.refresh(); } }));
-      pick(null, 'Sin capa');
+      pick(null, tr('Sin capa'));
       this.layers().forEach(l => pick(l.name, l.name));
-      bar.append(h('button', { class: 'PdfBar-btn', text: '+ Nueva', onclick: async () => {
+      bar.append(h('button', { class: 'PdfBar-btn', text: tr('+ Nueva'), onclick: async () => {
         close();
-        const name = cleanName((await promptDialog('Nombre de la capa', '', 'Ciudades, Peligros, Rutas…')) || '');
+        const name = cleanName((await promptDialog(tr('Nombre de la capa'), '', tr('Ciudades, Peligros, Rutas…'))) || '');
         if (!name) return;
         const v = this.viewState();
         this.setView({ layers: [...new Set([...(v.layers || []), name])] });
@@ -563,7 +564,7 @@ class MapPanel {
     const active = this.viewState().activeLayer || null;
     const parent = anchor && s.get(anchor) ? anchor : (out.rootId && s.get(out.rootId) ? out.rootId : s.id);
     const id = uid();
-    const title = 'Nuevo lugar';
+    const title = tr('Nuevo lugar');
     const node = out.op(() => {
       if (parent !== s.id && s.get(parent).collapsed) s.update(parent, { collapsed: false });
       return s.create(parent, -1, { content: withLayer(`[📍 ${title}](${mapLink(this.fileId, id)})`, active) });
