@@ -2,7 +2,7 @@
 // marcador, que es un ítem hijo del ítem de la imagen; sus hijos son las notas de ese lugar.
 // Clic en un marcador va a su ítem; el enlace 📍 del ítem centra el mapa en el marcador.
 import { api } from './api.js';
-import { h, toast, promptDialog } from './ui.js';
+import { h, toast, promptDialog, showMenu } from './ui.js';
 import { uid } from './store.js';
 import { icons } from './icons.js';
 import { plain } from './markup.js';
@@ -92,21 +92,24 @@ class MapPanel {
     this.view = h('div', { class: 'MapView' });
     this.stage = h('div', { class: 'MapView-stage' });
     this.pins = h('div', { class: 'MapView-pins' });
-    this.view.append(this.stage, this.pins, h('div', { class: 'MapView-hint', text: tr('Rueda: zoom · Doble clic: marcador · Supr: borrar dibujo · Ctrl+Z: deshacer') }));
+    this.view.append(this.stage, this.pins);
     this.buildBar();
     installDrawing(this);
+    // una sola fila: herramientas y pincel (draw.js), después buscar, capas y "Ver"
+    this.tools.append(h('span', { class: 'MapTools-right' }, this.search, this.searchBtn, this.layersBtn, this.viewBtn));
     this.el = h('aside', { class: 'PdfPanel MapPanel' },
       h('div', { class: 'PdfPanel-resizer', title: tr('Arrastrá para cambiar el ancho') }),
       h('div', { class: 'PdfPanel-header' },
         h('span', { class: 'PdfPanel-title', text: name, title: name }),
         h('span', { class: 'PdfPanel-tools' },
+          this.exportBtn,
           btn(tr('Alejar'), '−', () => this.zoomBy(1 / 1.3)),
           btn(tr('Acercar'), '+', () => this.zoomBy(1.3)),
           btn(tr('Ver todo el mapa'), tr('Ajustar'), () => this.fit()),
           h('span', { class: 'PdfPanel-close', text: '×', title: tr('Cerrar el mapa (Esc)'), onclick: () => this.close() }))),
-      this.bar,
       this.tools,
-      h('div', { class: 'MapBody' }, this.list, this.view));
+      h('div', { class: 'MapBody' }, this.list, this.view),
+      h('div', { class: 'MapFoot' }, this.count, h('span', { class: 'MapFoot-hint', text: tr('Rueda: zoom · Doble clic: marcador · Supr: borrar dibujo · Ctrl+Z: deshacer') })));
     this.el.style.width = Math.max(320, Math.min(window.innerWidth - 360, app.settings.pdfWidth || Math.round(window.innerWidth * 0.5))) + 'px';
     document.getElementById('app').append(this.el);
     document.body.classList.add('has-pdf');
@@ -274,7 +277,7 @@ class MapPanel {
     this.search = h('input', { class: 'MapBar-search', type: 'search', placeholder: tr('Buscar marcadores…'), spellcheck: 'false' });
     let t = null;
     this.search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => this.setView({ q: this.search.value }), 120); });
-    this.search.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.search.value = ''; this.setView({ q: '' }); } });
+    this.search.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.search.value = ''; this.setView({ q: '' }); this.search.blur(); this.view.focus(); } });
     this.colorBtns = h('span', { class: 'MapBar-colors' });
     for (const [label, n, css] of [[tr('Sin color'), 0, 'none'], ...PDF_COLORS.map(([k, l, n]) => [l, n, k])]) {
       this.colorBtns.append(h('button', { class: `MapBar-color c-${css}`, title: tr("{0}: mostrar u ocultar", label), 'data-color': n, onclick: () => {
@@ -284,10 +287,27 @@ class MapPanel {
       } }));
     }
     this.layersBtn = h('button', { class: 'PdfPanel-btn MapBar-layers', title: tr('Capas'), html: (icons.layers || icons.list || '') + '<span>' + tr('Capas') + '</span>', onclick: (e) => this.layersMenu(e.currentTarget) });
-    this.labelsBtn = h('button', { class: 'PdfPanel-btn', title: tr('Mostrar u ocultar los nombres'), text: tr('Nombres'), onclick: () => this.setView({ hideLabels: !this.viewState().hideLabels }) });
-    this.listBtn = h('button', { class: 'PdfPanel-btn', title: tr('Lista de marcadores'), text: tr('Lista'), onclick: () => this.setView({ showList: !this.viewState().showList }) });
+    // la búsqueda es una lupa que se abre (Ctrl+F con el mapa enfocado); queda abierta si hay texto
+    this.searchBtn = h('button', { class: 'PdfPanel-btn MapBar-searchBtn', title: tr('Buscar marcadores (Ctrl+F)'), html: icons.search, onclick: () => this.openSearch() });
+    this.search.addEventListener('blur', () => { if (!this.search.value) this.search.classList.remove('is-open'); });
+    // "Ver": nombres, dibujos, lista y filtro por color de los marcadores
+    const check = (key, label, invert) => {
+      const box = h('input', { type: 'checkbox' });
+      const row = h('label', { class: 'MapView-check' }, box, h('span', { text: label }));
+      box.addEventListener('change', () => this.setView({ [key]: invert ? !box.checked : box.checked }));
+      row.sync = (v) => { box.checked = invert ? !v[key] : !!v[key]; };
+      return row;
+    };
+    this.viewChecks = [check('hideLabels', tr('Nombres de los marcadores'), true), check('hideDrawings', tr('Dibujos y textos'), true), check('showList', tr('Lista de marcadores'), false)];
+    this.viewPop = h('div', { class: 'MapView-pop' }, ...this.viewChecks, h('div', { class: 'Menu-sep' }),
+      h('div', { class: 'MapTools-popLabel', text: tr('Marcadores por color') }), this.colorBtns);
+    this.viewBtn = h('button', { class: 'PdfPanel-btn MapBar-view', title: tr('Qué se ve en el mapa'), html: icons.eye + '<span>' + tr('Ver') + '</span><span class="MapTools-caret">▾</span>', onclick: (e) => {
+      const b = e.currentTarget;
+      this.syncBar();
+      b.classList.add('is-open');
+      showMenu([{ custom: this.viewPop }], b.getBoundingClientRect(), { align: 'right', onClose: () => b.classList.remove('is-open') });
+    } });
     this.count = h('span', { class: 'MapBar-count' });
-    this.bar = h('div', { class: 'MapBar' }, this.search, this.colorBtns, this.layersBtn, this.labelsBtn, this.listBtn, this.count);
     this.list = h('div', { class: 'MapList u-hidden' });
   }
 
@@ -296,8 +316,10 @@ class MapPanel {
     if (document.activeElement !== this.search) this.search.value = v.q || '';
     const hidden = new Set(v.hiddenColors || []);
     this.colorBtns.querySelectorAll('.MapBar-color').forEach(b => b.classList.toggle('is-off', hidden.has(Number(b.dataset.color))));
-    this.labelsBtn.classList.toggle('is-active', !v.hideLabels);
-    this.listBtn.classList.toggle('is-active', !!v.showList);
+    this.viewChecks.forEach(c => c.sync(v));
+    const filtered = !!(hidden.size || v.hideLabels || v.hideDrawings);
+    this.viewBtn.classList.toggle('is-active', filtered);
+    if (v.q) this.search.classList.add('is-open');
     this.view.classList.toggle('hide-labels', !!v.hideLabels);
     if (this.syncTools) { this.syncTools(); this.renderShapes(); }
     const hl = (v.hiddenLayers || []).length;
@@ -305,6 +327,12 @@ class MapPanel {
     const active = this.layers().find(l => l.id === v.activeLayer);
     this.layersBtn.title = tr('Capas') + (active ? tr(' · los pines y dibujos nuevos van a "{0}"', active.name) : '');
     this.list.classList.toggle('u-hidden', !v.showList);
+  }
+
+  openSearch() {
+    this.search.classList.add('is-open');
+    this.search.focus();
+    this.search.select();
   }
 
   updateCount(vis) {
@@ -439,7 +467,7 @@ class MapPanel {
       const r = this.view.getBoundingClientRect();
       this.zoomBy(Math.pow(1.0015, -e.deltaY), e.clientX - r.left, e.clientY - r.top);
     }, { passive: false });
-    this.view.addEventListener('keydown', (e) => this.drawKeyDown(e));
+    this.view.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); this.openSearch(); return; } this.drawKeyDown(e); });
     this.view.addEventListener('mousedown', (e) => {
       if (e.button !== 0 && e.button !== 1) return;
       e.preventDefault();

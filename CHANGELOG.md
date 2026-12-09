@@ -16,6 +16,7 @@ Versión de prueba (se instala como "treedots dev", con sus datos aparte).
 - Idiomas: inglés, español, portugués, alemán, francés e italiano. Por defecto toma el idioma del sistema (si no es uno de estos, inglés); se cambia en Configuración → Apariencia → Idioma. Fechas, días y meses también se traducen, y las fechas escritas a mano se entienden en cualquiera de los seis idiomas.
 
 ### Cambiado
+- Barra del visor de imágenes en una sola fila: herramientas, un botón de pincel (color y grosor), lupa (también Ctrl+F), Capas y un menú "Ver" con nombres, dibujos, lista y filtro por color. PNG pasó a la cabecera y el contador al pie. Si el panel es angosto, la barra baja ordenada a una segunda línea.
 - Compilar en Windows ahora necesita Perl (por ejemplo Strawberry Perl) para armar OpenSSL, que usa el cifrado. Las compilaciones de GitHub ya lo tienen.
 
 ## [1.2.0-mapa.4] - 2026-12-09

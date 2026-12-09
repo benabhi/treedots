@@ -2,7 +2,7 @@
 // Se guardan como anotaciones (kind "shape") unidas al ítem de la imagen, con coordenadas
 // relativas a la imagen (0 a 1), así acompañan el zoom. No crean ítems en el outline.
 import { api } from './api.js';
-import { h, toast, modal } from './ui.js';
+import { h, toast, modal, showMenu } from './ui.js';
 import { uid } from './store.js';
 import { icons } from './icons.js';
 import { t as tr, locale } from './i18n.js';
@@ -178,13 +178,25 @@ const drawingMethods = {
     this.toolBtns = TOOLS.map(([k, icon, title]) => h('button', { class: 'MapTools-btn', 'data-tool': k, title, html: icons[icon], onclick: () => this.setTool(k) }));
     this.drawColorBtns = DRAW_COLORS.map(([c, label]) => h('button', { class: 'MapTools-color', title: label, 'data-color': c, style: { background: c }, onclick: () => { this.setView({ drawColor: c }); this.restyleSelected({ color: c }); } }));
     this.widthBtns = [1, 2, 3].map(w => h('button', { class: 'MapTools-width', title: [tr('Fino'), tr('Medio'), tr('Grueso')][w - 1], 'data-w': w, onclick: () => { this.setView({ drawWidth: w }); this.restyleSelected({ w }); } }, h('span', { style: { height: [0, 2, 4, 7][w] + 'px' } })));
-    this.drawToggle = h('button', { class: 'PdfPanel-btn MapTools-text', html: icons.eye + '<span>' + tr('Dibujos') + '</span>', title: tr('Mostrar u ocultar los dibujos y textos'), onclick: () => this.setView({ hideDrawings: !this.viewState().hideDrawings }) });
     this.exportBtn = h('button', { class: 'PdfPanel-btn MapTools-text', html: icons.save + '<span>PNG</span>', title: tr('Guardar como imagen: crea una copia PNG con los dibujos, como hijo del ítem'), onclick: () => this.exportImage().catch(e => toast(tr('No se pudo guardar la imagen: ') + e)) });
+    // color y grosor en un solo botón: muestra los actuales y abre un menú con todos
+    this.brushDot = h('i', { class: 'MapTools-brushDot' });
+    this.brushLine = h('u', { class: 'MapTools-brushLine' });
+    this.brushPop = h('div', { class: 'MapTools-brushPop' },
+      h('div', { class: 'MapTools-popLabel', text: tr('Color') }),
+      h('div', { class: 'MapTools-popRow is-colors' }, ...this.drawColorBtns),
+      h('div', { class: 'MapTools-popLabel', text: tr('Grosor') }),
+      h('div', { class: 'MapTools-popRow' }, ...this.widthBtns));
+    this.brushBtn = h('button', { class: 'MapTools-brush', title: tr('Color y grosor del dibujo'), onclick: (e) => {
+      const b = e.currentTarget;
+      b.classList.add('is-open');
+      showMenu([{ custom: this.brushPop }], b.getBoundingClientRect(), { onClose: () => b.classList.remove('is-open') });
+    } }, this.brushDot, this.brushLine, h('span', { class: 'MapTools-caret', text: '▾' }));
+    const [nav, draw] = [this.toolBtns.slice(0, 2), this.toolBtns.slice(2)];
     this.tools = h('div', { class: 'MapTools' },
-      h('span', { class: 'MapTools-group' }, ...this.toolBtns),
-      h('span', { class: 'MapTools-group is-colors' }, ...this.drawColorBtns),
-      h('span', { class: 'MapTools-group' }, ...this.widthBtns),
-      h('span', { class: 'MapTools-spacer' }), this.drawToggle, this.exportBtn);
+      h('span', { class: 'MapTools-group' }, ...nav),
+      h('span', { class: 'MapTools-group' }, ...draw),
+      h('span', { class: 'MapTools-group' }, this.brushBtn));
     this.setTool('move');
   },
 
@@ -199,7 +211,9 @@ const drawingMethods = {
     const st = this.style(), v = this.viewState();
     this.drawColorBtns.forEach(b => b.classList.toggle('is-active', b.dataset.color === st.color));
     this.widthBtns.forEach(b => b.classList.toggle('is-active', Number(b.dataset.w) === st.w));
-    this.drawToggle.classList.toggle('is-active', !v.hideDrawings);
+    this.brushDot.style.background = st.color;
+    this.brushLine.style.background = st.color;
+    this.brushLine.style.height = [0, 2, 4, 6][st.w] + 'px';
     this.drawSvg.style.display = v.hideDrawings ? 'none' : '';
   },
 
