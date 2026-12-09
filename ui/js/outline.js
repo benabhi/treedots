@@ -1086,7 +1086,7 @@ export class Outline {
       btn('is-mark', 'Resaltado (Ctrl+U)', '<span>A</span>', () => this.wrapSelection('==')),
       btn('is-code', 'Código (Ctrl+`)', '&lt;/&gt;', () => this.wrapSelection('`')),
       btn('is-link', 'Enlace (Ctrl+K)', icons.link, () => { this.hideFormatBar(); this.addLink(); }));
-    document.getElementById('layer').append(this.formatBar);
+    document.body.append(this.formatBar); // fuera de #layer: ahí cuentan los popups abiertos (Esc)
     let t = null;
     document.addEventListener('selectionchange', () => { clearTimeout(t); t = setTimeout(() => this.updateFormatBar(), 80); });
     this.container.addEventListener('scroll', () => this.hideFormatBar(), { passive: true });
