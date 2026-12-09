@@ -38,7 +38,7 @@
 - Fechas con selector (`!` o `Ctrl+D`), etiquetas `#tag` y `@persona`.
 - Barra de formato al seleccionar texto: negrita, itálica, tachado, resaltado, código y enlace con un clic.
 - Plantillas: guardá un ítem como plantilla y escribí `/` en un ítem vacío para insertarla.
-- Historial por ítem: recuperá versiones anteriores del texto desde el menú del bullet.
+- Historial por ítem: se guarda una versión al terminar de editar, y `Ctrl+S` guarda una a mano. Se recuperan desde el menú del bullet.
 
 **PDFs**
 - Elegí "Anotar" en el menú de un PDF: se ve a la derecha y las notas se agregan debajo del ítem que lo tiene.
@@ -46,7 +46,7 @@
 
 **Navegación**
 - Zoom infinito: entrá en cualquier ítem y trabajá solo con esa rama.
-- Panel de archivos con carpetas, panel de marcadores e índice de títulos del documento.
+- Panel de archivos con carpetas, panel de marcadores (los ítems marcados muestran una estrella en lugar del punto) e índice de títulos del documento.
 - Vista rápida: `Ctrl+clic` sobre un documento o un enlace lo abre en un panel lateral, de solo lectura.
 - Enlaces entre ítems con `[[`, búsqueda en el documento y en todos los documentos.
 - Paleta de comandos (`Ctrl+Shift+P`) para llegar a cualquier acción sin el mouse.
@@ -211,6 +211,7 @@ Abrí http://localhost:8765. En este modo los datos se guardan en el `localStora
 | Vista rápida lateral | `Ctrl+clic` |
 | Configuración / ayuda | `Ctrl+,` / `Ctrl+/` |
 | Deshacer / rehacer | `Ctrl+Z` / `Ctrl+Y` |
+| Guardar versión del ítem | `Ctrl+S` |
 
 ## Formato del texto
 
@@ -247,7 +248,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 cd src-tauri
 cargo test --lib
 
-# Batería de 88 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
+# Batería de 94 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
 pip install playwright
 python tests/e2e/run.py              # todas
 python tests/e2e/run.py diario zoom  # solo las que contienen esas palabras
@@ -284,9 +285,10 @@ treedots/
 │   ├── js/app.js         Paneles, ajustes, atajos globales
 │   ├── js/outline.js     Editor del outline
 │   ├── js/features.js    Paleta, copias, historial, foco, plantillas, diario, captura, HTML/PDF
+│   ├── js/pdf.js         Visor y anotación de PDFs
 │   ├── js/api.js         Puente con Rust (y versión simulada para el navegador)
 │   ├── fonts/            Source Sans 3 y fuentes extra (extra/)
-│   └── vendor/           highlight.js y Mermaid
+│   └── vendor/           highlight.js, Mermaid y PDF.js
 ├── tests/e2e/run.py      Pruebas automáticas de la interfaz
 └── tests/perf/           Prueba de rendimiento con documentos grandes
 ```
@@ -308,6 +310,7 @@ treedots se distribuye bajo la [licencia MIT](LICENSE). Los cambios de cada vers
 - **Inter, Open Sans, Roboto, Lato, Tinos, Source Serif 4, Merriweather, Lora y Libre Baskerville** (SIL Open Font License, vía Fontsource) en `ui/fonts/extra/`, con sus licencias.
 - **highlight.js** (BSD-3) en `ui/vendor/`.
 - **Mermaid** (MIT) en `ui/vendor/`.
+- **PDF.js** (Apache-2.0) en `ui/vendor/pdfjs/`, con su licencia.
 - **Tauri** y **rusqlite** (MIT / Apache-2.0).
 
 La fuente Whitney no se distribuye con el proyecto porque es comercial. Si tenés licencia, poné tus archivos en `ui/fonts/whitney/` (carpeta ignorada por git) y treedots la usa; si no, usa Source Sans 3.
