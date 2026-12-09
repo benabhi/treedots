@@ -17,13 +17,27 @@ const FONT_SIZES = {
   normal: { fs: 18, lh: 22, note: 15, noteLh: 18, title: 28, titleLh: 34, small: 16, bullet: 22 },
   large: { fs: 20, lh: 25, note: 17, noteLh: 21, title: 31, titleLh: 38, small: 17, bullet: 24 },
 };
-const FONTS = {
-  default: 'Whitney, "Source Sans 3", "Segoe UI", sans-serif',
-  source: '"Source Sans 3", "Segoe UI", sans-serif',
-  segoe: '"Segoe UI", "Source Sans 3", sans-serif',
-  system: 'system-ui, -apple-system, "Segoe UI", sans-serif',
-  serif: 'Georgia, "Times New Roman", serif',
-};
+// Fuentes: [etiqueta, familia CSS, grupo]. Las de "Incluidas" vienen con la app (ui/fonts/extra),
+// así se ven igual en Windows y Linux aunque no estén instaladas.
+const SANS = '"Source Sans 3", "Segoe UI", sans-serif';
+const SERIF = '"Source Serif 4", Georgia, "Times New Roman", serif';
+const FONT_LIST = [
+  ['default', 'Whitney / Source Sans 3', 'Whitney, ' + SANS, 'Sin patitas'],
+  ['source', 'Source Sans 3', SANS, 'Sin patitas'],
+  ['inter', 'Inter', 'Inter, ' + SANS, 'Sin patitas'],
+  ['opensans', 'Open Sans', '"Open Sans", ' + SANS, 'Sin patitas'],
+  ['roboto', 'Roboto', 'Roboto, ' + SANS, 'Sin patitas'],
+  ['lato', 'Lato', 'Lato, ' + SANS, 'Sin patitas'],
+  ['segoe', 'Segoe UI (Windows)', '"Segoe UI", ' + SANS, 'Sin patitas'],
+  ['system', 'Del sistema', 'system-ui, -apple-system, "Segoe UI", sans-serif', 'Sin patitas'],
+  ['times', 'Tinos (como Times New Roman)', 'Tinos, "Times New Roman", Times, ' + SERIF, 'Con patitas (serif)'],
+  ['sourceserif', 'Source Serif 4', SERIF, 'Con patitas (serif)'],
+  ['merriweather', 'Merriweather', 'Merriweather, ' + SERIF, 'Con patitas (serif)'],
+  ['lora', 'Lora', 'Lora, ' + SERIF, 'Con patitas (serif)'],
+  ['baskerville', 'Libre Baskerville', '"Libre Baskerville", ' + SERIF, 'Con patitas (serif)'],
+  ['serif', 'Georgia', 'Georgia, ' + SERIF, 'Con patitas (serif)'],
+];
+const FONTS = Object.fromEntries(FONT_LIST.map(([k, , css]) => [k, css]));
 
 class App {
   constructor() {
@@ -1002,7 +1016,7 @@ class App {
       el.addEventListener('change', () => { this.setSetting(key, el.value); this.applyAppearance(); onChange && onChange(); });
       return el;
     };
-    const row = (label, ctl, sub) => h('div', { class: 'Settings-row' }, h('div', { class: 'Settings-label' }, label, sub ? h('small', { text: sub }) : null), ctl);
+    const row = (label, ctl, sub) => h('div', { class: 'Settings-row' }, h('div', { class: 'Settings-label' }, label, sub ? (sub instanceof Node ? sub : h('small', { text: sub })) : null), ctl);
     const onOff = (key, after) => {
       const el = h('select', {}, [['1', 'Activado'], ['0', 'Desactivado']].map(([v, l]) => h('option', { value: v, text: l, selected: ((s[key] !== false) ? '1' : '0') === v ? 'selected' : null })));
       el.addEventListener('change', () => { this.setSetting(key, el.value === '1'); after && after(); });
@@ -1010,11 +1024,20 @@ class App {
     };
     const checked = h('select', {}, [['1', 'Mostrar'], ['0', 'Ocultar']].map(([v, l]) => h('option', { value: v, text: l, selected: (s.showChecked ? '1' : '0') === v ? 'selected' : null })));
     checked.addEventListener('change', () => { this.setSetting('showChecked', checked.value === '1'); this.outline.renderAll(); });
+    const fontPreview = h('small', { class: 'Settings-fontPreview', text: 'Así se ve: notas, ideas y tareas 1234' });
+    const fontSel = h('select', { class: 'Settings-font' });
+    for (const group of [...new Set(FONT_LIST.map(f => f[3]))]) {
+      fontSel.append(h('optgroup', { label: group }, FONT_LIST.filter(f => f[3] === group).map(([v, l, css]) =>
+        h('option', { value: v, text: l, style: { fontFamily: css }, selected: (s.font || 'default') === v ? 'selected' : null }))));
+    }
+    const showFont = () => { fontPreview.style.fontFamily = FONTS[fontSel.value] || FONTS.default; };
+    fontSel.addEventListener('change', () => { this.setSetting('font', fontSel.value); this.applyAppearance(); showFont(); });
+    showFont();
     const body = h('div', {},
       h('div', { class: 'Settings-section', text: 'Apariencia' }),
       row('Tema', sel('theme', [['light', 'Claro'], ['dark', 'Oscuro']])),
       row('Tamaño de letra', sel('fontSize', [['small', 'Chico'], ['medium', 'Mediano'], ['normal', 'Normal'], ['large', 'Grande']], () => this.outline.renderAll())),
-      row('Fuente', sel('font', [['default', 'Whitney / Source Sans 3'], ['source', 'Source Sans 3'], ['segoe', 'Segoe UI'], ['system', 'Del sistema'], ['serif', 'Serif']]), 'Si tenés Whitney instalada se usa esa, igual que Dynalist.'),
+      row('Fuente', fontSel, fontPreview),
       row('Ítems completados', checked),
       h('div', { class: 'Settings-section', text: 'Edición' }),
       row('Hilo de bullets', onOff('threading', () => { this.applyAppearance(); this.outline.scheduleThread(); }), 'Resalta la línea desde los ítems padre hasta el ítem activo'),

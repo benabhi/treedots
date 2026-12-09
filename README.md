@@ -68,6 +68,7 @@
 
 **Apariencia**
 - Tema claro y oscuro, zoom de la interfaz (`Ctrl +` / `Ctrl -` / `Ctrl+0`).
+- 14 fuentes incluidas para elegir en Configuración, sin patitas (Inter, Open Sans, Roboto, Lato…) y con patitas (Tinos, parecida a Times New Roman, Merriweather, Lora, Libre Baskerville…).
 - Corrector ortográfico mientras editás (se puede desactivar).
 - Interfaz en español.
 - Guía de bienvenida la primera vez que se abre (y siempre a mano desde el logo).
@@ -279,7 +280,7 @@ treedots/
 │   ├── js/outline.js     Editor del outline
 │   ├── js/features.js    Paleta, copias, historial, foco, plantillas, diario, captura, HTML/PDF
 │   ├── js/api.js         Puente con Rust (y versión simulada para el navegador)
-│   ├── fonts/            Source Sans 3
+│   ├── fonts/            Source Sans 3 y fuentes extra (extra/)
 │   └── vendor/           highlight.js y Mermaid
 ├── tests/e2e/run.py      Pruebas automáticas de la interfaz
 └── tests/perf/           Prueba de rendimiento con documentos grandes
@@ -299,6 +300,7 @@ treedots se distribuye bajo la [licencia MIT](LICENSE). Los cambios de cada vers
 ## Licencias de terceros
 
 - **Source Sans 3** (SIL Open Font License) en `ui/fonts/`.
+- **Inter, Open Sans, Roboto, Lato, Tinos, Source Serif 4, Merriweather, Lora y Libre Baskerville** (SIL Open Font License, vía Fontsource) en `ui/fonts/extra/`, con sus licencias.
 - **highlight.js** (BSD-3) en `ui/vendor/`.
 - **Mermaid** (MIT) en `ui/vendor/`.
 - **Tauri** y **rusqlite** (MIT / Apache-2.0).

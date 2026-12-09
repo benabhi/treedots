@@ -138,7 +138,7 @@ impl Db {
                             .map_err(err)?;
                     }
                 }
-                // v2 (treedots 1.0.3): versiones guardadas a mano con Ctrl+S
+                // v2: versiones guardadas a mano con Ctrl+S
                 2 => {
                     let has_manual: bool = self
                         .conn
@@ -671,7 +671,7 @@ mod tests {
         let has_name: bool = db.conn.prepare("SELECT 1 FROM pragma_table_info('images') WHERE name = 'name'").unwrap().exists([]).unwrap();
         assert!(has_name, "no se agregó la columna name");
         drop(db);
-        // base de 1.0.0-1.0.2 (v1): sin la columna manual; se migra y se deja una copia
+        // base v1: sin la columna manual; se migra y se deja una copia
         Connection::open(&p).unwrap().execute_batch("ALTER TABLE node_history DROP COLUMN manual; PRAGMA user_version = 1;").unwrap();
         let db = Db::open(&p).unwrap();
         assert_eq!(db.schema_version().unwrap(), SCHEMA_VERSION);

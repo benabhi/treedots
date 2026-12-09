@@ -651,6 +651,18 @@ async def ctrl_s_guarda_version(t):
 
 
 @test
+async def fuentes_extra(t):
+    await t.open(simple_doc("hola"))
+    await t.key("Control+,")
+    await t.wait(300)
+    await t.p.select_option("select.Settings-font", "times")
+    await t.wait(500)
+    ok = await t.ev("async () => { await document.fonts.ready; return document.fonts.check('16px Tinos') && getComputedStyle(document.querySelector('.Node-content, .Node-self')).fontFamily.startsWith('Tinos') }")
+    check(ok, "no se aplicó la fuente Tinos")
+    check(await t.ev("() => document.querySelectorAll('select.Settings-font option').length") >= 14, "faltan fuentes en la lista")
+
+
+@test
 async def modo_foco(t):
     await t.open(tree_doc())
     await t.key("F11")
