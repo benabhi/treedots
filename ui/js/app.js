@@ -1139,7 +1139,7 @@ class App {
       row('Borrar el dibujo elegido', 'Supr', false),
       row('Deshacer en el dibujo', 'Ctrl+Z (con el mapa enfocado)', false),
       row('Herramientas', 'V M T P A L R E', false),
-      row('Copia con los dibujos', 'botón Guardar PNG', false),
+      row('Copia con los dibujos', 'botón PNG (disquete)', false),
       sec('Listas'),
       row('Ítem ↔ nota', 'Shift+↵'), row('Marcar completado', 'Ctrl+↵'), row('Expandir/colapsar todo', 'Ctrl+Shift+.'),
       row('Checkbox', 'Ctrl+Shift+C'), row('Lista numerada', 'Ctrl+Shift+X'), row('Seleccionar con anterior', 'Shift+↑'),

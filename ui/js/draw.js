@@ -118,10 +118,10 @@ const drawingMethods = {
     this.drawColorBtns = DRAW_COLORS.map(([c, label]) => h('button', { class: 'MapTools-color', title: label, 'data-color': c, style: { background: c }, onclick: () => { this.setView({ drawColor: c }); this.restyleSelected({ color: c }); } }));
     this.widthBtns = [1, 2, 3].map(w => h('button', { class: 'MapTools-width', title: ['Fino', 'Medio', 'Grueso'][w - 1], 'data-w': w, onclick: () => { this.setView({ drawWidth: w }); this.restyleSelected({ w }); } }, h('span', { style: { height: [0, 2, 4, 7][w] + 'px' } })));
     this.drawToggle = h('button', { class: 'PdfPanel-btn MapTools-text', html: icons.eye + '<span>Dibujos</span>', title: 'Mostrar u ocultar los dibujos y textos', onclick: () => this.setView({ hideDrawings: !this.viewState().hideDrawings }) });
-    this.exportBtn = h('button', { class: 'PdfPanel-btn MapTools-text', html: icons.save + '<span>Guardar PNG</span>', title: 'Guardar como imagen: crea una copia PNG con los dibujos, como hijo del ítem', onclick: () => this.exportImage().catch(e => toast('No se pudo guardar la imagen: ' + e)) });
+    this.exportBtn = h('button', { class: 'PdfPanel-btn MapTools-text', html: icons.save + '<span>PNG</span>', title: 'Guardar como imagen: crea una copia PNG con los dibujos, como hijo del ítem', onclick: () => this.exportImage().catch(e => toast('No se pudo guardar la imagen: ' + e)) });
     this.tools = h('div', { class: 'MapTools' },
       h('span', { class: 'MapTools-group' }, ...this.toolBtns),
-      h('span', { class: 'MapTools-group' }, ...this.drawColorBtns),
+      h('span', { class: 'MapTools-group is-colors' }, ...this.drawColorBtns),
       h('span', { class: 'MapTools-group' }, ...this.widthBtns),
       h('span', { class: 'MapTools-spacer' }), this.drawToggle, this.exportBtn);
     this.setTool('move');

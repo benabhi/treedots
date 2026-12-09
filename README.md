@@ -49,7 +49,7 @@
 - Marcadores 📍: doble clic pone uno. Cada marcador es un ítem hijo de la imagen, con su nombre y su capa dentro del enlace, así podés escribir y mover el ítem sin cambiarlos. Su color es el color del ítem.
 - Barra de opciones: buscar marcadores (también en sus notas), filtrar por color, capas para mostrar u ocultar y elegir dónde caen los pines nuevos, nombres y lista.
 - Dibujos y textos encima de la imagen: lápiz, flecha, línea, rectángulo, elipse y texto, con 7 colores y 3 grosores. Se eligen, se mueven, se borran con `Supr` y se deshacen con `Ctrl+Z`. No crean ítems.
-- "Guardar PNG" agrega debajo del ítem una copia de la imagen con los dibujos.
+- El botón "PNG" (disquete) agrega debajo del ítem una copia de la imagen con los dibujos.
 
 **Navegación**
 - Zoom infinito: entrá en cualquier ítem y trabajá solo con esa rama.

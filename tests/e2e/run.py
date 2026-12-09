@@ -958,7 +958,7 @@ async def dibujar_en_imagen(t):
     check(await t.ev("() => getComputedStyle(document.querySelector('.MapView-draw')).display") == "none", "no ocultó los dibujos")
     await t.p.click(".MapTools >> text=Dibujos"); await t.wait(100)
     # copia con los dibujos como hijo
-    await t.p.click(".MapTools >> text=Guardar PNG")
+    await t.p.click(".MapTools >> text=PNG")
     await t.p.wait_for_function("() => window.treedots.store.children('n0').length > 0", timeout=10000)
     kids = await t.ev("() => { const s = window.treedots.store; return s.children('n0').map(id => s.get(id).content); }")
     check(len(kids) == 1 and kids[0].startswith("![mapa-anotada.png](tdimg:"), f"copia: {kids}")
