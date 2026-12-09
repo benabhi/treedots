@@ -28,7 +28,7 @@ struct Config {
 }
 
 /// Carpeta de datos. Una versión de prueba puede usar otra ("treedots-dev") para no mezclar datos.
-const DATA_FOLDER: &str = "treedots";
+const DATA_FOLDER: &str = "treedots-dev";
 
 fn data_dir() -> PathBuf {
     // Modo portable: si existe "treedots-data" junto al ejecutable, se usa esa carpeta.

@@ -767,6 +767,73 @@ async def marcador_con_estrella(t):
     check(await t.ev("() => !document.querySelector('.Node[data-id=\"n1\"] > .Node-self').classList.contains('is-bookmarked')"), "no se quitó la estrella")
 
 
+def mapa_de_prueba():
+    """Imagen de 1200x800 con un "continente" (PIL), como data URL."""
+    import base64, io
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (1200, 800), (120, 170, 220))
+    d = ImageDraw.Draw(im)
+    d.ellipse((200, 150, 1000, 650), fill=(200, 190, 140))
+    d.ellipse((450, 300, 650, 450), fill=(90, 140, 80))
+    buf = io.BytesIO(); im.save(buf, "PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+@test
+async def anotar_mapa(t):
+    data = simple_doc("Mi mundo ![mapa.png](tdimg:map1)", "otro")
+    data["images"] = {"map1": mapa_de_prueba()}
+    await t.open(data)
+    await open_item_menu(t, "n0")
+    await t.p.click(".Menu-item >> text=Anotar imagen como mapa")
+    await t.p.wait_for_selector(".MapView-img", timeout=5000)
+    await t.wait(200)
+    view = await t.p.locator(".MapView").bounding_box()
+    cx, cy = view["x"] + view["width"] / 2, view["y"] + view["height"] / 2
+    await t.p.mouse.dblclick(cx, cy)
+    await t.p.wait_for_selector(".MapPin", timeout=3000)
+    await t.wait(150)
+    await t.p.keyboard.type("Ciudad del Sol")
+    await t.exit(); await t.wait(150)
+    kids = await t.ev("() => { const s = window.treedots.store; return s.children('n0').map(id => [id, s.get(id).content]); }")
+    check(len(kids) == 1 and kids[0][1].startswith("Ciudad del Sol [📍](treedots://map/map1?ann="), f"ítems: {kids}")
+    check(await t.ev("() => document.querySelector('.MapPin-label').textContent") == "Ciudad del Sol", "la etiqueta no tomó el nombre")
+    pin_node = kids[0][0]
+    # clic derecho: color (el mismo que los resaltados de PDF, guardado como color del ítem)
+    await t.p.locator(".MapPin-icon").click(button="right")
+    await t.p.click(".PdfBar-color.c-blue")
+    await t.wait(150)
+    check(await t.ev(f"() => window.treedots.store.get('{pin_node}').color") == 5, "no cambió el color del ítem")
+    pin = await t.ev("() => getComputedStyle(document.querySelector('.MapPin')).getPropertyValue('--pin').trim()")
+    check(pin == "#4696ff", f"color del pin: {pin}")
+    # la posición es relativa a la imagen (el centro)
+    pos = await t.ev("() => JSON.parse(window.treedots.pdfPanel.anns[0].rects)[0]")
+    check(abs(pos[0] - 0.5) < 0.03 and abs(pos[1] - 0.5) < 0.03, f"posición: {pos}")
+    # zoom con la rueda: el marcador sigue en el mismo punto de la imagen
+    before = await t.p.locator(".MapPin-icon").bounding_box()
+    await t.p.mouse.move(cx + 50, cy + 30)
+    await t.p.mouse.wheel(0, -400)
+    await t.wait(150)
+    s = await t.ev("() => window.treedots.pdfPanel.s")
+    check(s > 0.5, f"no hizo zoom: {s}")
+    # clic en el marcador: va a su ítem
+    await t.p.locator(".MapPin-icon").click()
+    await t.wait(200)
+    check(await t.ev("() => window.treedots.outline.editing && window.treedots.outline.editing.id") == pin_node, "el clic en el marcador no fue al ítem")
+    await t.exit()
+    # el enlace 📍 centra el mapa en el marcador aunque esté cerrado
+    await t.ev("() => window.treedots.pdfPanel.close()")
+    await t.ev(f"() => window.treedots.openLink(window.treedots.store.get('{pin_node}').content.match(/\\((treedots:[^)]+)\\)/)[1])")
+    await t.p.wait_for_selector(".MapPin.is-flash", timeout=5000)
+    # borrar el ítem saca el marcador; Ctrl+Z lo trae
+    await t.ev(f"() => {{ const o = window.treedots.outline; o.op(() => o.store.remove('{pin_node}')); }}")
+    await t.wait(150)
+    check(await t.ev("() => document.querySelectorAll('.MapPin').length") == 0, "el marcador siguió después de borrar el ítem")
+    await t.ev("() => window.treedots.outline.undo()")
+    await t.wait(150)
+    check(await t.ev("() => document.querySelectorAll('.MapPin').length") == 1, "Ctrl+Z no trajo el marcador")
+
+
 @test
 async def modo_foco(t):
     await t.open(tree_doc())

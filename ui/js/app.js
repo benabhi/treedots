@@ -7,6 +7,7 @@ import { plain, extractTags, mdHeading, render } from './markup.js';
 import { drawMermaidIn } from './mermaid.js';
 import { openPalette, startAutoBackup, backupSettingsRows, toggleFocus, openJournal, quickCapture, exportHtml, printPdf, openWelcome, templateSettingsRows, useTemplate, removeTemplate, checkForUpdates, startUpdateChecks } from './features.js';
 import { openPdf, openPdfLink } from './pdf.js';
+import { openMapLink } from './map.js';
 import { h, showMenu, isMenuOpen, modal, confirmDialog, toast, tooltip, lightbox } from './ui.js';
 
 const isMac = navigator.platform.includes('Mac');
@@ -627,6 +628,7 @@ class App {
   /** Ctrl+clic en un enlace interno: lo muestra en la vista rápida. */
   peekLink(href) {
     if (href.startsWith('treedots://pdf/')) { openPdfLink(this, href); return true; }
+    if (href.startsWith('treedots://map/')) { openMapLink(this, href); return true; }
     const m = /^treedots:\/\/node\/([^?#\s]+)(?:\?doc=([^&#\s]+))?/.exec(href);
     if (m) { this.peekDoc(m[2] || (this.store && this.store.id), m[1]); return true; }
     const dm = /^treedots:\/\/doc\/([^?#\s]+)/.exec(href);
@@ -744,6 +746,7 @@ class App {
   openLink(href) {
     if (!href) return;
     if (href.startsWith('treedots://pdf/')) { openPdfLink(this, href); return; }
+    if (href.startsWith('treedots://map/')) { openMapLink(this, href); return; }
     const m = /^treedots:\/\/node\/([^?#\s]+)(?:\?doc=([^&#\s]+))?/.exec(href);
     if (m) {
       const nodeId = m[1];
@@ -1124,6 +1127,12 @@ class App {
       row('Resaltar', 'seleccionar texto → color', false),
       row('Recortar un área', 'Alt + arrastrar', false),
       row('Ir al ítem del resaltado', 'clic en el resaltado', false),
+      sec('Mapas'),
+      row('Anotar una imagen', 'menú del ítem → Anotar imagen como mapa', false),
+      row('Poner un marcador', 'doble clic en el mapa', false),
+      row('Mover el mapa / zoom', 'arrastrar / rueda', false),
+      row('Mover un marcador', 'arrastrarlo', false),
+      row('Color del marcador', 'clic derecho en el marcador', false),
       sec('Listas'),
       row('Ítem ↔ nota', 'Shift+↵'), row('Marcar completado', 'Ctrl+↵'), row('Expandir/colapsar todo', 'Ctrl+Shift+.'),
       row('Checkbox', 'Ctrl+Shift+C'), row('Lista numerada', 'Ctrl+Shift+X'), row('Seleccionar con anterior', 'Shift+↑'),

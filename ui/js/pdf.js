@@ -43,7 +43,7 @@ export function parsePdfLink(href) {
 const notesMap = (app) => app.settings.pdfNotes || {};
 
 /** Recuerda en qué ítem está el PDF: las notas se crean como hijos de ese ítem. */
-function rememberAnchor(app, fileId, anchor, name) {
+export function rememberAnchor(app, fileId, anchor, name) {
   const map = { ...notesMap(app) };
   const cur = map[fileId] || {};
   const next = { doc: anchor ? anchor.doc : cur.doc, node: anchor ? anchor.node : cur.node, name: name || cur.name };
@@ -69,6 +69,17 @@ export async function openPdf(app, fileId, name, { ann = null, page = null, anch
   await panel.load();
   panel.goTo({ ann, page });
   return panel;
+}
+
+/** Ítem que tiene el archivo (donde van las notas); si no está, el primero del documento que lo nombre. */
+export async function findAnchor(app, fileId) {
+  const info = notesMap(app)[fileId] || {};
+  if (info.doc && (!app.store || app.store.id !== info.doc) && app.docs.find(d => d.id === info.doc)) await app.openDoc(info.doc);
+  const s = app.store;
+  if (!s) return null;
+  if (info.node && s.get(info.node)) return info.node;
+  for (const n of s.nodes.values()) if ((n.content + n.note).includes('tdimg:' + fileId)) { rememberAnchor(app, fileId, { doc: s.id, node: n.id }); return n.id; }
+  return null;
 }
 
 /** Clic en un enlace treedots://pdf/…: abre el PDF en ese lugar sin cambiar el documento abierto. */
@@ -395,17 +406,7 @@ class PdfPanel {
     if (this.area) this.setArea(false);
   }
 
-  /** Busca el ítem que tiene el PDF (donde van las notas); si no está, el primero que lo nombre. */
-  async anchorNode() {
-    const app = this.app;
-    const info = notesMap(app)[this.fileId] || {};
-    if (info.doc && (!app.store || app.store.id !== info.doc) && app.docs.find(d => d.id === info.doc)) await app.openDoc(info.doc);
-    const s = app.store;
-    if (!s) return null;
-    if (info.node && s.get(info.node)) return info.node;
-    for (const n of s.nodes.values()) if ((n.content + n.note).includes('tdimg:' + this.fileId)) { rememberAnchor(app, this.fileId, { doc: s.id, node: n.id }); return n.id; }
-    return null;
-  }
+  anchorNode() { return findAnchor(this.app, this.fileId); }
 
   /** Crea el ítem (hijo del ítem del PDF) y guarda la anotación unida a él. */
   async addAnnotation(a, content) {

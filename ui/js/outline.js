@@ -7,6 +7,7 @@ import { h, place, showMenu, closeMenus, toast, lightbox, modal, promptDialog } 
 import { openDatePicker, closeDatePicker, isDatePickerOpen } from './datepicker.js';
 import { uid } from './store.js';
 import { openPdf } from './pdf.js';
+import { openMap } from './map.js';
 import { showHistory, toggleTemplate, isTemplate, templateItems, insertTemplate } from './features.js';
 
 const isMac = navigator.platform.includes('Mac');
@@ -594,6 +595,7 @@ export class Outline {
     this.editing = null;
     this.closeAutocomplete();
     this.hideFormatBar();
+    if (this.app.pdfPanel) this.app.pdfPanel.refreshSoon();
     if (save) {
       let text = getText(ed.el);
       // un ítem no termina ni empieza con líneas vacías (restos de saltos de línea colados)
@@ -1086,7 +1088,7 @@ export class Outline {
       btn('is-mark', 'Resaltado (Ctrl+U)', '<span>A</span>', () => this.wrapSelection('==')),
       btn('is-code', 'Código (Ctrl+`)', '&lt;/&gt;', () => this.wrapSelection('`')),
       btn('is-link', 'Enlace (Ctrl+K)', icons.link, () => { this.hideFormatBar(); this.addLink(); }));
-    document.getElementById('layer').append(this.formatBar);
+    document.body.append(this.formatBar); // fuera de #layer: ahí cuentan los popups abiertos (Esc)
     let t = null;
     document.addEventListener('selectionchange', () => { clearTimeout(t); t = setTimeout(() => this.updateFormatBar(), 80); });
     this.container.addEventListener('scroll', () => this.hideFormatBar(), { passive: true });
@@ -1386,7 +1388,8 @@ export class Outline {
     const rewrite = (fn) => this.setField([id], field, (n) => (n[field] || '').replace(tokenRe, fn));
     showMenu([
       isFile && kind === 'pdf' ? { label: 'Anotar', icon: 'filePdf', action: () => openPdf(this.app, fid, name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast('No se pudo abrir el PDF: ' + e)) } : null,
-      isFile && kind === 'pdf' ? '-' : null,
+      isFile && kind === 'image' ? { label: 'Anotar como mapa', icon: 'image', action: () => openMap(this.app, fid, name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast('No se pudo abrir el mapa: ' + e)) } : null,
+      isFile && (kind === 'pdf' || kind === 'image') ? '-' : null,
       embedded
         ? { label: isFile ? 'Mostrar como adjunto' : 'Mostrar como enlace', icon: isFile ? 'clip' : 'link', action: () => rewrite((m) => m.slice(1)) }
         : { label: 'Mostrar en la app', icon: 'video', disabled: kind === 'file', action: () => rewrite((m) => '!' + m) },
@@ -1640,6 +1643,12 @@ export class Outline {
       heads.append(h('span', { class: 'Menu-heading' + (n.heading === l ? ' is-on' : ''), html: `H<sub>${l}</sub>`, onclick: () => { closeMenus(); this.setField(ids, 'heading', x => (x.heading === l ? 0 : l)); } }));
     }
 
+    // primera imagen del ítem (para anotarla como mapa)
+    let mapImage = null;
+    for (const m of (n.content + '\n' + n.note).matchAll(/!?\[([^\]]*)\]\(tdimg:([^)\s]+)\)/g)) {
+      const kind = fileKind(m[1], /\.[a-z0-9]{2,5}$/i.test(m[1]) ? 'file' : 'image');
+      if (kind === 'image') { mapImage = { name: m[1], id: m[2] }; break; }
+    }
     const items = [
       hasKids ? (n.collapsed
         ? { label: 'Expandir', icon: 'plus', shortcut: sc('Ctrl+.'), action: () => this.toggleCollapse(id, false) }
@@ -1651,6 +1660,7 @@ export class Outline {
       { label: n.note ? 'Editar nota' : 'Agregar nota', icon: 'note', shortcut: 'Shift+↵', action: () => this.edit(id, 'note', 'end') },
       { label: 'Insertar archivo…', icon: 'clip', action: () => { this.edit(id, 'content', 'end'); this.pickFiles(); } },
       { label: 'Insertar video o audio desde enlace…', icon: 'video', action: () => this.insertMediaLink(id) },
+      mapImage ? { label: 'Anotar imagen como mapa', icon: 'image', action: () => openMap(this.app, mapImage.id, mapImage.name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast('No se pudo abrir el mapa: ' + e)) } : null,
       { label: 'Eliminar', icon: 'trash', shortcut: sc('Ctrl+Shift+⌫'), action: () => this.deleteItems(ids) },
       { label: 'Eliminar ítems completados', icon: 'trash', disabled: !hasKids, action: () => this.deleteChecked(id) },
       this.app.isBookmarked(id)

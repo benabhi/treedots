@@ -4,6 +4,16 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [1.2.0-mapa.1] - 2026-12-09
+
+Versión de prueba (se instala como "treedots dev", con sus datos aparte).
+
+### Agregado
+- Imagen como mapa: en el menú de un ítem con imagen, "Anotar imagen como mapa" la abre a la derecha con zoom (rueda) y arrastre.
+- Doble clic pone un marcador, que es un ítem hijo del ítem de la imagen (sus hijos son las notas del lugar). El marcador muestra el texto del ítem.
+- Clic en un marcador va a su ítem; el enlace 📍 del ítem centra el mapa en el marcador. Los marcadores se arrastran para moverlos.
+- El color del marcador es el color del ítem (los mismos de los resaltados de PDF); clic derecho en el marcador para elegirlo.
+
 ## [1.1.0] - 2026-12-09
 
 ### Agregado
