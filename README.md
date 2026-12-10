@@ -41,9 +41,18 @@
 - Plantillas: guardá un ítem como plantilla y escribí `/` en un ítem vacío para insertarla.
 - Historial por ítem: se guarda una versión al terminar de editar, y `Ctrl+S` guarda una a mano. Se recuperan desde el menú del bullet.
 
-**PDFs**
+**Libros: PDF y EPUB**
 - Elegí "Anotar" en el menú de un PDF: se ve a la derecha y las notas se agregan debajo del ítem que lo tiene.
 - Resaltá texto para crear un ítem con la cita y un enlace a la página, o recortá un área con Alt + arrastrar.
+- Buscar dentro del libro (`Ctrl+F` con el lector enfocado): contador, anterior y siguiente, distinguir mayúsculas y palabra entera. Las coincidencias se marcan en amarillo y la actual en naranja.
+- Pestaña "Citas": todos los resaltados ordenados por página (o capítulo), con filtro por color. Un clic lleva al lugar del libro y la flecha al ítem.
+- EPUB: elegí "Leer y anotar" en el menú de un `.epub` adjunto. Muestra los capítulos con índice, barra de avance y tamaño de letra, y recuerda dónde dejaste. Al resaltar se crea un ítem con la cita y un enlace al capítulo, igual que en los PDF.
+
+**Personajes, lugares y cronología**
+- Página de cada tag: clic en `@Gandalf` o `#Rivendel` abre una página con su descripción (la escribís vos), todas sus menciones agrupadas por documento con su contexto y su página del libro, filtros "Solo citas" y "Solo mis notas", y los tags que aparecen junto a él. `Alt+clic` filtra el documento como antes.
+- El panel de tags separa **Personas** (`@`) de **Temas y lugares** (`#`).
+- Fechas del libro: `!!(T.E. 3018)` se ve como un chip ⌛ (también desde el menú del ítem → "Fecha del libro…").
+- Cronología (`Ctrl+Shift+T`, el reloj de arena de la barra lateral, o clic en un chip): todas las fechas de todos los documentos en una línea de tiempo, con filtros por documento y por tag. El orden de las eras (por ejemplo `E.A., S.E., T.E., C.E.`) se define en Configuración → Libros. Sin eras, ordena por número.
 
 **Imágenes anotadas y mapas**
 - Elegí "Anotar imagen" en el menú del ítem: la imagen se abre a la derecha con zoom y arrastre.
@@ -64,7 +73,7 @@
 **Contenido enriquecido**
 - Markdown: títulos, negrita, itálica, tachado, ==resaltado==, código y enlaces.
 - Bloques de código con resaltado de sintaxis y un editor propio para pegar código cómodo.
-- Diagramas Mermaid dentro de bloques ` ```mermaid `.
+- Diagramas Mermaid dentro de bloques ` ```mermaid ` (en tonos azules, tanto en el tema claro como en el oscuro).
 - Imágenes, audio, video, PDF y cualquier archivo adjunto, guardados dentro de la base de datos.
 - Vista previa de un adjunto al pasar el mouse con `Ctrl` apretado.
 
@@ -88,7 +97,7 @@
 - 14 fuentes incluidas para elegir en Configuración, sans serif (Inter, Open Sans, Roboto, Lato…) y serif (Tinos, Merriweather, Lora, Libre Baskerville…).
 - Corrector ortográfico mientras editás (se puede desactivar).
 - Interfaz en inglés, español, portugués, alemán, francés e italiano. Por defecto usa el idioma del sistema.
-- Guía de bienvenida la primera vez que se abre (y siempre a mano desde el logo).
+- Guía de bienvenida: se crea sola la primera vez que se abre el programa (si la borrás, no vuelve; queda en Comandos → "Guía de bienvenida").
 
 ## Descargar
 
@@ -219,6 +228,8 @@ Abrí http://localhost:8765. En este modo los datos se guardan en el `localStora
 | Abrir documento | `Ctrl+O` |
 | Paleta de comandos | `Ctrl+Shift+P` (o `Ctrl+K` fuera del editor) |
 | Diario de hoy | `Ctrl+Shift+J` |
+| Cronología | `Ctrl+Shift+T` |
+| Buscar dentro del PDF o EPUB | `Ctrl+F` (con el lector enfocado) |
 | Anotador del documento | `Ctrl+Shift+N` |
 | Captura rápida (global) | `Ctrl+Alt+Espacio` |
 | Modo foco | `F11` |
@@ -242,7 +253,8 @@ Abrí http://localhost:8765. En este modo los datos se guardan en el `localStora
 | `[texto](https://…)` | enlace |
 | `[[` | enlace a otro ítem |
 | `!(2026-12-08)` | fecha |
-| `#tag`, `@persona` | etiquetas |
+| `#tag`, `@persona` | etiquetas (clic: su página) |
+| `!!(T.E. 3018)` | fecha del libro, para la cronología |
 | `![nombre](archivo)` | archivo visible en la app (imagen, audio, video, PDF) |
 | `[nombre](archivo)` | adjunto para abrir o guardar |
 
@@ -266,7 +278,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 cd src-tauri
 cargo test --lib
 
-# Batería de 103 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
+# Batería de 108 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
 pip install playwright pillow reportlab
 python tests/e2e/run.py              # todas
 python tests/e2e/run.py diario zoom  # solo las que contienen esas palabras
@@ -304,6 +316,10 @@ treedots/
 │   ├── js/outline.js     Editor del outline
 │   ├── js/features.js    Paleta, copias, historial, foco, plantillas, diario, captura, HTML/PDF
 │   ├── js/pdf.js         Visor y anotación de PDFs
+│   ├── js/epub.js        Lector y anotación de EPUB
+│   ├── js/reader.js      Búsqueda y lista de citas de los lectores
+│   ├── js/tagpage.js     Página de cada tag
+│   ├── js/chrono.js      Fechas del libro y cronología
 │   ├── js/map.js         Imágenes anotadas: zoom, marcadores, capas y filtros
 │   ├── js/draw.js        Dibujos y textos sobre imágenes
 │   ├── js/scratch.js     Anotador de cada documento

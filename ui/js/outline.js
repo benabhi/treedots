@@ -8,8 +8,10 @@ import { openDatePicker, closeDatePicker, isDatePickerOpen } from './datepicker.
 import { uid } from './store.js';
 import { openPdf } from './pdf.js';
 import { openMap } from './map.js';
+import { openEpub, isEpub } from './epub.js';
 import { showHistory, toggleTemplate, isTemplate, templateItems, insertTemplate } from './features.js';
 import { t as tr, locale } from './i18n.js';
+import { openChronology, setBookDate } from './chrono.js';
 
 const isMac = navigator.platform.includes('Mac');
 const mod = (e) => (isMac ? e.metaKey : e.ctrlKey);
@@ -390,15 +392,19 @@ export class Outline {
     const outer = h('div', { class: 'Node' + (kids.length ? ' has-children' : '') + (collapsed && kids.length ? ' is-collapsed' : '') + (n.checked ? ' is-checked' : ''), 'data-id': id });
     const self = h('div', { class: 'Node-self' + (level ? ` is-heading${level}` : '') + (isTemplate(this.app, id) ? ' is-template' : '') + (this.app.isBookmarked(id) ? ' is-bookmarked' : '') });
 
-    const controls = h('div', { class: 'Node-controls' },
-      h('span', { class: 'Node-controlButton', 'data-action': 'menu', html: icons.menu, title: tr('Opciones') }),
-      h('span', { class: 'Node-controlButton', 'data-action': 'zoom', html: icons.zoomIn, title: tr('Zoom') }));
+    // botones y casilla: copias de un molde (más rápido que armar el SVG en cada ítem)
+    const proto = this.proto || (this.proto = {
+      controls: h('div', { class: 'Node-controls' },
+        h('span', { class: 'Node-controlButton', 'data-action': 'menu', html: icons.menu, title: tr('Opciones') }),
+        h('span', { class: 'Node-controlButton', 'data-action': 'zoom', html: icons.zoomIn, title: tr('Zoom') })),
+      check: h('div', { class: 'Node-checkbox' }, h('span', { 'data-action': 'check', html: icons.check })),
+    });
     const num = this.numberFor(id);
-    const fmt = (t) => t ? new Date(t).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' }) : '?';
-    const bullet = h('a', { class: 'Node-bullet' + (num ? ' is-numbered' : ''), 'data-action': 'bullet', title: tr("Creado: {0} · Editado: {1}", fmt(n.created), fmt(n.modified)) });
+    // el título con las fechas se arma al pasar el mouse (bulletTitle)
+    const bullet = h('a', { class: 'Node-bullet' + (num ? ' is-numbered' : ''), 'data-action': 'bullet' });
     if (num) bullet.append(h('span', { text: num + '.' }));
-    self.append(controls, bullet);
-    if (n.checkbox) self.append(h('div', { class: 'Node-checkbox' }, h('span', { 'data-action': 'check', html: icons.check })));
+    self.append(proto.controls.cloneNode(true), bullet);
+    if (n.checkbox) self.append(proto.check.cloneNode(true));
 
     const cc = h('div', { class: 'Node-contentContainer' + (n.color ? ` has-color mod-color-label-${n.color}` : '') });
     const content = h('div', { class: 'Node-content' });
@@ -422,6 +428,16 @@ export class Outline {
     outer.append(childrenEl);
     this.nodeEls.set(id, outer);
     return outer;
+  }
+
+  /** Título del bullet (fechas de creación y edición), al pasar el mouse. */
+  bulletTitle(bullet) {
+    const nodeEl = bullet.closest('.Node');
+    const n = nodeEl && this.store && this.store.get(nodeEl.dataset.id);
+    if (!n) return;
+    const f = this.dateFmt || (this.dateFmt = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' }));
+    const fmt = (t) => t ? f.format(new Date(t)) : '?';
+    bullet.title = tr("Creado: {0} · Editado: {1}", fmt(n.created), fmt(n.modified));
   }
 
   /** Vuelve a dibujar un ítem (y su subárbol) en el lugar. */
@@ -1391,7 +1407,8 @@ export class Outline {
     showMenu([
       isFile && kind === 'pdf' ? { label: tr('Anotar'), icon: 'filePdf', action: () => openPdf(this.app, fid, name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast(tr('No se pudo abrir el PDF: ') + e)) } : null,
       isFile && kind === 'image' ? { label: tr('Anotar'), icon: 'image', action: () => openMap(this.app, fid, name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast(tr('No se pudo abrir el mapa: ') + e)) } : null,
-      isFile && (kind === 'pdf' || kind === 'image') ? '-' : null,
+      isFile && isEpub(name) ? { label: tr('Leer y anotar'), icon: 'journal', action: () => openEpub(this.app, fid, name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast(tr('No se pudo abrir el EPUB: ') + e)) } : null,
+      isFile && (kind === 'pdf' || kind === 'image' || isEpub(name)) ? '-' : null,
       embedded
         ? { label: isFile ? tr('Mostrar como adjunto') : tr('Mostrar como enlace'), icon: isFile ? 'clip' : 'link', action: () => rewrite((m) => m.slice(1)) }
         : { label: tr('Mostrar en la app'), icon: 'video', disabled: kind === 'file', action: () => rewrite((m) => '!' + m) },
@@ -1668,6 +1685,7 @@ export class Outline {
       this.app.isBookmarked(id)
         ? { label: tr('Quitar de marcadores'), icon: 'star', action: () => this.app.removeBookmark(id) }
         : { label: tr('Agregar a marcadores'), icon: 'star', action: () => this.app.addBookmark(this.store.id, id) },
+      { label: tr('Fecha del libro…'), icon: 'hourglass', action: () => setBookDate(this, id) },
       { label: tr('Pasar a documento nuevo'), icon: 'doc', action: () => this.app.itemToNewDoc(id) },
       { label: tr('Historial…'), icon: 'refs', action: () => showHistory(this.app, id) },
       { label: isTemplate(this.app, id) ? tr('Quitar de plantillas') : tr('Guardar como plantilla'), icon: 'copy', action: () => toggleTemplate(this.app, id) },
@@ -1821,6 +1839,7 @@ export class Outline {
       // Clicks en elementos interactivos del texto dibujado
       if (t.closest('.node-link')) { e.preventDefault(); return; }
       if (t.closest('.node-tag')) { e.preventDefault(); return; }
+      if (t.closest('.node-bookdate')) { e.preventDefault(); return; }
       if (t.closest('.node-time')) { e.preventDefault(); return; }
       if (t.closest('.node-image')) { e.preventDefault(); return; }
       // audio y video: dejar que funcionen sus controles, sin entrar a editar
@@ -1877,6 +1896,7 @@ export class Outline {
     document.addEventListener('keyup', (e) => { if (e.key === 'Control' || e.key === 'Meta') this.hideFilePreview(); });
     window.addEventListener('blur', () => this.hideFilePreview());
 
+    doc.addEventListener('mouseover', (e) => { const b = e.target.closest && e.target.closest('.Node-bullet'); if (b) this.bulletTitle(b); });
     doc.addEventListener('click', (e) => {
       const t = e.target;
       const nodeEl = t.closest('.Node');
@@ -1885,7 +1905,10 @@ export class Outline {
       const link = t.closest('.node-link');
       if (link) { if ((e.ctrlKey || e.metaKey) && this.app.peekLink(link.dataset.href || '')) return; this.app.openLink(link.dataset.href); return; }
       const tag = t.closest('.node-tag');
-      if (tag) { this.openSearch(tag.dataset.tag); return; }
+      // clic: página del tag; Alt+clic: filtrar este documento
+      if (tag) { if (e.altKey) this.openSearch(tag.dataset.tag); else this.app.openTagPage(tag.dataset.tag); return; }
+      const bd = t.closest('.node-bookdate');
+      if (bd) { openChronology(this.app, bd.dataset.bd); return; }
       const time = t.closest('.node-time');
       if (time) { this.editDateToken(id, t.closest('.Node-renderedNote') ? 'note' : 'content', time.dataset.date); return; }
       const img = t.closest('.node-image');

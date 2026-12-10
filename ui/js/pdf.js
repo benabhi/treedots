@@ -7,6 +7,7 @@ import { h, toast } from './ui.js';
 import { uid } from './store.js';
 import { icons } from './icons.js';
 import { t as tr } from './i18n.js';
+import { FindBar, findAll, renderCitas, citaLabel } from './reader.js';
 
 // [clave, nombre, color de etiqueta del ítem (1-6)]
 export const PDF_COLORS = [
@@ -101,16 +102,31 @@ class PdfPanel {
     this.pageInfo = h('span', { class: 'PdfPanel-page' });
     const btn = (icon, title, fn, text) => h('button', { class: 'PdfPanel-btn', title, onclick: fn, html: (icons[icon] || '') + (text ? `<span>${text}</span>` : '') });
     this.areaBtn = btn('image', tr('Recortar un área como imagen (o Alt + arrastrar)'), () => this.setArea(!this.area), tr('Recortar'));
-    this.body = h('div', { class: 'PdfPanel-pages' });
+    this.body = h('div', { class: 'PdfPanel-pages', tabIndex: -1 });
+    // buscar dentro del PDF (Ctrl+F con el PDF enfocado)
+    this.findBar = new FindBar({ onSearch: (q, o) => this.search(q, o), onMove: (d) => this.findMove(d), onClose: () => this.body.focus() });
+    // pestañas: las páginas o la lista de citas
+    this.citasHidden = new Set();
+    this.citas = h('div', { class: 'Citas u-hidden' });
+    this.tabPages = h('span', { class: 'ReaderTabs-tab is-active', text: tr('Páginas'), onclick: () => this.showTab('pages') });
+    this.tabCitas = h('span', { class: 'ReaderTabs-tab', text: tr('Citas'), onclick: () => this.showTab('citas') });
     this.el = h('aside', { class: 'PdfPanel' },
       h('div', { class: 'PdfPanel-resizer', title: tr('Arrastrá para cambiar el ancho') }),
       h('div', { class: 'PdfPanel-header' }, this.title, this.pageInfo,
         h('span', { class: 'PdfPanel-tools' },
+          btn('search', tr('Buscar en el PDF (Ctrl+F)'), () => this.openFind()),
           btn('', tr('Alejar'), () => this.setZoom(this.zoom / 1.15), '−'),
           btn('', tr('Acercar'), () => this.setZoom(this.zoom * 1.15), '+'),
           this.areaBtn,
           h('span', { class: 'PdfPanel-close', text: '×', title: tr('Cerrar el PDF (Esc)'), onclick: () => this.close() }))),
-      this.body);
+      h('div', { class: 'ReaderTabs' }, this.tabPages, this.tabCitas),
+      this.findBar.el,
+      this.body, this.citas);
+    this.el.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); this.openFind(); }
+      else if (e.key === 'Escape' && this.findBar.isOpen) { e.preventDefault(); e.stopPropagation(); this.findBar.close(); }
+    });
+    this.body.addEventListener('mousedown', () => { if (!this.body.contains(document.activeElement)) this.body.focus({ preventScroll: true }); });
     this.el.style.width = Math.max(320, Math.min(window.innerWidth - 360, s.pdfWidth || Math.round(window.innerWidth * 0.48))) + 'px';
     document.getElementById('app').append(this.el);
     document.body.classList.add('has-pdf');
@@ -151,6 +167,7 @@ class PdfPanel {
     this.layout();
     this.pages.forEach(p => this.observer.observe(p.el));
     this.updatePageInfo();
+    this.updateCitas();
   }
 
   scale() { return ((this.body.clientWidth || 600) - 28) / this.baseSize.width * this.zoom; }
@@ -204,6 +221,7 @@ class PdfPanel {
       p.hl = hl;
       p.rendered = sc;
       this.drawHighlights(p);
+      this.drawFind(p);
       if (this.pendingFlash && this.pendingFlash.page === n) { const f = this.pendingFlash; this.pendingFlash = null; this.flash(f.ann); }
     } catch (e) {
       if (!(e && e.name === 'RenderingCancelledException')) console.warn('pdf:', e);
@@ -237,7 +255,157 @@ class PdfPanel {
     }
   }
 
-  refresh() { for (const p of this.pages) this.drawHighlights(p); }
+  refresh() { for (const p of this.pages) this.drawHighlights(p); this.updateCitas(); }
+
+  // ---------------- Buscar dentro del PDF ----------------
+
+  openFind() {
+    if (this.tab !== 'pages') this.showTab('pages');
+    const sel = window.getSelection();
+    const pre = sel && !sel.isCollapsed && this.body.contains(sel.anchorNode) ? sel.toString().trim().slice(0, 80) : '';
+    this.findBar.open(pre);
+  }
+
+  /** Texto de una página y dónde empieza cada trozo (para ubicar las coincidencias en la capa de texto). */
+  async pageText(n) {
+    this.texts = this.texts || [];
+    if (this.texts[n]) return this.texts[n];
+    const page = await this.doc.getPage(n);
+    const tc = await page.getTextContent();
+    let text = '';
+    const items = [];
+    for (const it of tc.items) {
+      if (typeof it.str !== 'string') continue;
+      if (it.str) { items.push({ start: text.length, str: it.str }); text += it.str; }
+      if (it.hasEOL && text && !/\s$/.test(text)) text += ' ';
+    }
+    return (this.texts[n] = { text, items });
+  }
+
+  async search(q, opts) {
+    const token = (this.findToken = (this.findToken || 0) + 1);
+    this.find = { q, opts, matches: [], cur: 0 };
+    this.pages.forEach(p => this.drawFind(p));
+    if (!q) { this.findBar.setCount(0, 0); return; }
+    const startPage = this.currentPage();
+    let first = true;
+    for (let n = 1; n <= this.pages.length; n++) {
+      const t = await this.pageText(n);
+      if (token !== this.findToken) return;
+      for (const [s, e] of findAll(t.text, q, opts)) this.find.matches.push({ page: n, s, e });
+      if (this.find.matches.length && first) {
+        // ir a la primera desde la página actual en cuanto aparece
+        const i = this.find.matches.findIndex(m => m.page >= startPage);
+        if (i >= 0) { first = false; this.find.cur = i; this.showMatch(); }
+      }
+      if (n % 20 === 0) this.findBar.setCount(this.find.cur, this.find.matches.length, true);
+    }
+    if (first && this.find.matches.length) { this.find.cur = 0; this.showMatch(); }
+    this.findBar.setCount(this.find.cur, this.find.matches.length);
+    this.pages.forEach(p => this.drawFind(p));
+  }
+
+  findMove(d) {
+    const f = this.find;
+    if (!f || !f.matches.length) return;
+    f.cur = (f.cur + d + f.matches.length) % f.matches.length;
+    this.showMatch();
+    this.findBar.setCount(f.cur, f.matches.length);
+  }
+
+  currentPage() {
+    const top = this.body.getBoundingClientRect().top + 40;
+    let cur = 1;
+    for (const p of this.pages) { if (p.el.getBoundingClientRect().top <= top) cur = p.n; else break; }
+    return cur;
+  }
+
+  showMatch() {
+    const f = this.find, m = f && f.matches[f.cur];
+    if (!m) return;
+    const p = this.pages[m.page - 1];
+    this.pages.forEach(x => { if (x.findEl) this.drawFind(x); });
+    if (p.rendered > 0) { this.drawFind(p); this.scrollToCurrent(p); }
+    else { this.body.scrollTop = p.el.offsetTop - this.body.offsetTop - 8; this.pendingFind = m.page; }
+  }
+
+  scrollToCurrent(p) {
+    const cur = p.findEl && p.findEl.querySelector('.PdfFind-hit.is-current');
+    if (!cur) return;
+    const b = this.body.getBoundingClientRect(), r = cur.getBoundingClientRect();
+    if (r.top < b.top + 30 || r.bottom > b.bottom - 30) this.body.scrollTop += r.top - b.top - b.height / 3;
+  }
+
+  /** Marca las coincidencias de la página (usa la capa de texto para saber dónde están). */
+  drawFind(p) {
+    if (p.findEl) { p.findEl.remove(); p.findEl = null; }
+    const f = this.find;
+    if (!f || !f.q || !p.rendered || p.rendered < 0 || !this.texts || !this.texts[p.n]) return;
+    const ms = f.matches.map((m, i) => ({ ...m, i })).filter(m => m.page === p.n);
+    if (!ms.length) return;
+    const t = this.texts[p.n];
+    // los spans de la capa de texto van en el mismo orden que los trozos no vacíos
+    const spans = [...p.el.querySelectorAll('.textLayer span')].filter(sp => sp.firstChild && sp.firstChild.nodeType === 3 && sp.childNodes.length === 1);
+    const map = [];
+    let j = 0;
+    for (const it of t.items) {
+      while (j < spans.length && spans[j].textContent !== it.str) j++;
+      map.push(j < spans.length ? spans[j++] : null);
+    }
+    const pr = p.el.getBoundingClientRect();
+    const layer = h('div', { class: 'PdfFind' });
+    for (const m of ms) {
+      t.items.forEach((it, k) => {
+        const a = Math.max(m.s, it.start), b = Math.min(m.e, it.start + it.str.length);
+        const sp = map[k];
+        if (a >= b || !sp) return;
+        const r = document.createRange();
+        r.setStart(sp.firstChild, a - it.start); r.setEnd(sp.firstChild, b - it.start);
+        for (const rr of r.getClientRects()) {
+          layer.append(h('div', { class: 'PdfFind-hit' + (m.i === f.cur ? ' is-current' : ''), style: {
+            left: ((rr.left - pr.left) / pr.width * 100) + '%', top: ((rr.top - pr.top) / pr.height * 100) + '%',
+            width: (rr.width / pr.width * 100) + '%', height: (rr.height / pr.height * 100) + '%' } }));
+        }
+      });
+    }
+    p.el.append(layer);
+    p.findEl = layer;
+    if (this.pendingFind === p.n) { this.pendingFind = null; this.scrollToCurrent(p); }
+  }
+
+  // ---------------- Citas por página ----------------
+
+  showTab(tab) {
+    this.tab = tab;
+    this.tabPages.classList.toggle('is-active', tab === 'pages');
+    this.tabCitas.classList.toggle('is-active', tab === 'citas');
+    this.body.classList.toggle('u-hidden', tab !== 'pages');
+    this.citas.classList.toggle('u-hidden', tab !== 'citas');
+    if (tab === 'citas') { this.findBar.close(); this.updateCitas(); }
+    else this.layout();
+  }
+
+  updateCitas() {
+    const anns = this.visibleAnns();
+    this.tabCitas.textContent = anns.length ? tr('Citas ({0})', anns.length) : tr('Citas');
+    if (this.tab !== 'citas') return;
+    const items = anns.map((a) => {
+      const st = this.app.stores && this.app.stores.get(a.doc_id);
+      const n = st && st.get(a.node_id);
+      let y = 0; try { y = JSON.parse(a.rects)[0][1]; } catch { /* nada */ }
+      const label = a.kind === 'area' ? tr('Recorte') : (n ? citaLabel(n.content) : '') || a.text;
+      const kids = n && st.children ? st.children(n.id).length : 0;
+      return { id: a.id, group: a.page, groupLabel: tr('Página {0}', a.page), order: y, color: a.color || 'yellow', kind: a.kind, label,
+        sub: a.kind === 'area' ? tr('Imagen') : (kids ? tr('{0} notas debajo', kids) : (n && n.note ? citaLabel(n.note).slice(0, 90) : '')), doc: a.doc_id, node: a.node_id };
+    });
+    renderCitas(this.citas, items, {
+      colors: PDF_COLORS, hidden: this.citasHidden,
+      empty: anns.length ? tr('No hay citas con estos colores.') : tr('Todavía no hay citas. Seleccioná texto en el PDF y elegí un color.'),
+      onToggle: (c) => { this.citasHidden.has(c) ? this.citasHidden.delete(c) : this.citasHidden.add(c); this.updateCitas(); },
+      onPick: (it) => { this.showTab('pages'); requestAnimationFrame(() => this.goTo({ ann: it.id })); },
+      onOpen: (it) => this.app.goTo(it.doc, it.node),
+    });
+  }
 
   refreshSoon() {
     clearTimeout(this.refreshTimer);
@@ -428,6 +596,7 @@ class PdfPanel {
     this.anns.push(ann);
     await api.savePdfAnnotation(ann).catch(e => toast(tr('No se pudo guardar el resaltado: ') + e));
     this.drawHighlights(this.pages[a.page - 1]);
+    this.updateCitas();
     const el = out.selfOf(node.id);
     if (el) { el.scrollIntoView({ block: 'nearest' }); el.animate([{ background: 'var(--select)' }, { background: 'transparent' }], { duration: 1000 }); }
   }

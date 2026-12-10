@@ -7,7 +7,10 @@ import { plain, extractTags, mdHeading, render } from './markup.js';
 import { drawMermaidIn } from './mermaid.js';
 import { openPalette, runBackup, startAutoBackup, backupSettingsRows, toggleFocus, openJournal, quickCapture, exportHtml, printPdf, openWelcome, templateSettingsRows, useTemplate, removeTemplate, checkForUpdates, startUpdateChecks } from './features.js';
 import { openPdf, openPdfLink } from './pdf.js';
+import { openTagPage, closePage } from './tagpage.js';
+import { openChronology, editEras } from './chrono.js';
 import { openMapLink } from './map.js';
+import { openEpubLink } from './epub.js';
 import { Scratch } from './scratch.js';
 import { ensureUnlocked, securityRows } from './security.js';
 import { parseQuery, hasFilters, baseQuery, matches, FILTER_HELP, FILTER_HELP_EN } from './search.js';
@@ -164,9 +167,8 @@ class App {
       return b;
     };
     this.ribbonButtons = {};
-    const brand = btn('logo', tr('treedots · Guía de bienvenida'), () => openWelcome(this), null);
-    brand.classList.add('RibbonBrand');
-    top.append(brand,
+    // sin logo: ya está en la barra de la ventana. La guía se crea sola en el primer inicio (y sigue en Comandos)
+    top.append(
       btn('files', tr('Archivos (Ctrl+Shift+F)'), () => this.togglePane('files'), 'files'),
       btn('star', tr('Marcadores (Ctrl+Shift+B)'), () => this.togglePane('bookmarks'), 'bookmarks'),
       btn('tag', tr('Tags'), () => this.togglePane('tags'), 'tags'),
@@ -174,6 +176,7 @@ class App {
       btn('template', tr('Plantillas'), () => this.togglePane('templates'), 'templates'),
       btn('search', tr('Buscar en todos los documentos (Ctrl+Shift+O)'), () => this.itemFinder(''), null),
       btn('journal', tr('Diario: hoy (Ctrl+Shift+J)'), () => openJournal(this), null),
+      btn('hourglass', tr('Cronología (Ctrl+Shift+T)'), () => openChronology(this), null),
       btn('command', tr('Comandos (Ctrl+Shift+P)'), () => openPalette(this), null),
     );
     bottom.append(
@@ -414,6 +417,8 @@ class App {
       const next = this.docs.find(x => x.kind === 'doc');
       if (next) await this.openDoc(next.id); else this.showEmpty();
     }
+    this.tagCache = null;
+    if (this.settings.paneOpen && this.settings.pane === 'tags') this.renderTags();
     this.settings.bookmarks = (this.settings.bookmarks || []).filter(b => this.docs.some(x => x.id === b.doc));
     this.setSetting('bookmarks', this.settings.bookmarks);
     this.renderPane();
@@ -536,7 +541,8 @@ class App {
     }
     // fusionar con los tags del documento actual (cambios recientes sin guardar)
     const merged = new Map(this.tagCache.map);
-    if (this.outline) {
+    // solo si el documento abierto sigue existiendo (al borrar el último, el esquema queda con el viejo)
+    if (this.outline && this.store && this.outline.store === this.store && this.docs.some(d => d.id === this.store.id)) {
       const local = this.outline.collectTags(new Map());
       for (const [k, v] of local) if (!merged.has(k)) merged.set(k, v);
     }
@@ -550,12 +556,21 @@ class App {
     const tags = await this.allTags(true);
     const list = [...tags.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es'));
     if (!list.length) { c.append(h('div', { class: 'PaneEmpty', text: tr('Todavía no hay tags. Escribí #algo o @alguien en un ítem.') })); return; }
-    for (const [t, n] of list) {
-      const row = h('div', { class: 'TagItem' }, h('span', { text: t }), h('span', { class: 'TagItem-count', text: n }));
-      row.addEventListener('click', () => this.itemFinder(t));
-      c.append(row);
+    // @personas por un lado, #temas y lugares por otro
+    for (const [title, pre] of [[tr('Personas'), '@'], [tr('Temas y lugares'), '#']]) {
+      const part = list.filter(([t]) => t[0] === pre);
+      if (!part.length) continue;
+      c.append(h('div', { class: 'TagGroup', text: title }));
+      for (const [t, n] of part) {
+        const row = h('div', { class: 'TagItem', 'data-tag': t, title: tr('Abrir la página del tag') }, h('span', { text: t }), h('span', { class: 'TagItem-count', text: n }));
+        row.addEventListener('click', () => this.openTagPage(t));
+        c.append(row);
+      }
     }
   }
+
+  openTagPage(tag) { return openTagPage(this, tag); }
+  openChronology(at) { return openChronology(this, at); }
 
   // ---------------- Índice (cabeceras del documento) ----------------
 
@@ -712,6 +727,7 @@ class App {
   async openDoc(id, { zoom = undefined } = {}) {
     const d = this.docs.find(x => x.id === id);
     if (!d || d.kind !== 'doc') return;
+    closePage(this, false);
     if (this.store) await this.store.flush();
     let store = this.stores.get(id);
     if (!store) {
@@ -760,6 +776,7 @@ class App {
   }
 
   async goTo(docId, nodeId, { zoom = false } = {}) {
+    closePage(this, false);
     if (!this.store || this.store.id !== docId) await this.openDoc(docId, { zoom: null });
     const s = this.store;
     if (!s || s.id !== docId) return;
@@ -781,6 +798,7 @@ class App {
     if (!href) return;
     if (href.startsWith('treedots://pdf/')) { openPdfLink(this, href); return; }
     if (href.startsWith('treedots://map/')) { openMapLink(this, href); return; }
+    if (href.startsWith('treedots://epub/')) { openEpubLink(this, href); return; }
     const m = /^treedots:\/\/node\/([^?#\s]+)(?:\?doc=([^&#\s]+))?/.exec(href);
     if (m) {
       const nodeId = m[1];
@@ -1243,6 +1261,9 @@ class App {
       h('div', { class: 'Settings-section', text: tr('Edición') }),
       row(tr('Barra de formato'), onOff('formatBar'), tr('Al seleccionar texto aparece una barra con negrita, itálica, tachado, resaltado, código y enlace')),
       row(tr('Hilo de bullets'), onOff('threading', () => { this.applyAppearance(); this.outline.scheduleThread(); }), tr('Resalta la línea desde los ítems padre hasta el ítem activo')),
+      h('div', { class: 'Settings-section', text: tr('Libros') }),
+      row(tr('Eras de la cronología'), h('button', { class: 'Btn', text: this.settings.bookEras ? tr('Cambiar…') : tr('Definir…'), onclick: async () => { if (await editEras(this)) this.openSettingsAgain(); } }),
+        this.settings.bookEras ? this.settings.bookEras : tr('Para ordenar fechas como !!(T.E. 3018): de la más antigua a la más nueva. Sin eras se ordena por número.')),
       h('div', { class: 'Settings-section', text: tr('Plantillas') }),
       ...templateSettingsRows(this, row),
       h('div', { class: 'Settings-section', text: tr('Copias de seguridad') }),
@@ -1280,6 +1301,7 @@ class App {
       h('h3', { text: tr('Disparadores') }),
       row(tr('Autocompletar tag'), '@ o #'),
       row(tr('Elegir fecha'), '!'),
+      row(tr('Fecha del libro'), '!!(T.E. 3018)'),
       row(tr('Enlace a otro ítem'), '[['),
       h('h3', { text: tr('Formato') }),
       row(tr('**Negrita**'), '<b>' + tr('negrita') + '</b>', false),
@@ -1302,7 +1324,7 @@ class App {
       sec(tr('General')),
       row(tr('Mostrar ayuda'), 'Ctrl+/'), row(tr('Configuración'), 'Ctrl+,'), row(tr('Panel de archivos'), 'Ctrl+Shift+F'),
       row(tr('Panel de marcadores'), 'Ctrl+Shift+B'), row(tr('Índice del documento'), 'Ctrl+Shift+I'), row(tr('Vista rápida de un documento'), 'Ctrl+clic'),
-      row(tr('Comandos'), 'Ctrl+Shift+P'), row(tr('Diario: hoy'), 'Ctrl+Shift+J'), row(tr('Modo foco'), 'F11'), row(tr('Captura rápida (global)'), 'Ctrl+Alt+Espacio'), row(tr('Usar una plantilla'), tr('/ en ítem vacío')), row(tr('Guardar versión del ítem'), 'Ctrl+S'), row(tr('Tema claro/oscuro'), 'Ctrl+Shift+D'),
+      row(tr('Comandos'), 'Ctrl+Shift+P'), row(tr('Diario: hoy'), 'Ctrl+Shift+J'), row(tr('Cronología'), 'Ctrl+Shift+T'), row(tr('Modo foco'), 'F11'), row(tr('Captura rápida (global)'), 'Ctrl+Alt+Espacio'), row(tr('Usar una plantilla'), tr('/ en ítem vacío')), row(tr('Guardar versión del ítem'), 'Ctrl+S'), row(tr('Tema claro/oscuro'), 'Ctrl+Shift+D'),
       row(tr('Acercar / alejar'), 'Ctrl + / Ctrl -'), row(tr('Zoom normal'), 'Ctrl+0'),
       sec(tr('PDF')),
       row(tr('Anotar un PDF'), tr('menú del PDF → Anotar'), false),
@@ -1378,6 +1400,7 @@ class App {
       if (ctrl && e.shiftKey && key === 'p') { e.preventDefault(); openPalette(this); return; }
       if (ctrl && !e.shiftKey && key === 'k' && !inEditor) { e.preventDefault(); openPalette(this); return; }
       if (ctrl && e.shiftKey && key === 'j') { e.preventDefault(); openJournal(this); return; }
+      if (ctrl && e.shiftKey && key === 't') { e.preventDefault(); openChronology(this); return; }
       if (ctrl && e.shiftKey && key === 'n') { e.preventDefault(); this.scratch.toggle(); return; }
       if (key === 'F11') { e.preventDefault(); toggleFocus(this); return; }
       if (ctrl && e.altKey && e.code === 'Space' && !isTauri) { e.preventDefault(); quickCapture(this); return; }

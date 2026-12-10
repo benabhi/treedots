@@ -4,6 +4,24 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [1.1.0] - sin publicar (prueba: treedots dev)
+
+### Agregado
+- Buscar dentro del PDF (`Ctrl+F` con el PDF enfocado): contador, anterior/siguiente, distinguir mayúsculas y palabra entera; la coincidencia actual en naranja.
+- Pestaña "Citas" en el lector: resaltados ordenados por página, filtro por color, clic para ir al lugar y botón para ir al ítem.
+- Lector de EPUB ("Leer y anotar" en el menú del archivo): capítulos con índice, barra de avance, tamaño de letra, recuerda dónde quedaste, búsqueda en todo el libro, citas por capítulo y resaltados que crean un ítem con enlace `treedots://epub/…`.
+- Página de cada tag: descripción propia, menciones agrupadas por documento con contexto y página, filtros "Solo citas" / "Solo mis notas" y tags relacionados. `Alt+clic` en un tag filtra el documento como antes.
+- Panel de tags dividido en Personas (`@`) y Temas y lugares (`#`).
+- Fechas del libro `!!(T.E. 3018)` (también desde el menú del ítem) y Cronología (`Ctrl+Shift+T`, ícono de reloj de arena o clic en la fecha) con filtros por documento y tag; orden de las eras en Configuración → Libros.
+
+### Cambiado
+- Rendimiento con documentos grandes (10.000 ítems): abrir 3,3 s → 1,7 s, salir del zoom 2,7 s → 1,0 s, expandir todo 2,8 s → 0,9 s, panel de índice 2,6 s → 0,4 s. Sin quitar nada: el título del punto con las fechas se arma al pasar el mouse.
+- Mermaid en el tema oscuro usa tonos azules como en el claro.
+- La barra lateral ya no tiene el logo; la guía de bienvenida se crea en el primer inicio y sigue en Comandos.
+
+### Corregido
+- Al borrar el último documento sus tags quedaban en el panel.
+
 ## [1.0.0] - 2026-12-09
 
 Primera versión pública.

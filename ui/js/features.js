@@ -56,6 +56,7 @@ function commands(app) {
     { label: tr('Buscar en todos los documentos…'), key: 'Ctrl+Shift+O', run: () => app.itemFinder('') },
     { label: tr('Buscar en este documento'), key: 'Ctrl+F', when: has, run: () => out.openSearch() },
     { label: tr('Diario: ir a hoy'), key: 'Ctrl+Shift+J', run: () => openJournal(app) },
+    { label: tr('Cronología'), key: 'Ctrl+Shift+T', run: () => app.openChronology() },
     { label: tr('Captura rápida'), key: 'Ctrl+Alt+Espacio', run: () => quickCapture(app) },
     { label: tr('Guía de bienvenida'), run: () => openWelcome(app) },
     { label: tr('Modo foco'), key: 'F11', run: () => toggleFocus(app) },
@@ -684,7 +685,7 @@ export const WELCOME_TITLE = tr('Bienvenida a treedots');
 
 // [texto, nota, hijos, extras]
 const WELCOME = [
-  [tr('treedots es un outliner rápido, local y sin cuentas'), tr('Esta guía es un documento común: editala o borrala. Si la necesitás de nuevo, está en el logo de arriba a la izquierda.'), [
+  [tr('treedots es un outliner rápido, local y sin cuentas'), tr('Esta guía es un documento común: editala o borrala. Si la necesitás de nuevo, está en Comandos (Ctrl+Shift+P) → Guía de bienvenida.'), [
     [tr('Cada línea es un **ítem**. Los ítems se anidan sin límite.')],
     [tr('Probá acá: hacé clic al final de esta línea y apretá Enter'), '', [], { checkbox: true }],
   ]],

@@ -23,6 +23,7 @@ const TOKEN_SRC = [
   /\b((?:https?:\/\/|www\.)[^\s<>()]*[^\s<>().,;:!?'"])/.source, // 15 URL suelta
   /(^|[\s(\[,;])([#@][\p{L}\p{N}_][\p{L}\p{N}_\-.\/]*[\p{L}\p{N}_])/.source, // 16,17 tag (2+ chars)
   /(^|[\s(\[,;])([#@][\p{L}\p{N}_])(?![\p{L}\p{N}_])/.source,    // 18,19 tag de 1 char
+  /!!\(([^()\n]{1,40}\d[^()\n]{0,40})\)/.source,                   // 20 fecha del libro !!(T.E. 3018)
 ].join('|');
 
 // ---------------- Archivos y medios ----------------
@@ -137,6 +138,8 @@ export function render(text, ctx = {}, depth = 0) {
       const pre = m[16] ?? m[18];
       const tag = m[17] ?? m[19];
       html = esc(pre) + `<span class="node-tag" data-tag="${esc(tag.toLowerCase())}">${esc(tag)}</span>`;
+    } else if (m[20] !== undefined) {
+      html = `<span class="node-bookdate" data-bd="${esc(m[20].trim())}" title="${esc(tr('Ver en la cronología'))}">⌛ ${esc(m[20].trim())}</span>`;
     }
     if (html === null) continue;
     out += esc(text.slice(last, start)) + html;
@@ -170,6 +173,7 @@ export function plain(text) {
     .replace(/```[^\n`]*\n?([\s\S]*?)```/g, '$1')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/!!\(([^()\n]*\d[^()\n]*)\)/g, '$1')
     .replace(/\*\*|__|~~|==|`/g, '')
     .replace(/!\((\d{4}-\d{2}-\d{2}[^)]*)\)/g, (_, d) => { const p = parseDateToken(d); return p ? formatDate(p) : d; });
 }

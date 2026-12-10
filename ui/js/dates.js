@@ -35,11 +35,13 @@ export function parseDateToken(tok) {
   return a;
 }
 
+let dateFmt = null; // crear el formateador es caro: uno solo
+
 function fmtOne(p) {
   const d = p.date;
   let s = lang === 'es'
     ? `${DOW[d.getDay()]}, ${d.getDate()} de ${MONTHS[d.getMonth()]} ${d.getFullYear()}`
-    : new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+    : (dateFmt || (dateFmt = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }))).format(d);
   if (p.time) s += ` ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   return s;
 }

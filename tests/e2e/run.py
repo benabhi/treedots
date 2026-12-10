@@ -481,12 +481,118 @@ async def tags_se_dibujan_y_se_listan(t):
 
 
 @test
+async def borrar_ultimo_documento_limpia_tags(t):
+    await t.open(simple_doc("algo #ideas @persona"))
+    await t.ev("() => window.treedots.togglePane('tags')")
+    await t.wait(150)
+    await t.ev("() => { window.treedots.deleteDoc(window.treedots.docs[0]); }")
+    await t.wait(150)
+    await t.p.click(".Modal .Btn.is-danger, .Modal button:has-text('Eliminar')")
+    await t.wait(300)
+    n = await t.ev("() => document.querySelectorAll('.TagItem').length")
+    check(n == 0, f"quedaron {n} tags después de borrar el único documento")
+
+
+@test
 async def clic_en_tag_filtra(t):
     await t.open(simple_doc("a #x", "b", "c #x"))
-    await t.p.locator(".node-tag").first.click()
+    await t.p.locator(".node-tag").first.click(modifiers=["Alt"])
     await t.wait(300)
     vis = await t.items()
     check(vis == ["a #x", "c #x"], f"filtro por tag: {vis}")
+
+
+@test
+async def pagina_de_tag(t):
+    data = simple_doc("El Concilio [p. 12](treedots://pdf/f1?ann=a1&page=12) @gandalf", "otra cosa", title="Libro")
+    data["nodes"]["c0"] = node("c0", "d1", "n0", 1, "mi nota: @gandalf sabe más #rivendel")
+    data["docs"].append(doc("d2", "Diario"))
+    data["nodes"]["x0"] = node("x0", "d2", "d2", 1, "Releí sobre @Gandalf hoy")
+    await t.open(data)
+    await t.ev("() => window.treedots.togglePane('tags')")
+    await t.wait(200)
+    groups = await t.ev("() => [...document.querySelectorAll('.TagGroup')].map(e => e.textContent)")
+    check(groups == ["Personas", "Temas y lugares"], f"grupos: {groups}")
+    await t.p.click('.TagItem[data-tag="@gandalf"]')
+    await t.p.wait_for_selector(".TagPage", timeout=3000)
+    check(await t.ev("() => getComputedStyle(document.querySelector('.Document')).display") == "none", "el documento sigue visible")
+    sub = await t.ev("() => document.querySelector('.Page-sub').textContent")
+    check(sub == "3 menciones en 2 documentos", f"sub: {sub}")
+    docs = await t.ev("() => [...document.querySelectorAll('.TagPage-doc')].map(e => e.textContent)")
+    check(docs == ["Libro", "Diario"], f"documentos: {docs}")
+    ctx = await t.ev("() => [...document.querySelectorAll('.TagPage-item')].map(e => [e.classList.contains('is-cita'), (e.querySelector('.TagPage-context') || {}).textContent || '', (e.querySelector('.TagPage-page') || {}).textContent || ''])")
+    check(ctx == [[True, "", "p. 12"], [False, "↳ El Concilio @gandalf", "p. 12"], [False, "", ""]], f"menciones: {ctx}")
+    # filtros
+    await t.p.click('.TagPage-filter[data-f="citas"]'); await t.wait(50)
+    check(await t.ev("() => document.querySelectorAll('.TagPage-item').length") == 1, "filtro de citas")
+    await t.p.click('.TagPage-filter[data-f="notes"]'); await t.wait(50)
+    check(await t.ev("() => document.querySelectorAll('.TagPage-item').length") == 2, "filtro de notas")
+    # descripción guardada
+    await t.p.fill(".TagPage-desc", "Mago gris, Istar.")
+    await t.p.click(".Page-title")
+    await t.wait(100)
+    check(await t.ev("() => window.treedots.settings.tagNotes['@gandalf']") == "Mago gris, Istar.", "no se guardó la descripción")
+    # relacionados -> otra página
+    rel = await t.ev("() => [...document.querySelectorAll('.TagPage-rel > span')].map(e => e.textContent)")
+    check(rel == ["#rivendel"], f"relacionados: {rel}")
+    await t.p.click(".TagPage-rel")
+    await t.p.wait_for_selector('.TagPage[data-tag="#rivendel"]', timeout=3000)
+    await t.p.click(".Page-back")
+    await t.wait(100)
+    check(await t.ev("() => !document.querySelector('.TagPage') && getComputedStyle(document.querySelector('.Document')).display !== 'none'"), "Volver no cerró la página")
+    # clic en el tag de un ítem abre la página; clic en una mención va al ítem
+    await t.p.locator('.Node[data-id="n0"] .node-tag').first.click()
+    await t.p.wait_for_selector('.TagPage[data-tag="@gandalf"]', timeout=3000)
+    check(await t.ev("() => document.querySelector('.TagPage-desc').value") == "Mago gris, Istar.", "la descripción no quedó")
+    await t.p.locator(".TagPage-item").nth(2).click()
+    await t.wait(300)
+    check(await t.ev("() => window.treedots.store.id === 'd2' && !document.querySelector('.TagPage')"), "la mención no llevó al ítem")
+
+
+@test
+async def cronologia(t):
+    data = simple_doc("Bilbo cumple 111 !!(T.E. 3001) #comarca", "Caída de Sauron !!(T.E. 3019-03-25)", "Forja de los anillos !!(S.E. 1600)", "Concilio !!(T.E. 3018-10-25) @elrond", title="Tolkien")
+    data["docs"].append(doc("d2", "Silmarillion"))
+    data["nodes"]["x0"] = node("x0", "d2", "d2", 1, "Despertar de los elfos !!(E.A. 1050)")
+    data["settings"] = {"bookEras": "E.A., S.E., T.E., C.E."}
+    await t.open(data)
+    chip = await t.ev("() => document.querySelector('.Node[data-id=\"n1\"] .node-bookdate').textContent")
+    check(chip == "⌛ T.E. 3019-03-25", f"chip: {chip}")
+    await t.key("Control+Shift+t")
+    await t.p.wait_for_selector(".Chrono", timeout=3000)
+    rows = await t.ev("() => [...document.querySelectorAll('.Chrono-era, .Chrono-date')].map(e => e.textContent)")
+    check(rows == ["E.A.", "E.A. 1050", "S.E.", "S.E. 1600", "T.E.", "T.E. 3001", "T.E. 3018-10-25", "T.E. 3019-03-25"], f"orden: {rows}")
+    # filtros por documento y por tag
+    await t.p.select_option(".Chrono-sel >> nth=0", "d2")
+    check(await t.ev("() => document.querySelectorAll('.Chrono-item').length") == 1, "filtro por documento")
+    await t.p.select_option(".Chrono-sel >> nth=0", "")
+    await t.p.select_option(".Chrono-sel >> nth=1", "@elrond")
+    check(await t.ev("() => [...document.querySelectorAll('.Chrono-date')].map(e => e.textContent)") == ["T.E. 3018-10-25"], "filtro por tag")
+    # clic en una fecha lleva al ítem
+    await t.p.click(".Chrono-item")
+    await t.wait(300)
+    check(await t.ev("() => !document.querySelector('.Chrono') && window.treedots.outline.editing && window.treedots.outline.editing.id") == "n3", "no fue al ítem")
+    await t.exit()
+    # clic en el chip abre la cronología en ese año
+    await t.p.click('.Node[data-id="n0"] .node-bookdate')
+    await t.p.wait_for_selector(".Chrono-item.is-target", timeout=3000)
+    check(await t.ev("() => document.querySelector('.Chrono-item.is-target').dataset.bd") == "T.E. 3001", "no marcó el año")
+    await t.key("Escape"); await t.wait(100)
+    check(await t.ev("() => !document.querySelector('.Chrono')"), "Esc no cerró la cronología")
+    # menú del ítem: Fecha del libro…
+    await open_item_menu(t, "n2")
+    await t.p.click(".Menu-item >> text=Fecha del libro…")
+    await t.p.fill(".Finder-input", "S.E. 1697")
+    await t.key("Enter"); await t.wait(150)
+    c = await t.ev("() => window.treedots.store.get('n2').content")
+    check(c == "Forja de los anillos !!(S.E. 1697)", f"contenido: {c}")
+    # sin eras: ordena por número
+    await t.ev("() => window.treedots.setSetting('bookEras', '')")
+    err = await t.ev("async () => { try { await window.treedots.openChronology(); return ''; } catch (e) { return String(e.stack); } }")
+    check(not err, err)
+    rows = await t.ev("() => [...document.querySelectorAll('.Chrono-date')].map(e => e.textContent)")
+    check(len(rows) == 5, f"sin eras: {rows}")
+    check(rows[0] == "E.A. 1050" and rows[1] == "S.E. 1697" and rows[-1] == "T.E. 3019-03-25" and not await t.ev("() => document.querySelector('.Chrono-era')"), f"sin eras: {rows}")
 
 
 @test
@@ -733,6 +839,143 @@ async def anotar_pdf(t):
     await t.ev(f"() => window.treedots.openLink(window.treedots.store.get('{hl_node}').content.match(/\\((treedots:[^)]+)\\)/)[1])")
     await t.p.wait_for_selector(".PdfHl.is-flash", timeout=5000)
     check(await t.ev("() => !!window.treedots.pdfPanel && window.treedots.pdfPanel.fileId === 'pdf1'"), "el enlace no abrió el PDF")
+
+
+@test
+async def buscar_y_citas_pdf(t):
+    data = simple_doc("![libro.pdf](tdimg:pdf1)", title="Lecturas")
+    data["images"] = {"pdf1": pdf_de_prueba()}
+    data["settings"] = {"welcomed": True}
+    await t.open(data)
+    await t.p.click(".node-embed-caption")
+    await t.p.click(".Menu-item >> text=Anotar")
+    await t.p.wait_for_selector('.PdfPage[data-page="1"] .textLayer span', timeout=10000)
+    await t.wait(300)
+    # Ctrl+F con el PDF enfocado abre la barra
+    await t.p.click('.PdfPage[data-page="1"]', position={"x": 20, "y": 20})
+    await t.key("Control+f")
+    await t.wait(100)
+    check(await t.ev("() => document.activeElement.classList.contains('FindBar-input')"), "Ctrl+F no abrió la búsqueda")
+    async def count_is(txt):
+        try:
+            await t.p.wait_for_function(f"() => document.querySelector('.FindBar-count').textContent.endsWith({txt!r})", timeout=5000)
+        except Exception:
+            raise Fail("contador: " + await t.ev("() => document.querySelector('.FindBar-count').textContent") + f" (esperaba {txt})")
+    await t.p.keyboard.type("PÁGINA 2")
+    await count_is("de 18")
+    await t.p.wait_for_selector('.PdfPage[data-page="2"] .PdfFind-hit.is-current', timeout=5000)
+    await t.key("Enter"); await t.wait(100)
+    check(await t.ev("() => document.querySelector('.FindBar-count').textContent") == "2 de 18", "Enter no fue a la siguiente")
+    await t.key("Shift+Enter"); await t.key("Shift+Enter"); await t.wait(100)
+    check(await t.ev("() => document.querySelector('.FindBar-count').textContent") == "18 de 18", "Shift+Enter no volvió")
+    # palabra entera y mayúsculas
+    await t.p.fill(".FindBar-input", "Linea 1")
+    await count_is("de 30")
+    await t.p.click(".FindBar-opt >> nth=1")
+    await count_is(" de 3")
+    await t.p.click(".FindBar-opt >> nth=0")
+    await t.p.fill(".FindBar-input", "linea 1")
+    await count_is("Sin resultados")
+    await t.key("Escape"); await t.wait(100)
+    check(await t.ev("() => document.querySelector('.FindBar').classList.contains('u-hidden') && !document.querySelector('.PdfFind')"), "Esc no cerró la búsqueda")
+    # dos citas en páginas distintas -> pestaña Citas ordenada por página
+    for page, line, color in ((2, "Linea 5 ", "green"), (1, "Linea 3 ", "yellow")):
+        await t.ev(f"""async () => {{ const pp = window.treedots.pdfPanel; pp.goTo({{ page: {page} }}); }}""")
+        await t.p.wait_for_selector(f'.PdfPage[data-page="{page}"] .textLayer span', timeout=5000)
+        await t.ev(f"""() => {{ const sp = [...document.querySelectorAll('.PdfPage[data-page="{page}"] .textLayer span')].find(s => s.textContent.includes('{line}'));
+            const r = document.createRange(); r.setStart(sp.firstChild, 0); r.setEnd(sp.firstChild, 7); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+            document.querySelector('.PdfPanel-pages').dispatchEvent(new MouseEvent('mouseup', {{ bubbles: true }})); }}""")
+        await t.wait(150)
+        await t.p.click(f".PdfBar-color.c-{color}")
+        await t.wait(250)
+    check(await t.ev("() => document.querySelector('.ReaderTabs-tab:nth-child(2)').textContent") == "Citas (2)", "el contador de citas no se actualizó")
+    await t.p.click(".ReaderTabs-tab >> nth=1")
+    await t.wait(150)
+    rows = await t.ev("() => [...document.querySelectorAll('.Citas-group, .Citas-text > div')].map(e => e.textContent)")
+    check(rows == ["Página 1", "Linea 3", "Página 2", "Linea 5"], f"citas: {rows}")
+    await t.p.click(".Citas-color.c-green"); await t.wait(100)
+    check(await t.ev("() => document.querySelectorAll('.Citas-item').length") == 1, "el filtro de color no ocultó")
+    await t.p.click(".Citas-item")
+    await t.p.wait_for_selector(".PdfHl.is-flash", timeout=5000)
+    check(await t.ev("() => !document.querySelector('.PdfPanel-pages').classList.contains('u-hidden')"), "no volvió a las páginas")
+
+
+def epub_de_prueba():
+    """EPUB 3 de 3 capítulos (con índice nav.xhtml y una imagen), como data URL."""
+    import base64, io, zipfile
+    from PIL import Image
+    buf = io.BytesIO()
+    z = zipfile.ZipFile(buf, "w")
+    z.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip")
+    zf = lambda n, t: z.writestr(n, t, compress_type=zipfile.ZIP_DEFLATED)
+    zf("META-INF/container.xml", '''<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>''')
+    caps = ["Una fiesta muy esperada", "La sombra del pasado", "El Concilio de Elrond"]
+    items = "".join(f'<item id="c{i}" href="text/cap{i}.xhtml" media-type="application/xhtml+xml"/>' for i in range(1, 4))
+    spine = "".join(f'<itemref idref="c{i}"/>' for i in range(1, 4))
+    zf("OEBPS/content.opf", f'''<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>La Comunidad</dc:title></metadata>
+<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>{items}<item id="img" href="img/mapa.png" media-type="image/png"/></manifest><spine>{spine}</spine></package>''')
+    nav = "".join(f'<li><a href="text/cap{i}.xhtml">{c}</a></li>' for i, c in enumerate(caps, 1))
+    zf("OEBPS/nav.xhtml", f'<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol>{nav}</ol></nav></body></html>')
+    for i, c in enumerate(caps, 1):
+        ps = "".join(f"<p>Parrafo {j} del capitulo {i}. Gandalf llego a la Comarca con fuegos artificiales.</p>" for j in range(1, 25))
+        img = '<img src="../img/mapa.png" alt="mapa"/>' if i == 2 else ""
+        zf(f"OEBPS/text/cap{i}.xhtml", f'<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>{c}</title><style>p{{color:red}}</style><script>window.__mal=1</script></head><body><h1>{c}</h1>{img}{ps}<p onclick="window.__mal=2">fin</p></body></html>')
+    ib = io.BytesIO(); Image.new("RGB", (40, 20), (200, 100, 50)).save(ib, "PNG")
+    z.writestr("OEBPS/img/mapa.png", ib.getvalue())
+    z.close()
+    return "data:application/epub+zip;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+@test
+async def leer_y_anotar_epub(t):
+    data = simple_doc("[comunidad.epub](tdimg:ep1)", title="Lecturas")
+    data["images"] = {"ep1": epub_de_prueba()}
+    data["settings"] = {"welcomed": True}
+    await t.open(data)
+    await t.p.click(".node-file")
+    await t.p.click(".Menu-item >> text=Leer y anotar")
+    await t.p.wait_for_selector(".EpubPage h1", timeout=10000)
+    check(await t.ev("() => document.querySelector('.EpubPanel .PdfPanel-title').textContent") == "La Comunidad", "título del libro")
+    opts = await t.ev("() => [...document.querySelectorAll('.EpubChapters option')].map(o => o.textContent)")
+    check(opts == ["Una fiesta muy esperada", "La sombra del pasado", "El Concilio de Elrond"], f"capítulos: {opts}")
+    check(await t.ev("() => !window.__mal && !document.querySelector('.EpubPage script, .EpubPage style, .EpubPage [onclick]')"), "no limpió el HTML del libro")
+    # capítulo 2: imagen del libro
+    await t.p.select_option(".EpubChapters", "1")
+    await t.p.wait_for_function("() => document.querySelector('.EpubPage h1').textContent === 'La sombra del pasado'", timeout=3000)
+    check(await t.ev("() => { const i = document.querySelector('.EpubImg'); return !!i && i.src.startsWith('blob:') && i.naturalWidth === 40; }"), "imagen del EPUB")
+    # resaltar en el capítulo 2
+    await t.ev("""() => { const p = [...document.querySelectorAll('.EpubPage p')][2]; const tn = p.firstChild;
+        const r = document.createRange(); r.setStart(tn, 0); r.setEnd(tn, 10); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+        document.querySelector('.EpubBody').dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); }""")
+    await t.wait(150)
+    await t.p.click(".PdfBar-color.c-green")
+    await t.wait(300)
+    items = await t.ev("() => { const s = window.treedots.store; return s.children('n0').map(id => [s.get(id).content, s.get(id).color]); }")
+    check(len(items) == 1 and items[0][0].startswith("Parrafo 3 [cap. 2](treedots://epub/ep1?ann=") and items[0][1] == 4, f"ítems: {items}")
+    check(await t.ev("() => document.querySelector('.EpubHl.c-green').textContent") == "Parrafo 3 ", "no se dibujó el resaltado")
+    # buscar en todo el libro
+    await t.p.click(".EpubPage", position={"x": 5, "y": 5})
+    await t.key("Control+f")
+    await t.p.keyboard.type("fuegos")
+    await t.p.wait_for_function("() => /de 72$/.test(document.querySelector('.FindBar-count').textContent)", timeout=5000)
+    check(await t.ev("() => document.querySelectorAll('.EpubFind.is-current').length") == 1, "no marcó la coincidencia actual")
+    await t.key("Escape")
+    # al volver al capítulo 1 y abrir el enlace, va al resaltado
+    await t.p.select_option(".EpubChapters", "0")
+    await t.wait(100)
+    await t.ev("() => window.treedots.openLink(window.treedots.store.get(window.treedots.store.children('n0')[0]).content.match(/\\((treedots:[^)]+)\\)/)[1])")
+    await t.p.wait_for_selector(".EpubHl.is-flash", timeout=5000)
+    check(await t.ev("() => document.querySelector('.EpubChapters').value") == "1", "el enlace no fue al capítulo")
+    # citas por capítulo
+    await t.p.click(".EpubPanel .ReaderTabs-tab >> nth=1")
+    rows = await t.ev("() => [...document.querySelectorAll('.Citas-group, .Citas-text > div')].map(e => e.textContent)")
+    check(rows == ["La sombra del pasado", "Parrafo 3"], f"citas: {rows}")
+    # cerrar y reabrir: vuelve a donde se dejó
+    await t.wait(900)
+    await t.ev("() => window.treedots.pdfPanel.close()")
+    await t.p.click(".node-file")
+    await t.p.click(".Menu-item >> text=Leer y anotar")
+    await t.p.wait_for_function("() => document.querySelector('.EpubPage h1') && document.querySelector('.EpubPage h1').textContent === 'La sombra del pasado'", timeout=5000)
 
 
 @test
@@ -1475,12 +1718,8 @@ async def bienvenida_al_primer_inicio(t):
     await t.p.wait_for_function("window.treedots && window.treedots.outline && window.treedots.outline.store")
     await t.wait(200)
     check(await t.ev("() => window.treedots.docs.filter(d => d.title === 'Bienvenida a treedots').length") == 1, "la guía se duplicó al reabrir")
-    # borrar la guía no la vuelve a crear sola; el logo la recrea
-    check(await t.ev("() => !!document.querySelector('.RibbonBrand svg circle')"), "falta el logo del árbol de puntos")
-    await t.open(simple_doc("uno"))
-    await t.p.click(".RibbonBrand")
-    await t.wait(400)
-    check(await t.ev("() => window.treedots.store.doc.title") == "Bienvenida a treedots", "el logo no abre la guía")
+    # sin logo en la barra lateral (ya está en la ventana); borrar la guía no la vuelve a crear
+    check(await t.ev("() => !document.querySelector('.RibbonBrand')"), "sigue el logo en la barra lateral")
 
 
 @test

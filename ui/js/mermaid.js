@@ -32,7 +32,16 @@ async function draw(el, force = false) {
     try {
       const mermaid = await load();
       if (configuredFor !== theme) {
-        mermaid.initialize({ startOnLoad: false, theme, securityLevel: 'strict', suppressErrorRendering: true, fontFamily: getComputedStyle(document.body).fontFamily });
+        // en oscuro: tema 'base' con los mismos tonos azulados que el claro (el 'dark' de Mermaid queda gris)
+        const dark = theme === 'dark' ? { theme: 'base', themeVariables: {
+          darkMode: true, background: '#1e1e1e', primaryColor: '#23405c', primaryBorderColor: '#5a9ad6', primaryTextColor: '#e8eef5',
+          secondaryColor: '#3a3358', secondaryBorderColor: '#8f7fd6', secondaryTextColor: '#e8eef5',
+          tertiaryColor: '#2a3a2a', tertiaryBorderColor: '#6fae6f', tertiaryTextColor: '#e8eef5',
+          lineColor: '#9fb6cc', textColor: '#dde5ee', mainBkg: '#23405c', nodeBorder: '#5a9ad6', clusterBkg: '#24303c', clusterBorder: '#4a6a8a',
+          edgeLabelBackground: '#2a2a2a', noteBkgColor: '#4a3f12', noteTextColor: '#f3e3a0', noteBorderColor: '#8a7520',
+          actorBkg: '#23405c', actorBorder: '#5a9ad6', actorTextColor: '#e8eef5', signalColor: '#9fb6cc', signalTextColor: '#dde5ee',
+        } } : { theme };
+        mermaid.initialize({ startOnLoad: false, ...dark, securityLevel: 'strict', suppressErrorRendering: true, fontFamily: getComputedStyle(document.body).fontFamily });
         configuredFor = theme;
       }
       if (!code.trim()) throw new Error('el bloque está vacío');
