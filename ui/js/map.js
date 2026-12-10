@@ -301,7 +301,7 @@ class MapPanel {
     this.viewChecks = [check('hideLabels', tr('Nombres de los marcadores'), true), check('hideDrawings', tr('Dibujos y textos'), true), check('showList', tr('Lista de marcadores'), false)];
     this.viewPop = h('div', { class: 'MapView-pop' }, ...this.viewChecks, h('div', { class: 'Menu-sep' }),
       h('div', { class: 'MapTools-popLabel', text: tr('Marcadores por color') }), this.colorBtns);
-    this.viewBtn = h('button', { class: 'PdfPanel-btn MapBar-view', title: tr('Qué se ve en el mapa'), html: icons.eye + '<span>' + tr('Ver') + '</span><span class="MapTools-caret">▾</span>', onclick: (e) => {
+    this.viewBtn = h('button', { class: 'PdfPanel-btn MapBar-view', title: tr('Qué se ve en el mapa'), html: icons.eye + '<span>' + tr('Ver') + '</span><span class="MapTools-caret">' + icons.expand + '</span>', onclick: (e) => {
       const b = e.currentTarget;
       this.syncBar();
       b.classList.add('is-open');

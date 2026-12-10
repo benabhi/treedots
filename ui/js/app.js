@@ -7,7 +7,7 @@ import { plain, extractTags, mdHeading, render } from './markup.js';
 import { drawMermaidIn } from './mermaid.js';
 import { openPalette, runBackup, startAutoBackup, backupSettingsRows, toggleFocus, openJournal, quickCapture, exportHtml, printPdf, openWelcome, templateSettingsRows, useTemplate, removeTemplate, checkForUpdates, startUpdateChecks } from './features.js';
 import { openPdf, openPdfLink } from './pdf.js';
-import { openTagPage, closePage, canonTag } from './tagpage.js';
+import { openTagPage, closePage, canonTag, showPage, pageHeader } from './tagpage.js';
 import { openChronology, editEras } from './chrono.js';
 import { runShortcut, shortcutRows, shownKey } from './keys.js';
 import { openMapLink } from './map.js';
@@ -1280,39 +1280,110 @@ class App {
       if (this.scratch) await this.scratch.flush();
       location.reload();
     });
-    this.openSettingsAgain = () => { this.settingsModal && this.settingsModal.close(); this.openSettings(); };
-    const body = h('div', {},
-      h('div', { class: 'Settings-section', text: tr('Apariencia') }),
-      row(tr('Idioma'), langSel, tr('Automático = el del sistema (si no está, inglés). Se aplica al reiniciar la interfaz.')),
-      row(tr('Tema'), sel('theme', [['light', tr('Claro')], ['dark', tr('Oscuro')]])),
-      row(tr('Tamaño de letra'), sel('fontSize', [['small', tr('Chico')], ['medium', tr('Mediano')], ['normal', 'Normal'], ['large', tr('Grande')]], () => this.outline.renderAll())),
-      row(tr('Fuente'), fontSel, fontPreview),
-      row(tr('Ítems completados'), checked),
-      h('div', { class: 'Settings-section', text: tr('Edición') }),
-      row(tr('Barra de formato'), onOff('formatBar'), tr('Al seleccionar texto aparece una barra con negrita, itálica, tachado, resaltado, código y enlace')),
-      row(tr('Hilo de bullets'), onOff('threading', () => { this.applyAppearance(); this.outline.scheduleThread(); }), tr('Resalta la línea desde los ítems padre hasta el ítem activo')),
-      h('div', { class: 'Settings-section', text: tr('Atajos') }),
-      ...shortcutRows(this, row, isMac),
-      h('div', { class: 'Settings-section', text: tr('Libros') }),
-      row(tr('Eras de la cronología'), h('button', { class: 'Btn', text: this.settings.bookEras ? tr('Cambiar…') : tr('Definir…'), onclick: async () => { if (await editEras(this)) this.openSettingsAgain(); } }),
-        this.settings.bookEras ? this.settings.bookEras : tr('Para ordenar fechas como !!(T.E. 3018): de la más antigua a la más nueva. Sin eras se ordena por número.')),
-      h('div', { class: 'Settings-section', text: tr('Plantillas') }),
-      ...templateSettingsRows(this, row),
-      h('div', { class: 'Settings-section', text: tr('Copias de seguridad') }),
-      ...backupSettingsRows(this, row),
-      h('div', { class: 'Settings-section', text: tr('Corrector') }),
-      row(tr('Corrector ortográfico'), onOff('spellcheck', () => { const ed = this.outline.editing; if (ed) ed.el.spellcheck = this.settings.spellcheck; }), tr('El del sistema; marca en rojo las palabras mal escritas')),
-      h('div', { class: 'Settings-section', text: tr('Seguridad') }),
-      ...secRows,
-      h('div', { class: 'Settings-section', text: tr('Datos') }),
-      row(tr('Base de datos'), h('button', { class: 'Btn', text: tr('Opciones…'), onclick: (e) => this.dataMenu(e.target.getBoundingClientRect()) }), info.db_path),
-      h('div', { class: 'Settings-section', text: tr('Acerca de') }),
-      row('treedots', h('span', { text: 'v' + info.version, style: { color: 'var(--muted)' } }), isTauri ? tr('Rust + Tauri · datos 100% locales') : tr('Modo navegador (pruebas)')),
-      row(tr('Avisar si hay versiones nuevas'), onOff('checkUpdates'), tr('Consulta GitHub una vez por día; no envía ningún dato tuyo')),
-      row(tr('Registro de errores'), h('button', { class: 'Btn', text: tr('Abrir carpeta'), onclick: () => api.openLogs().catch(e => toast(tr('No se pudo abrir: ') + e)) }), tr('Si algo falla, el detalle queda acá (no se envía a ningún lado)')),
-      row(tr('Buscar actualizaciones'), h('button', { class: 'Btn', text: tr('Buscar ahora'), onclick: () => checkForUpdates(this, true) }), tr('Código y descargas: github.com/benabhi/treedots')),
-    );
-    this.settingsModal = modal({ title: tr('Configuración'), body, width: 560 });
+    const scroll = this.page && this.page.classList.contains('SettingsPage') ? document.getElementById('main').scrollTop : 0;
+    this.openSettingsAgain = () => this.openSettings();
+    const sections = [
+      ['appearance', tr('Apariencia'), [
+        row(tr('Idioma'), langSel, tr('Automático = el del sistema (si no está, inglés). Se aplica al reiniciar la interfaz.')),
+        row(tr('Tema'), sel('theme', [['light', tr('Claro')], ['dark', tr('Oscuro')]])),
+        row(tr('Tamaño de letra'), sel('fontSize', [['small', tr('Chico')], ['medium', tr('Mediano')], ['normal', 'Normal'], ['large', tr('Grande')]], () => this.outline.renderAll())),
+        row(tr('Fuente'), fontSel, fontPreview),
+        row(tr('Ítems completados'), checked),
+      ]],
+      ['editing', tr('Edición'), [
+        row(tr('Barra de formato'), onOff('formatBar'), tr('Al seleccionar texto aparece una barra con negrita, itálica, tachado, resaltado, código y enlace')),
+        row(tr('Hilo de bullets'), onOff('threading', () => { this.applyAppearance(); this.outline.scheduleThread(); }), tr('Resalta la línea desde los ítems padre hasta el ítem activo')),
+      ]],
+      ['shortcuts', tr('Atajos'), [
+        ...shortcutRows(this, row, isMac),
+      ]],
+      ['books', tr('Libros'), [
+        row(tr('Eras de la cronología'), h('button', { class: 'Btn', text: this.settings.bookEras ? tr('Cambiar…') : tr('Definir…'), onclick: async () => { if (await editEras(this)) this.openSettingsAgain(); } }),
+          this.settings.bookEras ? this.settings.bookEras : tr('Para ordenar fechas como !!(T.E. 3018): de la más antigua a la más nueva. Sin eras se ordena por número.')),
+      ]],
+      ['templates', tr('Plantillas'), [
+        ...templateSettingsRows(this, row),
+      ]],
+      ['backups', tr('Copias de seguridad'), [
+        ...backupSettingsRows(this, row),
+      ]],
+      ['spell', tr('Corrector'), [
+        row(tr('Corrector ortográfico'), onOff('spellcheck', () => { const ed = this.outline.editing; if (ed) ed.el.spellcheck = this.settings.spellcheck; }), tr('El del sistema; marca en rojo las palabras mal escritas')),
+      ]],
+      ['security', tr('Seguridad'), [
+        ...secRows,
+      ]],
+      ['data', tr('Datos'), [
+        row(tr('Base de datos'), h('button', { class: 'Btn', text: tr('Opciones…'), onclick: (e) => this.dataMenu(e.target.getBoundingClientRect()) }), info.db_path),
+      ]],
+      ['about', tr('Acerca de'), [
+        row('treedots', h('span', { text: 'v' + info.version, style: { color: 'var(--muted)' } }), isTauri ? tr('Rust + Tauri · datos 100% locales') : tr('Modo navegador (pruebas)')),
+        row(tr('Avisar si hay versiones nuevas'), onOff('checkUpdates'), tr('Consulta GitHub una vez por día; no envía ningún dato tuyo')),
+        row(tr('Registro de errores'), h('button', { class: 'Btn', text: tr('Abrir carpeta'), onclick: () => api.openLogs().catch(e => toast(tr('No se pudo abrir: ') + e)) }), tr('Si algo falla, el detalle queda acá (no se envía a ningún lado)')),
+        row(tr('Buscar actualizaciones'), h('button', { class: 'Btn', text: tr('Buscar ahora'), onclick: () => checkForUpdates(this, true) }), tr('Código y descargas: github.com/benabhi/treedots')),
+      ]],
+    ];
+    this.showSettingsPage(sections, scroll);
+  }
+
+  /** Configuración como página propia: secciones a la izquierda, buscador arriba. */
+  showSettingsPage(sections, scroll = 0) {
+    const main = document.getElementById('main');
+    const nav = h('nav', { class: 'SettingsNav' });
+    const body = h('div', { class: 'SettingsPage-body' });
+    const empty = h('div', { class: 'Page-empty u-hidden', text: tr('Ninguna opción coincide.') });
+    const els = [];
+    for (const [id, title, rows] of sections) {
+      const sec = h('section', { class: 'SettingsSection', 'data-sec': id }, h('h2', { class: 'Settings-section', text: title }), ...rows);
+      const link = h('a', { class: 'SettingsNav-item', 'data-sec': id, text: title, onclick: () => {
+        search.value = ''; filter();
+        main.scrollTop += sec.getBoundingClientRect().top - main.getBoundingClientRect().top - 12;
+        mark(id);
+        hold = Date.now() + 400; // que el scroll del salto no cambie la marca
+      } });
+      nav.append(link);
+      body.append(sec);
+      els.push({ id, sec, link });
+    }
+    let hold = 0;
+    const mark = (id) => els.forEach(e => e.link.classList.toggle('is-active', e.id === id));
+    const search = h('input', { class: 'SettingsSearch', type: 'search', placeholder: tr('Buscar una opción…'), spellcheck: 'false' });
+    const norm = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const filter = () => {
+      const q = norm(search.value.trim());
+      let any = false;
+      for (const e of els) {
+        let n = 0;
+        const titleHit = q && norm(e.sec.querySelector('h2').textContent).includes(q);
+        for (const r of e.sec.querySelectorAll(':scope > .Settings-row')) {
+          const hit = !q || titleHit || norm(r.textContent).includes(q);
+          r.classList.toggle('u-hidden', !hit);
+          if (hit) n++;
+        }
+        e.sec.classList.toggle('u-hidden', !!q && !n);
+        e.link.classList.toggle('is-dim', !!q && !n);
+        if (n) any = true;
+      }
+      empty.classList.toggle('u-hidden', any);
+    };
+    search.addEventListener('input', filter);
+    const page = h('div', { class: 'Page SettingsPage' },
+      pageHeader(this, '', tr('Configuración')),
+      h('div', { class: 'SettingsPage-layout' }, nav, h('div', { class: 'SettingsPage-main' }, search, empty, body)));
+    showPage(this, page);
+    main.scrollTop = scroll;
+    // la sección que se está viendo queda marcada a la izquierda
+    const spy = () => {
+      if (this.page !== page) { main.removeEventListener('scroll', spy); return; }
+      if (Date.now() < hold) return;
+      const top = main.getBoundingClientRect().top + 60;
+      let cur = els[0] && els[0].id;
+      for (const e of els) if (!e.sec.classList.contains('u-hidden') && e.sec.getBoundingClientRect().top <= top) cur = e.id;
+      mark(cur);
+    };
+    main.addEventListener('scroll', spy, { passive: true });
+    spy();
+    if (!scroll) search.focus({ preventScroll: true });
   }
 
   // ---------------- Ayuda ----------------
@@ -1432,6 +1503,7 @@ class App {
       if (key === 'Escape' && this.peekEl && !document.querySelector('#layer > *')) { e.preventDefault(); this.closePeek(); return; }
       if (key === 'Escape' && this.pdfPanel && !inEditor && !document.querySelector('#layer > *') && !(out && out.selection && out.selection.length)) { e.preventDefault(); this.pdfPanel.close(); return; }
       if (inEditor) return; // el editor maneja el resto
+      if (this.page) return; // en una página (tag, cronología, configuración) las teclas no van al documento oculto
       if (out && out.onSelectionKey(e)) return;
       if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]')) return;
       if (!this.store) return;

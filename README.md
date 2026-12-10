@@ -98,6 +98,9 @@
 **Atajos**
 - Las acciones generales (paneles, comandos, diario, cronología, anotador, foco, tema, buscar…) se pueden cambiar en Configuración → Atajos. Si elegís una combinación que ya usa otra cosa, avisa. "↺" vuelve al de fábrica.
 
+**Configuración**
+- Es una página propia (`Ctrl+,`): secciones a la izquierda y un buscador de opciones arriba.
+
 **Apariencia**
 - Tema claro y oscuro, zoom de la interfaz (`Ctrl +` / `Ctrl -` / `Ctrl+0`).
 - 14 fuentes incluidas para elegir en Configuración, sans serif (Inter, Open Sans, Roboto, Lato…) y serif (Tinos, Merriweather, Lora, Libre Baskerville…).
@@ -286,7 +289,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 cd src-tauri
 cargo test --lib
 
-# Batería de 113 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
+# Batería de 114 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
 pip install playwright pillow reportlab
 python tests/e2e/run.py              # todas
 python tests/e2e/run.py diario zoom  # solo las que contienen esas palabras

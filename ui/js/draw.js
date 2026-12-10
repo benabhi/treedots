@@ -191,7 +191,7 @@ const drawingMethods = {
       const b = e.currentTarget;
       b.classList.add('is-open');
       showMenu([{ custom: this.brushPop }], b.getBoundingClientRect(), { onClose: () => b.classList.remove('is-open') });
-    } }, this.brushDot, this.brushLine, h('span', { class: 'MapTools-caret', text: '▾' }));
+    } }, this.brushDot, this.brushLine, h('span', { class: 'MapTools-caret', html: icons.expand }));
     const [nav, draw] = [this.toolBtns.slice(0, 2), this.toolBtns.slice(2)];
     this.tools = h('div', { class: 'MapTools' },
       h('span', { class: 'MapTools-group' }, ...nav),

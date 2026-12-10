@@ -1003,7 +1003,9 @@ body.theme-dark .MapView-check:hover { background: #1f4a70; }
 .MapTools-brush:hover { background: var(--item-hover); }
 .MapTools-brushDot { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.25); }
 .MapTools-brushLine { display: block; width: 16px; border-radius: 3px; border: 0.5px solid rgba(0, 0, 0, 0.15); }
-.MapTools-caret { font-size: 9px; color: var(--muted); font-style: normal; }
+.MapTools-caret { display: inline-flex; color: var(--text); opacity: 0.75; margin-left: 1px; }
+.MapTools-caret svg { width: 12px; height: 12px; stroke-width: 2; }
+.MapTools-brush:hover .MapTools-caret, .MapBar-view:hover .MapTools-caret { opacity: 1; }
 .MapTools-brushPop { padding: 4px 10px 8px; }
 .MapTools-popLabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; margin: 6px 0 6px; padding: 0 10px; }
 .MapTools-brushPop .MapTools-popLabel { padding: 0; }
@@ -1226,3 +1228,18 @@ body.theme-dark .Citas-note { color: #bbb; }
 body.theme-dark .KeyBtn.is-capturing { background: #4a3f12; }
 .KeyReset { cursor: pointer; color: var(--muted); padding: 0 4px; }
 .KeyReset:hover { color: var(--text); }
+/* ---------------- Configuración (página propia) ---------------- */
+.SettingsPage { max-width: 980px; padding-bottom: 75vh; }
+.SettingsPage .Page-kicker:empty { display: none; }
+.SettingsPage-layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 28px; margin-top: 16px; align-items: start; }
+.SettingsNav { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 1px; }
+.SettingsNav-item { padding: 5px 10px; border-radius: 4px; cursor: pointer; color: var(--text); font-size: 14px; border-left: 3px solid transparent; }
+.SettingsNav-item:hover { background: var(--item-hover); }
+.SettingsNav-item.is-active { background: var(--item-hover); border-left-color: #4696ff; font-weight: 600; }
+.SettingsNav-item.is-dim { opacity: 0.35; }
+.SettingsSearch { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); margin-bottom: 6px; }
+.SettingsSearch:focus { outline: none; border-color: #4696ff; }
+.SettingsSection { padding-bottom: 10px; }
+.SettingsSection > h2.Settings-section { margin: 18px 0 4px; }
+.SettingsPage .Settings-row.u-hidden, .SettingsSection.u-hidden { display: none; }
+@media (max-width: 760px) { .SettingsPage-layout { grid-template-columns: 1fr; } .SettingsNav { position: static; flex-direction: row; flex-wrap: wrap; } }

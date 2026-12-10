@@ -780,7 +780,7 @@ async def copias_de_seguridad(t):
     check(await t.ev("() => !!treedots.settings.lastBackup"), "no se anotó la fecha de la última copia")
     await t.key("Control+,")
     await t.wait(300)
-    txt = await t.ev("() => document.querySelector('.Modal').innerText")
+    txt = await t.ev("() => document.querySelector('.SettingsPage').innerText")
     check("Copias automáticas" in txt and "Cuántas conservar" in txt, "faltan las opciones de copias en la configuración")
 
 
@@ -1486,7 +1486,7 @@ async def idiomas(t):
     check(await t.ev("() => document.documentElement.lang") == "en", "automático = idioma del sistema (en)")
     check(await t.ev("() => document.querySelector('.StatusBar').innerText.includes('tasks')"), "barra de estado en inglés")
     await t.key("Control+,"); await t.wait(200)
-    txt = await t.ev("() => document.querySelector('.Modal').innerText")
+    txt = await t.ev("() => document.querySelector('.SettingsPage').innerText")
     check("Settings" in txt and "Language" in txt and "APPEARANCE" in txt.upper(), "configuración en inglés: " + txt[:80])
     await t.key("Escape")
     await t.key("Control+/"); await t.wait(200)
@@ -1517,7 +1517,7 @@ async def borrar_todos_los_datos(t):
     data["settings"] = {"welcomed": "true"}
     await t.open(data)
     await t.key("Control+,"); await t.wait(200)
-    await t.p.click(".Modal button:has-text('Opciones…')"); await t.wait(150)
+    await t.p.click(".SettingsPage button:has-text('Opciones…')"); await t.wait(150)
     # el menú tiene que quedar encima del modal (antes quedaba detrás)
     top = await t.ev("""() => { const it = [...document.querySelectorAll('.Menu-item')].find(e => e.textContent.includes('Borrar todos los datos'));
         const r = it.getBoundingClientRect(); const el = document.elementFromPoint(r.x + 10, r.y + r.height / 2); return !!el && it.contains(el); }""")
@@ -1749,6 +1749,42 @@ async def aviso_base_abierta_en_otra_pc(t):
     await t.wait(200)
     check(await t.ev("() => window.__tdQuit === true"), "no cerró la app")
     await t.ev("() => localStorage.removeItem('treedots-mock-elsewhere')")
+
+
+@test
+async def configuracion_como_pagina(t):
+    await t.open(simple_doc("uno"))
+    await t.key("Control+,")
+    await t.p.wait_for_selector(".SettingsPage", timeout=3000)
+    check(await t.ev("() => !document.querySelector('.Modal') && getComputedStyle(document.querySelector('.Document')).display === 'none'"), "no es una página")
+    nav = await t.ev("() => [...document.querySelectorAll('.SettingsNav-item')].map(e => e.textContent)")
+    check(nav[:3] == ["Apariencia", "Edición", "Atajos"] and "Acerca de" in nav, f"secciones: {nav}")
+    # clic en una sección: salta y queda marcada
+    await t.p.click('.SettingsNav-item[data-sec="security"]')
+    await t.wait(200)
+    check(await t.ev("() => document.querySelector('.SettingsNav-item.is-active').dataset.sec") == "security", "no marcó la sección")
+    top = await t.ev("() => document.querySelector('.SettingsSection[data-sec=security]').getBoundingClientRect().top - document.getElementById('main').getBoundingClientRect().top")
+    check(top < 80, f"no saltó a la sección: {top}")
+    # buscador
+    await t.p.fill(".SettingsSearch", "copias")
+    await t.wait(100)
+    vis = await t.ev("() => [...document.querySelectorAll('.SettingsSection')].filter(e => !e.classList.contains('u-hidden')).map(e => e.dataset.sec)")
+    check(vis == ["backups"], f"buscar 'copias': {vis}")
+    await t.p.fill(".SettingsSearch", "idioma")
+    await t.wait(100)
+    rows = await t.ev("() => [...document.querySelectorAll('.Settings-row')].filter(e => !e.classList.contains('u-hidden') && e.offsetParent).length")
+    check(rows == 1, f"buscar 'idioma': {rows} filas")
+    await t.p.fill(".SettingsSearch", "zzzz")
+    check(await t.ev("() => !document.querySelector('.SettingsPage .Page-empty').classList.contains('u-hidden')"), "no avisó que no hay resultados")
+    # cambiar una opción sigue andando
+    await t.p.fill(".SettingsSearch", "")
+    await t.p.select_option(".Settings-row select:has(option[value=dark])", "dark")
+    check(await t.ev("() => document.body.classList.contains('theme-dark')"), "no cambió el tema")
+    # Esc (fuera del buscador) vuelve al documento
+    await t.ev("() => document.activeElement.blur()")
+    await t.key("Escape")
+    await t.wait(100)
+    check(await t.ev("() => !document.querySelector('.SettingsPage') && getComputedStyle(document.querySelector('.Document')).display !== 'none'"), "Esc no volvió al documento")
 
 
 @test
@@ -2270,10 +2306,12 @@ async def configuracion_con_ventana_baja(t):
     await t.open(simple_doc("x"), width=900, height=420)
     await t.key("Control+Comma")
     await t.wait(150)
-    r = await t.ev("""() => { const m = document.querySelector('.Modal').getBoundingClientRect();
-        const body = document.querySelector('.Modal-body');
-        return [m.top >= 0, m.bottom <= innerHeight + 1, body.scrollHeight <= body.clientHeight + 1 || ['auto', 'scroll'].includes(getComputedStyle(body).overflowY)]; }""")
-    check(all(r), f"la configuración se sale de la ventana o no se puede recorrer: {r}")
+    # es una página del área principal: se recorre con el scroll de esa área, y la barra de secciones queda a la vista
+    r = await t.ev("""() => { const main = document.getElementById('main'); const nav = document.querySelector('.SettingsNav').getBoundingClientRect();
+        const before = main.scrollTop; main.scrollTop = 400; const moved = main.scrollTop > before;
+        const nav2 = document.querySelector('.SettingsNav').getBoundingClientRect();
+        return [nav.top >= 0, moved, nav2.top >= main.getBoundingClientRect().top - 1]; }""")
+    check(all(r), f"la configuración no se puede recorrer con la ventana baja: {r}")
 
 
 @test
@@ -2301,6 +2339,11 @@ async def documento_con_5000_items(t):
     t0 = time.time()
     await t.open({"docs": [doc("d1", "Grande")], "nodes": nodes, "images": {}, "settings": {}})
     took = time.time() - t0
+    # lo que no entra en pantalla se dibuja en tandas, enseguida
+    try:
+        await t.p.wait_for_function("() => document.querySelectorAll('.Document-children .Node').length === 5000", timeout=8000)
+    except Exception:
+        pass
     n = await t.ev("() => document.querySelectorAll('.Document-children .Node').length")
     check(n == 5000, f"se dibujaron {n} ítems")
     check(took < 8, f"tardó {took:.1f} s en abrir")
@@ -2462,7 +2505,7 @@ async def ayuda_y_configuracion(t):
     check(await t.ev("() => !document.querySelector('.HelpPane').classList.contains('u-hidden')"), "Ctrl+/ no abrió la ayuda")
     await t.key("Control+Comma")
     await t.wait(150)
-    check(await t.ev("() => !!document.querySelector('.Modal')"), "Ctrl+, no abrió la configuración")
+    check(await t.ev("() => !!document.querySelector('.SettingsPage')"), "Ctrl+, no abrió la configuración")
 
 
 @test

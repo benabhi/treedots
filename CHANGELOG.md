@@ -15,6 +15,8 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 - Aviso al abrir la base si otra PC la tiene abierta (archivo `<base>.abierta` que se renueva cada minuto y se borra al cerrar).
 
 ### Cambiado
+- Configuración es una página propia en el área principal: secciones a la izquierda (se marca la que estás viendo), buscador de opciones arriba y "← Volver" o Esc para salir.
+- La flechita de los menús "pincel" y "Ver" de las imágenes anotadas ahora se ve bien.
 - Documentos enormes: se dibuja primero lo visible y el resto en segundo plano. Con 10.000 ítems, abrir pasa de 1,7 s a 0,5 s y salir del zoom de 1,0 s a 0,2 s.
 
 ## [1.1.0] - 2026-12-09
