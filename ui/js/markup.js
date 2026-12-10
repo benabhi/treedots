@@ -24,7 +24,49 @@ const TOKEN_SRC = [
   /(^|[\s(\[,;])([#@][\p{L}\p{N}_][\p{L}\p{N}_\-.\/]*[\p{L}\p{N}_])/.source, // 16,17 tag (2+ chars)
   /(^|[\s(\[,;])([#@][\p{L}\p{N}_])(?![\p{L}\p{N}_])/.source,    // 18,19 tag de 1 char
   /!!\(([^()\n]{1,40}\d[^()\n]{0,40})\)/.source,                   // 20 fecha del libro !!(T.E. 3018)
+  /(?<![\\$\w])\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\d$])/.source,   // 21 fórmula en línea $x^2$ (no "$100 y $200")
 ].join('|');
+
+// ---------------- Fórmulas (KaTeX, en ui/vendor/katex) ----------------
+
+const mathCache = new Map();
+/** HTML de una fórmula LaTeX. display: bloque centrado ($$…$$). Si KaTeX no está, queda el texto. */
+export function renderMath(tex, display) {
+  const key = (display ? 'D' : 'I') + tex;
+  let html = mathCache.get(key);
+  if (html !== undefined) return html;
+  const K = typeof window !== 'undefined' ? window.katex : null;
+  if (!K) return `<span class="node-math${display ? ' is-display' : ''}">${esc(tex)}</span>`;
+  try {
+    html = K.renderToString(tex, { displayMode: !!display, throwOnError: false, strict: 'ignore', output: 'htmlAndMathml', trust: false, maxSize: 50, maxExpand: 500 });
+  } catch (e) {
+    html = `<span class="node-math is-error" title="${esc(String(e.message || e))}">${esc(tex)}</span>`;
+  }
+  html = `<span class="node-math${display ? ' is-display' : ''}" data-tex="${esc(tex)}">${html}</span>`;
+  if (mathCache.size > 500) mathCache.clear();
+  mathCache.set(key, html);
+  return html;
+}
+
+// ---------------- Citas ("> " al principio de la línea) ----------------
+
+/** Separa el texto en tramos normales y tramos de cita (líneas que empiezan con ">"), sin tocar los bloques de código. */
+function quoteParts(text) {
+  if (!/(^|\n)>/.test(text)) return null;
+  const lines = text.split('\n');
+  const parts = [];
+  let inCode = false;
+  for (const line of lines) {
+    const fence = (line.match(/```/g) || []).length % 2 === 1;
+    const isQuote = !inCode && /^>( |$)/.test(line);
+    const kind = isQuote ? 'q' : 't';
+    const val = isQuote ? line.replace(/^> ?/, '') : line;
+    const lastPart = parts[parts.length - 1];
+    if (lastPart && lastPart.kind === kind) lastPart.lines.push(val); else parts.push({ kind, lines: [val] });
+    if (fence) inCode = !inCode;
+  }
+  return parts.some(p => p.kind === 'q') ? parts : null;
+}
 
 // ---------------- Archivos y medios ----------------
 
@@ -90,6 +132,19 @@ export function highlightCode(code, lang) {
  */
 export function render(text, ctx = {}, depth = 0) {
   if (!text) return '';
+  if (depth === 0) {
+    const parts = quoteParts(text);
+    if (parts) {
+      return parts.map(p => p.kind === 'q'
+        ? `<blockquote class="node-quote">${renderInline(p.lines.join('\n'), ctx, 1)}</blockquote>`
+        : renderInline(p.lines.join('\n'), ctx, 1)).join('');
+    }
+  }
+  return renderInline(text, ctx, depth);
+}
+
+function renderInline(text, ctx = {}, depth = 0) {
+  if (!text) return '';
   let out = '';
   let last = 0;
   const TOKEN = new RegExp(TOKEN_SRC, 'gu');
@@ -110,7 +165,7 @@ export function render(text, ctx = {}, depth = 0) {
     } else if (m[3] !== undefined) {
       html = `<span class="node-inline-code">${esc(m[3])}</span>`;
     } else if (m[4] !== undefined) {
-      html = `<span class="node-math">${esc(m[4])}</span>`;
+      html = renderMath(m[4].trim(), true);
     } else if (m[6] !== undefined) {
       html = renderEmbed(m[5], m[6], ctx);
     } else if (m[8] !== undefined) {
@@ -140,6 +195,8 @@ export function render(text, ctx = {}, depth = 0) {
       html = esc(pre) + `<span class="node-tag" data-tag="${esc(tag.toLowerCase())}">${esc(tag)}</span>`;
     } else if (m[20] !== undefined) {
       html = `<span class="node-bookdate" data-bd="${esc(m[20].trim())}" title="${esc(tr('Ver en la cronología'))}">⌛ ${esc(m[20].trim())}</span>`;
+    } else if (m[21] !== undefined) {
+      html = renderMath(m[21], false);
     }
     if (html === null) continue;
     out += esc(text.slice(last, start)) + html;
@@ -170,6 +227,7 @@ export function extractTags(text, into) {
 export function plain(text) {
   return (text || '')
     .replace(/^#{1,3}\s+/, '') // cabecera ### al principio
+    .replace(/(^|\n)> ?/g, '$1') // citas
     .replace(/```[^\n`]*\n?([\s\S]*?)```/g, '$1')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')

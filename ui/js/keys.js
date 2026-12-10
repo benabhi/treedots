@@ -2,6 +2,7 @@
 // Los del editor (negrita, indentar, mover ítems…) quedan fijos: si elegís uno de esos, avisa.
 import { h, toast } from './ui.js';
 import { t as tr } from './i18n.js';
+import { copyMirror, pasteMirror, currentItem } from './mirror.js';
 
 /** Acciones con atajo cambiable. run(app) devuelve false si no aplica (el evento sigue su curso). */
 export const ACTIONS = [
@@ -19,6 +20,8 @@ export const ACTIONS = [
   { id: 'findDoc', label: tr('Buscar en el documento'), def: 'Ctrl+F', run: (a) => { if (!a.store) return false; a.outline.openSearch(); } },
   { id: 'help', label: tr('Mostrar ayuda'), def: 'Ctrl+/', run: (a) => a.toggleHelp() },
   { id: 'settings', label: tr('Configuración'), def: 'Ctrl+,', run: (a) => a.openSettings() },
+  { id: 'mirrorCopy', label: tr('Copiar ítem como espejo'), def: 'Ctrl+Alt+C', run: (a) => copyMirror(a, currentItem(a)) },
+  { id: 'mirrorPaste', label: tr('Pegar espejo aquí'), def: 'Ctrl+Alt+V', run: (a) => (currentItem(a) || a.store ? pasteMirror(a, currentItem(a)) : false) },
 ];
 
 /** Atajos fijos (editor y sistema): no se pueden usar para otra cosa. */

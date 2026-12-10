@@ -66,6 +66,7 @@ export const icons = {
   more: s('<circle cx="3.5" cy="8" r=".6"/><circle cx="8" cy="8" r=".6"/><circle cx="12.5" cy="8" r=".6"/>'),
   arrowDown: s('<path d="M3 5.5l5 5 5-5"/>'),
   template: s('<rect x="2.5" y="2" width="11" height="12" rx="1.2"/><path d="M5 5.5h6M5 8h6M5 10.5h3.5" stroke-dasharray="1.6 1.4"/>'),
+  mirror: s('<circle cx="5.5" cy="8" r="3.5"/><circle cx="10.5" cy="8" r="3.5"/>'),
   copy: s('<rect x="5" y="5" width="9" height="9" rx="1"/><path d="M11 5V2.5H2.5V11H5"/>'),
   number: s('<path d="M3 3.5l1.5-1v5M2.8 7.5h3.4M2.8 10.3a1.5 1.5 0 012.9.4c0 .9-2.9 2.1-2.9 3.3h3"/><path d="M8.5 4h5M8.5 8h5M8.5 12h5"/>'),
   inbox: s('<path d="M1.5 9.5l2-6.5h9l2 6.5v4h-13z"/><path d="M1.5 9.5H5l1 1.5h4l1-1.5h3.5"/>'),

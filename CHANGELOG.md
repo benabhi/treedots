@@ -4,6 +4,23 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [1.3.0] - 2026-12-10
+
+### Agregado
+- Espejos de ítems: "Copiar como espejo" (`Ctrl+Alt+C`) y "Pegar espejo aquí" (`Ctrl+Alt+V`), también en otro documento. Texto, nota, tilde, checkbox, color y título se comparten; los hijos son de cada lugar. Bullet con anillo, "Otros lugares del espejo…" y "Desvincular espejo". Deshacer vuelve atrás todos los lugares. Mover el ítem a otro documento lo mantiene como espejo; duplicar no.
+- Citas estilo Markdown: las líneas que empiezan con `> ` se ven como cita (barra a la izquierda), en ítems y notas, en los dos temas y al exportar.
+- Fórmulas matemáticas con KaTeX: `$x^2$` en el texto y `$$…$$` centrada. Los precios como "$100 y $200" no se toman como fórmula. Incluye MathML para lectores de pantalla.
+- Accesibilidad: `F6` / `Shift+F6` pasa entre barra lateral, panel, documento y panel derecho; flechas, Enter, F2 y `Shift+F10` en las listas de los paneles; `Shift+F10` abre el menú del ítem; menús y submenús con flechas; Configuración con flechas en el índice; ventanas con el foco adentro y Tab que no se escapa; nombres y roles para NVDA o Narrador (el documento se anuncia como árbol, con plegado y tildes); borde de foco solo con teclado; sin animaciones con "reducir movimiento".
+- Comandos nuevos en la paleta: espejos, fecha del libro, mover, duplicar, copiar enlace, ver referencias y "Configurar atajos de teclado".
+- La ayuda y la guía de bienvenida explican citas, fórmulas, espejos y el uso con teclado.
+
+### Cambiado
+- La fuente por defecto es Source Sans 3; Whitney ya no está en la app.
+- Exportación HTML: incluye la fuente (se ve igual en cualquier PC), fechas del libro con su chip, citas, fórmulas y espejos; los enlaces a PDF, mapas y EPUB se ven como texto porque fuera de treedots no abren.
+
+### Corregido
+- Punto doble al final de la fecha en el pie de la exportación HTML.
+
 ## [1.2.0] - 2026-12-09
 
 ### Agregado

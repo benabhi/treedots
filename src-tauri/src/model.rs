@@ -42,6 +42,9 @@ pub struct Node {
     pub collapsed: bool,
     #[serde(default)]
     pub numbered: bool,
+    /// Grupo de espejos: los ítems con el mismo valor comparten texto, nota, tilde, color y título.
+    #[serde(default)]
+    pub mirror: String,
     #[serde(default)]
     pub created: i64,
     #[serde(default)]

@@ -40,6 +40,7 @@
 - Anotador por documento (`Ctrl+Shift+N`): una hoja de texto libre que sube desde abajo, encima de los ítems, para borradores e ideas sueltas. Cada documento tiene el suyo y viaja con él. Se puede despegar como ventanita flotante.
 - Plantillas: guardá un ítem como plantilla y escribí `/` en un ítem vacío para insertarla.
 - Historial por ítem: se guarda una versión al terminar de editar, y `Ctrl+S` guarda una a mano. Se recuperan desde el menú del bullet.
+- Espejos: el mismo ítem en varios lugares, aunque sean otros documentos. "Copiar como espejo" (`Ctrl+Alt+C`) y "Pegar espejo aquí" (`Ctrl+Alt+V`); si editás el texto, la nota, el tilde o el color en uno, cambian todos. Los hijos son de cada lugar, así la misma cita puede tener notas distintas en el resumen y en la ficha del personaje. El punto se ve como un anillo, y el menú tiene "Otros lugares del espejo…" y "Desvincular espejo".
 
 **Libros: PDF y EPUB**
 - Elegí "Anotar" en el menú de un PDF: se ve a la derecha y las notas se agregan debajo del ítem que lo tiene.
@@ -73,7 +74,8 @@
 - Paleta de comandos (`Ctrl+Shift+P`) para llegar a cualquier acción sin el mouse.
 
 **Contenido enriquecido**
-- Markdown: títulos, negrita, itálica, tachado, ==resaltado==, código y enlaces.
+- Markdown: títulos, negrita, itálica, tachado, ==resaltado==, código, enlaces y citas (`> `).
+- Fórmulas matemáticas con [KaTeX](https://katex.org): `$E=mc^2$` en el texto y `$$…$$` centrada. Los precios como "$100 y $200" no se confunden con fórmulas.
 - Bloques de código con resaltado de sintaxis y un editor propio para pegar código cómodo.
 - Diagramas Mermaid dentro de bloques ` ```mermaid ` (en tonos azules, tanto en el tema claro como en el oscuro).
 - Imágenes, audio, video, PDF y cualquier archivo adjunto, guardados dentro de la base de datos.
@@ -98,12 +100,17 @@
 **Atajos**
 - Las acciones generales (paneles, comandos, diario, cronología, anotador, foco, tema, buscar…) se pueden cambiar en Configuración → Atajos. Si elegís una combinación que ya usa otra cosa, avisa. "↺" vuelve al de fábrica.
 
+**Accesibilidad**
+- Todo con teclado: `F6` pasa entre la barra lateral, el panel, el documento y el panel derecho; en los paneles se usan las flechas, Enter, F2 y `Shift+F10`; `Shift+F10` abre el menú del ítem y los menús se recorren con flechas.
+- Lectores de pantalla (NVDA, Narrador): el documento se anuncia como un árbol con plegado y tildes, los botones tienen nombre y los avisos se leen solos. Las fórmulas incluyen MathML.
+- Con "reducir movimiento" activado en el sistema no hay animaciones.
+
 **Configuración**
 - Es una página propia (`Ctrl+,`): secciones a la izquierda y un buscador de opciones arriba.
 
 **Apariencia**
 - Tema claro y oscuro, zoom de la interfaz (`Ctrl +` / `Ctrl -` / `Ctrl+0`).
-- 14 fuentes incluidas para elegir en Configuración, sans serif (Inter, Open Sans, Roboto, Lato…) y serif (Tinos, Merriweather, Lora, Libre Baskerville…).
+- Fuente por defecto Source Sans 3, y otras 12 incluidas para elegir en Configuración: sans serif (Inter, Open Sans, Roboto, Lato…) y serif (Tinos, Merriweather, Lora, Libre Baskerville…).
 - Corrector ortográfico mientras editás (se puede desactivar).
 - Interfaz en inglés, español, portugués, alemán, francés e italiano. Por defecto usa el idioma del sistema.
 - Guía de bienvenida: se crea sola la primera vez que se abre el programa (si la borrás, no vuelve; queda en Comandos → "Guía de bienvenida").
@@ -250,6 +257,9 @@ Los de la parte general se pueden cambiar en Configuración → Atajos.
 | Configuración / ayuda | `Ctrl+,` / `Ctrl+/` |
 | Deshacer / rehacer | `Ctrl+Z` / `Ctrl+Y` |
 | Guardar versión del ítem | `Ctrl+S` |
+| Copiar como espejo / pegar espejo | `Ctrl+Alt+C` / `Ctrl+Alt+V` |
+| Pasar entre barra, panel y documento | `F6` / `Shift+F6` |
+| Menú del ítem o del documento | `Shift+F10` |
 
 ## Formato del texto
 
@@ -261,6 +271,8 @@ Los de la parte general se pueden cambiar en Configuración → Atajos.
 | ` ```rust ` + `Enter` | editor de código con resaltado |
 | ` ```mermaid ` | diagrama |
 | `# Título`, `## Título`, `### Título` | títulos de tres tamaños |
+| `> texto` | cita (barra a la izquierda) |
+| `$x^2$`, `$$\frac{1}{3}$$` | fórmula en el texto o centrada (KaTeX) |
 | `[texto](https://…)` | enlace |
 | `[[` | enlace a otro ítem |
 | `!(2026-12-08)` | fecha |
@@ -289,7 +301,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 cd src-tauri
 cargo test --lib
 
-# Batería de 114 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
+# Batería de 118 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
 pip install playwright pillow reportlab
 python tests/e2e/run.py              # todas
 python tests/e2e/run.py diario zoom  # solo las que contienen esas palabras
@@ -302,7 +314,7 @@ Para medir el rendimiento con un documento grande (10.000 ítems por defecto):
 python tests/perf/rendimiento.py          # o, por ejemplo, rendimiento.py 20000
 ```
 
-Resultado de referencia con 10.000 ítems: abrir el documento tarda unos 2 s; escribir, crear, indentar y mover ítems responde en menos de 0,1 s; buscar, unos 0,3 s.
+Resultado de referencia con 10.000 ítems: abrir el documento tarda medio segundo; escribir, crear, indentar y mover ítems responde en menos de 0,1 s; buscar, unos 0,3 s.
 
 GitHub ejecuta las pruebas en cada cambio, y al subir una etiqueta de versión (`git tag v1.0.1 && git push origin v1.0.1`) compila los instaladores de Windows y Linux y los publica en Releases.
 
@@ -333,6 +345,8 @@ treedots/
 │   ├── js/tagpage.js     Página de cada tag
 │   ├── js/chrono.js      Fechas del libro y cronología
 │   ├── js/keys.js        Atajos configurables
+│   ├── js/mirror.js      Espejos de ítems
+│   ├── js/a11y.js        Teclado y lector de pantalla
 │   ├── js/map.js         Imágenes anotadas: zoom, marcadores, capas y filtros
 │   ├── js/draw.js        Dibujos y textos sobre imágenes
 │   ├── js/scratch.js     Anotador de cada documento
@@ -341,7 +355,7 @@ treedots/
 │   ├── js/i18n.js        Idiomas (los textos traducidos están en js/locales/)
 │   ├── js/api.js         Puente con Rust (y versión simulada para el navegador)
 │   ├── fonts/            Source Sans 3 y fuentes extra (extra/)
-│   └── vendor/           highlight.js, Mermaid y PDF.js
+│   └── vendor/           highlight.js, Mermaid, KaTeX y PDF.js
 ├── tests/e2e/run.py      Pruebas automáticas de la interfaz
 └── tests/perf/           Prueba de rendimiento con documentos grandes
 ```
@@ -363,8 +377,8 @@ treedots se distribuye bajo la [licencia MIT](LICENSE). Los cambios de cada vers
 - **Inter, Open Sans, Roboto, Lato, Tinos, Source Serif 4, Merriweather, Lora y Libre Baskerville** (SIL Open Font License, vía Fontsource) en `ui/fonts/extra/`, con sus licencias.
 - **highlight.js** (BSD-3) en `ui/vendor/`.
 - **Mermaid** (MIT) en `ui/vendor/`.
+- **KaTeX** (MIT) en `ui/vendor/katex/`, con su licencia y sus fuentes.
 - **PDF.js** (Apache-2.0) en `ui/vendor/pdfjs/`, con su licencia.
 - **SQLCipher** (BSD) y **OpenSSL** (Apache-2.0), compilados dentro del ejecutable para el cifrado opcional.
 - **Tauri** y **rusqlite** (MIT / Apache-2.0).
 
-La fuente Whitney no se distribuye con el proyecto porque es comercial. Si tenés licencia, poné tus archivos en `ui/fonts/whitney/` (carpeta ignorada por git) y treedots la usa; si no, usa Source Sans 3.

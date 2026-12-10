@@ -50,9 +50,16 @@ const mockApi = {
   async saveNodes(docId, upserts, deletes) {
     const db = mockDb();
     for (const n of upserts) db.nodes[n.id] = n;
+    // espejos: lo compartido llega a los otros lugares (como hace la base real)
+    const SHARED = ['content', 'note', 'checked', 'checkbox', 'color', 'heading'];
+    for (const n of upserts) {
+      if (!n.mirror) continue;
+      for (const o of Object.values(db.nodes)) if (o.mirror === n.mirror && o.id !== n.id && SHARED.some(f => o[f] !== n[f])) { SHARED.forEach(f => { o[f] = n[f]; }); o.modified = n.modified; }
+    }
     for (const id of deletes) { delete db.nodes[id]; if (db.history) delete db.history[id]; }
     mockSave();
   },
+  async mirrorPlaces(group) { return Object.values(mockDb().nodes).filter(n => n.mirror === group).sort((a, b) => a.created - b.created).map(n => [n.id, n.doc_id]); },
   async addVersion(nodeId, docId, content, note, manual = false) {
     const db = mockDb(); db.history ||= {};
     if (!content && !note) return false;
@@ -156,6 +163,7 @@ const tauriApi = {
   deleteDoc: (id) => invoke('delete_doc', { id }),
   loadDoc: (docId) => invoke('load_doc', { docId }),
   saveNodes: (docId, upserts, deletes) => invoke('save_nodes', { docId, upserts, deletes }),
+  mirrorPlaces: (group) => invoke('mirror_places', { group }),
   search: (query, all = false) => invoke('search', { query, all }),
   logError: (message) => invoke('log_error', { message }),
   openLogs: () => invoke('open_logs'),

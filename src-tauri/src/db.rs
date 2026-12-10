@@ -30,7 +30,7 @@ fn sql_str(s: &str) -> String { format!("'{}'", s.replace('\'', "''")) }
 
 /// Versión de la estructura de la base (PRAGMA user_version).
 /// Al cambiar la estructura: subir este número y agregar el paso en `migrate`.
-pub const SCHEMA_VERSION: i64 = 4;
+pub const SCHEMA_VERSION: i64 = 5;
 
 const SCHEMA: &str = r#"
 PRAGMA journal_mode = WAL;
@@ -158,6 +158,9 @@ impl Db {
         if let Err(e) = db.purge_orphan_annotations() {
             crate::log::error(&format!("no se pudieron limpiar anotaciones de PDF: {e}"));
         }
+        if let Err(e) = db.purge_lonely_mirrors() {
+            crate::log::error(&format!("no se pudieron limpiar espejos: {e}"));
+        }
         if let Err(e) = db.purge_unused_images() {
             crate::log::error(&format!("no se pudieron limpiar imágenes: {e}"));
         }
@@ -257,6 +260,22 @@ impl Db {
                 // v4: anotador de cada documento (texto libre)
                 4 => {
                     self.conn.execute_batch(SCRATCH_SCHEMA).map_err(err)?;
+                }
+                // v5: espejos de ítems
+                5 => {
+                    let has_mirror: bool = self
+                        .conn
+                        .prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'mirror'")
+                        .and_then(|mut st| st.exists([]))
+                        .map_err(err)?;
+                    if !has_mirror {
+                        self.conn
+                            .execute("ALTER TABLE nodes ADD COLUMN mirror TEXT NOT NULL DEFAULT ''", [])
+                            .map_err(err)?;
+                    }
+                    self.conn
+                        .execute_batch("CREATE INDEX IF NOT EXISTS nodes_mirror ON nodes(mirror) WHERE mirror <> ''")
+                        .map_err(err)?;
                 }
                 _ => unreachable!("falta el paso de migración a v{step}"),
             }
@@ -458,11 +477,12 @@ impl Db {
             numbered: r.get::<_, i64>(11)? != 0,
             created: r.get(12)?,
             modified: r.get(13)?,
+            mirror: r.get(14)?,
         })
     }
 
     const NODE_COLS: &'static str =
-        "id,doc_id,parent_id,position,content,note,checked,checkbox,color,heading,collapsed,numbered,created,modified";
+        "id,doc_id,parent_id,position,content,note,checked,checkbox,color,heading,collapsed,numbered,created,modified,mirror";
 
     pub fn load_doc(&self, doc_id: &str) -> Result<Vec<Node>> {
         let sql = format!("SELECT {} FROM nodes WHERE doc_id=?1 ORDER BY position", Self::NODE_COLS);
@@ -480,18 +500,53 @@ impl Db {
 
     fn upsert_node_with(conn: &Connection, n: &Node) -> Result<()> {
         conn.execute(
-            "INSERT INTO nodes (id,doc_id,parent_id,position,content,note,checked,checkbox,color,heading,collapsed,numbered,created,modified)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)
+            "INSERT INTO nodes (id,doc_id,parent_id,position,content,note,checked,checkbox,color,heading,collapsed,numbered,created,modified,mirror)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)
              ON CONFLICT(id) DO UPDATE SET doc_id=?2,parent_id=?3,position=?4,content=?5,note=?6,checked=?7,
-               checkbox=?8,color=?9,heading=?10,collapsed=?11,numbered=?12,modified=?14",
+               checkbox=?8,color=?9,heading=?10,collapsed=?11,numbered=?12,modified=?14,mirror=?15",
             params![
                 n.id, n.doc_id, n.parent_id, n.position, n.content, n.note, n.checked as i64,
                 n.checkbox as i64, n.color, n.heading, n.collapsed as i64, n.numbered as i64,
-                n.created, n.modified
+                n.created, n.modified, n.mirror
             ],
         )
         .map_err(err)?;
         Ok(())
+    }
+
+    /// Lleva lo compartido de un espejo a los otros lugares (también los de documentos que no están abiertos).
+    fn sync_mirror_with(conn: &Connection, n: &Node) -> Result<()> {
+        if n.mirror.is_empty() {
+            return Ok(());
+        }
+        conn.execute(
+            "UPDATE nodes SET content=?1,note=?2,checked=?3,checkbox=?4,color=?5,heading=?6,modified=?7
+             WHERE mirror=?8 AND id<>?9 AND (content<>?1 OR note<>?2 OR checked<>?3 OR checkbox<>?4 OR color<>?5 OR heading<>?6)",
+            params![n.content, n.note, n.checked as i64, n.checkbox as i64, n.color, n.heading, n.modified, n.mirror, n.id],
+        )
+        .map_err(err)?;
+        Ok(())
+    }
+
+    /// Lugares de un espejo: (id del ítem, id del documento).
+    pub fn mirror_places(&self, group: &str) -> Result<Vec<(String, String)>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT id, doc_id FROM nodes WHERE mirror=?1 ORDER BY created")
+            .map_err(err)?;
+        let rows = st.query_map([group], |r| Ok((r.get(0)?, r.get(1)?))).map_err(err)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>().map_err(err)
+    }
+
+    /// Un espejo que quedó en un solo lugar vuelve a ser un ítem común.
+    pub fn purge_lonely_mirrors(&self) -> Result<usize> {
+        self.conn
+            .execute(
+                "UPDATE nodes SET mirror='' WHERE mirror<>'' AND mirror IN
+                   (SELECT mirror FROM nodes WHERE mirror<>'' GROUP BY mirror HAVING count(*) = 1)",
+                [],
+            )
+            .map_err(err)
     }
 
     /// Guarda en una sola transacción los ítems cambiados y borrados.
@@ -499,6 +554,9 @@ impl Db {
         let tx = self.conn.transaction().map_err(err)?;
         for n in upserts {
             Self::upsert_node_with(&tx, n)?;
+        }
+        for n in upserts {
+            Self::sync_mirror_with(&tx, n)?;
         }
         for id in deletes {
             tx.execute("DELETE FROM nodes WHERE id=?1", [id]).map_err(err)?;
@@ -923,6 +981,35 @@ mod tests {
         assert_eq!(db.scratch("d1").unwrap(), "idea suelta");
         db.delete_doc("d1").unwrap();
         assert_eq!(db.scratch("d1").unwrap(), "");
+    }
+
+    #[test]
+    fn mirrors_share_text_across_documents() {
+        let dir = std::env::temp_dir().join(format!("td-mirror-{}", now_ms()));
+        let path = dir.join("t.db");
+        let mut db = Db::open(&path).unwrap();
+        let node = |id: &str, doc: &str, content: &str, mirror: &str| -> Node {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "doc_id": doc, "parent_id": doc, "position": 1.0, "content": content, "mirror": mirror
+            }))
+            .unwrap()
+        };
+        db.save_nodes("a", &[node("x", "a", "cita", "g1"), node("solo", "a", "suelto", "g2")], &[]).unwrap();
+        db.save_nodes("b", &[node("y", "b", "cita", "g1")], &[]).unwrap();
+        // editar en un documento cambia el otro (aunque no esté abierto)
+        let mut x = node("x", "a", "cita corregida", "g1");
+        x.checked = true;
+        db.save_nodes("a", &[x], &[]).unwrap();
+        let y = db.load_doc("b").unwrap().into_iter().find(|n| n.id == "y").unwrap();
+        assert_eq!(y.content, "cita corregida");
+        assert!(y.checked);
+        assert_eq!(db.mirror_places("g1").unwrap().len(), 2);
+        // al abrir, un espejo que quedó solo vuelve a ser un ítem común
+        db.save_nodes("b", &[], &["y".into()]).unwrap();
+        drop(db);
+        let db = Db::open(&path).unwrap();
+        let all = db.all_nodes().unwrap();
+        assert!(all.iter().all(|n| n.mirror.is_empty()));
     }
 
     #[test]

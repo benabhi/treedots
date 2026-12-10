@@ -10,6 +10,8 @@ import { drawMermaidNow } from './mermaid.js';
 import { h, modal, toast, confirmDialog } from './ui.js';
 import { t as tr, lang, locale } from './i18n.js';
 import { shownKey } from './keys.js';
+import { copyMirror, pasteMirror, canPasteMirror, showMirrorPlaces, unlinkMirror } from './mirror.js';
+import { setBookDate } from './chrono.js';
 
 const isMac = navigator.platform.includes('Mac');
 const sc = (k) => isMac ? k.replace(/Ctrl/g, '⌘') : k;
@@ -81,6 +83,16 @@ function commands(app) {
     { label: tr('Agregar ítem a marcadores'), when: !!cur && !app.isBookmarked(cur), run: () => app.addBookmark(app.store.id, cur) },
     { label: tr('Quitar ítem de marcadores'), when: !!cur && app.isBookmarked(cur), run: () => app.removeBookmark(cur) },
     { label: tr('Pasar ítem a documento nuevo'), when: !!cur, run: () => app.itemToNewDoc(cur) },
+    { label: tr('Mover ítem a…'), key: 'Ctrl+Shift+M', when: !!cur, run: () => app.moveTo([cur]) },
+    { label: tr('Duplicar ítem'), when: !!cur, run: () => out.duplicate([cur]) },
+    { label: tr('Copiar enlace al ítem'), when: !!cur, run: () => out.copyLink(cur) },
+    { label: tr('Ver referencias del ítem'), when: !!cur, run: () => app.showReferences(app.store.id, cur) },
+    { label: tr('Fecha del libro…'), when: !!cur, run: () => setBookDate(out, cur) },
+    { label: tr('Copiar ítem como espejo'), key: 'Ctrl+Alt+C', when: !!cur, run: () => copyMirror(app, cur) },
+    { label: tr('Pegar espejo aquí'), key: 'Ctrl+Alt+V', when: has && canPasteMirror(app), run: () => pasteMirror(app, cur) },
+    { label: tr('Otros lugares del espejo…'), when: !!cur && !!(app.store.get(cur) || {}).mirror, run: () => { const el = out.selfOf(cur); showMirrorPlaces(app, cur, el ? el.getBoundingClientRect() : { left: 300, right: 300, top: 120, bottom: 120 }); } },
+    { label: tr('Desvincular espejo'), when: !!cur && !!(app.store.get(cur) || {}).mirror, run: () => unlinkMirror(app, cur) },
+    { label: tr('Configurar atajos de teclado'), run: () => app.openSettings().then(() => { const a = document.querySelector('.SettingsNav-item[data-sec="shortcuts"]'); a && a.click(); }) },
     { label: tr('Exportar documento a HTML'), when: has, run: () => exportHtml(app) },
     { label: tr('Imprimir o guardar como PDF'), when: has, run: () => printPdf(app) },
     { label: tr('Exportar (Markdown, texto, OPML)…'), when: has, run: () => app.exportDialog(app.store.doc, out.rootId) },
@@ -403,7 +415,7 @@ async function toDataUrl(url) {
 const EXPORT_CSS = `
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { font-family: "Whitney", "Source Sans 3", "Segoe UI", system-ui, sans-serif; color: #222; background: #fff; margin: 0; font-size: 16px; line-height: 1.45; }
+body { font-family: "Source Sans 3", "Segoe UI", system-ui, sans-serif; color: #222; background: #fff; margin: 0; font-size: 16px; line-height: 1.45; }
 a { color: inherit; }
 .bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; background: #fcfcfc; border-bottom: 1px solid #eee; font-size: 14px; color: #7a7a7a; }
 .crumbs { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -454,6 +466,12 @@ svg.icon, .node-time svg, .node-file svg, .node-embed-caption svg { width: 13px;
 .node-embed video, .node-embed iframe { width: 100%; max-width: 100%; border: 1px solid #eee; border-radius: 3px; }
 .node-embed iframe { height: 480px; } .node-embed audio { width: 100%; max-width: 480px; }
 .foot { margin-top: 40px; font-size: 12px; color: #aaa; }
+.node-math { white-space: normal; } .node-math.is-display { display: block; text-align: center; margin: 4px 0; overflow-x: auto; } .node-math.is-display .katex-display { margin: 0; }
+.node-quote { margin: 2px 0; padding: 1px 0 1px 12px; border-left: 3px solid #d0d0d0; color: #555; font-style: italic; white-space: pre-wrap; }
+.node-bookdate { display: inline-block; padding: 0 6px; border-radius: 10px; background: #fef2c0; color: #6b5300; font-size: .88em; line-height: 1.35; white-space: nowrap; }
+a.node-link:not([href]) { color: inherit; cursor: default; } a.node-link:not([href]):hover { text-decoration: none; }
+li.mirror > .row .bul::before { width: 8px; height: 8px; background: transparent; box-shadow: inset 0 0 0 2px #4b4b4b; }
+
 /* zoom */
 body.zoomed #tree li { display: none; }
 body.zoomed #tree li.z-anc, body.zoomed #tree li.z-root, body.zoomed #tree li.z-root li { display: block; }
@@ -594,7 +612,7 @@ export async function buildExportHtml(app, docId = app.store && app.store.id, ro
       const [md, text] = mdHeading(n.content);
       const lvl = n.heading || md;
       const sub = build(id);
-      const cls = ['it', sub ? 'has-kids' : '', sub && n.collapsed ? 'is-collapsed' : '', lvl ? 'h' + lvl : '', n.checked ? 'done' : '', n.color ? 'cl' + n.color : ''].filter(Boolean).join(' ');
+      const cls = ['it', n.mirror ? 'mirror' : '', sub ? 'has-kids' : '', sub && n.collapsed ? 'is-collapsed' : '', lvl ? 'h' + lvl : '', n.checked ? 'done' : '', n.color ? 'cl' + n.color : ''].filter(Boolean).join(' ');
       const cb = n.checkbox ? `<input type="checkbox" class="cb"${n.checked ? ' checked' : ''} disabled>` : '';
       return `<li class="${cls}" data-id="${esc(id)}"><div class="row"><span class="tog" title="${tr('Colapsar / expandir')}"></span><a class="bul" href="#${esc(id)}" title="${tr('Entrar')}"></a>${cb}<div class="c">${render(text, ctx)}</div></div>${n.note ? `<div class="n">${render(n.note, ctx)}</div>` : ''}${sub}</li>`;
     }).join('') + '</ul>';
@@ -634,12 +652,30 @@ export async function buildExportHtml(app, docId = app.store && app.store.id, ro
   wrap.querySelectorAll('[loading="lazy"]').forEach(e => e.removeAttribute('loading'));
   let hl = '';
   try { hl = await (await fetch('vendor/hl-light.css')).text(); } catch { /* sin resaltado */ }
-  const when = new Date().toLocaleString(locale, { dateStyle: 'long', timeStyle: 'short' });
+  // la fuente va dentro del archivo, así se ve igual en cualquier PC (solo los cortes que se usan)
+  let fontCss = '';
+  // fórmulas: el CSS de KaTeX con sus fuentes adentro (solo si el documento tiene alguna)
+  if (wrap.querySelector('.katex')) {
+    try {
+      let css = await (await fetch('vendor/katex/katex.min.css')).text();
+      const names = [...new Set([...css.matchAll(/url\(fonts\/([^)]+\.woff2)\)/g)].map(m => m[1]))];
+      for (const n of names) {
+        const url = await toDataUrl('vendor/katex/fonts/' + n);
+        if (url && url.startsWith('data:')) css = css.split(`url(fonts/${n})`).join(`url(${url})`);
+      }
+      fontCss += css;
+    } catch { /* sin fórmulas lindas */ }
+  }
+  for (const [w, st] of [[400, 'normal'], [400, 'italic'], [700, 'normal'], [700, 'italic']]) {
+    const url = await toDataUrl(`fonts/source-sans-3-latin-${w}-${st}.woff2`);
+    if (url && url.startsWith('data:')) fontCss += `@font-face{font-family:"Source Sans 3";font-style:${st};font-weight:${w};src:url(${url}) format("woff2");}`;
+  }
+  const when = new Date().toLocaleString(locale, { dateStyle: 'long', timeStyle: 'short' }).replace(/\.$/, '');
   const titleHtml = root ? render(mdHeading(root.content)[1], ctx) : esc(title);
   return `<!DOCTYPE html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="treedots">
-<title>${esc(title)}</title><style>${EXPORT_CSS}${hl}</style></head>
+<title>${esc(title)}</title><style>${fontCss}${EXPORT_CSS}${hl}</style></head>
 <body data-title="${esc(title)}">
 <div class="bar"><div class="crumbs"></div><span class="badge">${tr('Solo lectura')}</span><button data-act="expand" title="${tr('Expandir todo')}">${tr('Expandir todo')}</button><button data-act="collapse" title="${tr('Colapsar todo')}">${tr('Colapsar todo')}</button></div>
 <div class="page"><h1 class="title">${titleHtml}</h1><div class="title-note"${root && root.note ? '' : ' style="display:none"'}>${root && root.note ? render(root.note, ctx) : ''}</div>
@@ -708,6 +744,11 @@ const WELCOME = [
     [tr('Enlaces a otro ítem con `[[` y enlaces web como [Tauri](https://tauri.app)')],
     ['```js\n// ' + tr('Bloques de código con resaltado') + '\nconst ' + tr('hola') + ' = () => "treedots";\n```'],
     ['```mermaid\nflowchart LR\n  Idea --> Outline --> ' + tr('Hecho') + '\n```'],
+    [tr('> Las citas empiezan con `> `, ideales para frases de un libro')],
+    [tr('Fórmulas con LaTeX: $E = mc^2$ en el texto, o centradas:'), '', [
+      ['$$\\int_0^1 x^2\\,dx = \\frac{1}{3}$$'],
+      ['$$\\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}$$'],
+    ]],
     [tr('Pegá o arrastrá imágenes y archivos: quedan guardados dentro de la base')],
   ]],
   [tr('## Para el día a día'), '', [
@@ -717,6 +758,8 @@ const WELCOME = [
     [tr('`F11` activa el modo foco')],
     [tr('Escribí `/` en un ítem vacío para usar una plantilla')],
     [tr('El menú del punto tiene historial, plantillas, mover y más')],
+    [tr('**Espejos**: `Ctrl+Alt+C` copia un ítem y `Ctrl+Alt+V` lo pega en otro lugar; editás uno y cambian todos')],
+    [tr('Sin mouse: `F6` pasa entre barra, panel y documento, y `Shift+F10` abre el menú del ítem')],
   ]],
   [tr('## Tus datos'), '', [
     [tr('Todo vive en un solo archivo en tu PC; se copia solo una vez por día')],

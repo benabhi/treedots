@@ -56,58 +56,140 @@ export function isMenuOpen() { return openMenus.length > 0; }
 /**
  * items: [{ label, icon, shortcut, action, disabled, submenu: [...] } | '-' | { custom: Element }]
  */
+// Si lo último fue el teclado, los menús que se abren reciben el foco (para el lector de pantalla).
+let viaKeyboard = false;
+document.addEventListener('keydown', (e) => { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) viaKeyboard = true; }, true);
+document.addEventListener('pointerdown', () => { viaKeyboard = false; }, true);
+export const lastInputWasKeyboard = () => viaKeyboard;
+
+let menuRestore = null;
+
 export function showMenu(items, rect, opts = {}) {
-  if (!opts.sub) closeMenus();
-  const el = h('div', { class: 'Popup Menu' });
+  if (!opts.sub) {
+    closeMenus();
+    // a dónde vuelve el foco al cerrar (con el cursor donde estaba)
+    const prev = document.activeElement;
+    const sel = window.getSelection();
+    const range = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+    menuRestore = () => {
+      if (!prev || !prev.isConnected || !openMenusHadFocus) return;
+      prev.focus({ preventScroll: true });
+      if (range && prev.isContentEditable) { const s2 = window.getSelection(); s2.removeAllRanges(); s2.addRange(range); }
+    };
+    openMenusHadFocus = false;
+  }
+  const el = h('div', { class: 'Popup Menu', role: 'menu' });
   let subOpen = null;
+  const closeSub = () => { if (subOpen) { subOpen.remove(); openMenus = openMenus.filter(m => m !== subOpen); subOpen = null; } };
   for (const it of items) {
     if (!it) continue;
-    if (it === '-') { el.append(h('div', { class: 'Menu-sep' })); continue; }
+    if (it === '-') { el.append(h('div', { class: 'Menu-sep', role: 'separator' })); continue; }
     if (it.custom) { el.append(it.custom); continue; }
-    const row = h('div', { class: 'Menu-item' + (it.disabled ? ' is-disabled' : '') },
+    const row = h('div', { class: 'Menu-item' + (it.disabled ? ' is-disabled' : ''), role: 'menuitem', tabindex: '-1',
+      'aria-disabled': it.disabled ? 'true' : null, 'aria-haspopup': it.submenu ? 'menu' : null },
       h('span', { class: 'Menu-icon', html: it.icon ? (icons[it.icon] || '') : '' }),
       h('span', { class: 'Menu-label', text: it.label }),
       it.shortcut ? h('span', { class: 'Menu-shortcut', text: it.shortcut }) : null,
-      it.submenu ? h('span', { class: 'Menu-arrow', text: '▸' }) : null,
+      it.submenu ? h('span', { class: 'Menu-arrow', text: '▸', 'aria-hidden': 'true' }) : null,
     );
-    row.addEventListener('mouseenter', () => {
-      if (subOpen) { subOpen.remove(); openMenus = openMenus.filter(m => m !== subOpen); subOpen = null; }
-      if (it.submenu && !it.disabled) subOpen = showMenu(it.submenu, row.getBoundingClientRect(), { sub: true, side: 'right' });
-    });
+    row.openSub = () => {
+      closeSub();
+      if (it.submenu && !it.disabled) { subOpen = showMenu(it.submenu, row.getBoundingClientRect(), { sub: true, side: 'right' }); subOpen.parentRow = row; }
+      return subOpen;
+    };
+    row.addEventListener('mouseenter', () => row.openSub());
     row.addEventListener('mousedown', e => e.preventDefault());
     row.addEventListener('click', e => {
       e.stopPropagation();
-      if (it.disabled || it.submenu) return;
+      if (it.disabled) return;
+      if (it.submenu) { const sm = row.openSub(); if (sm && viaKeyboard) focusMenuItem(sm, 0); return; }
       closeMenus();
       it.action && it.action();
     });
     el.append(row);
   }
   el.addEventListener('mousedown', e => e.preventDefault());
+  el.addEventListener('focusin', () => { openMenusHadFocus = true; });
   place(el, rect, { side: opts.side || 'below', align: opts.align || 'left' });
   openMenus.push(el);
   if (!opts.sub) {
     const onDown = (e) => { if (!openMenus.some(m => m.contains(e.target))) closeMenus(); };
-    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); closeMenus(); } };
+    const onKey = (e) => {
+      // el menú que tiene el foco (o el último abierto)
+      const a = document.activeElement;
+      const cur = openMenus.find(m => m.contains(a)) || openMenus[openMenus.length - 1];
+      const rows = [...cur.querySelectorAll(':scope > .Menu-item:not(.is-disabled)')];
+      const i = rows.indexOf(a);
+      const k = e.key;
+      const stop = () => { e.stopPropagation(); e.preventDefault(); };
+      if (k === 'Escape' || (k === 'ArrowLeft' && cur.parentRow)) {
+        stop();
+        if (cur.parentRow) { const pr = cur.parentRow; cur.remove(); openMenus = openMenus.filter(m => m !== cur); pr.focus(); }
+        else if (k === 'Escape') closeMenus();
+      } else if (k === 'ArrowDown' || k === 'ArrowUp') {
+        stop();
+        if (!rows.length) return;
+        const n = i < 0 ? (k === 'ArrowDown' ? 0 : rows.length - 1) : (i + (k === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
+        rows[n].focus();
+      } else if (k === 'Home' || k === 'End') {
+        stop(); if (rows.length) rows[k === 'Home' ? 0 : rows.length - 1].focus();
+      } else if (k === 'ArrowRight' && i >= 0 && rows[i].openSub) {
+        const sm = rows[i].getAttribute('aria-haspopup') ? rows[i].openSub() : null;
+        if (sm) { stop(); focusMenuItem(sm, 0); }
+      } else if ((k === 'Enter' || k === ' ') && i >= 0) {
+        stop(); rows[i].click();
+      } else if (k === 'Tab') {
+        stop(); closeMenus();
+      }
+    };
     setTimeout(() => document.addEventListener('mousedown', onDown, true), 0);
     document.addEventListener('keydown', onKey, true);
     menuCleanup = () => {
       document.removeEventListener('mousedown', onDown, true);
       document.removeEventListener('keydown', onKey, true);
+      const r = menuRestore; menuRestore = null;
+      r && r();
       opts.onClose && opts.onClose();
     };
+    if (viaKeyboard) focusMenuItem(el, 0);
   }
   return el;
 }
 
+let openMenusHadFocus = false;
+
+function focusMenuItem(menu, idx) {
+  const rows = [...menu.querySelectorAll(':scope > .Menu-item:not(.is-disabled)')];
+  if (rows.length) rows[Math.max(0, Math.min(idx, rows.length - 1))].focus({ preventScroll: true });
+}
+
 // ---------------- Modales ----------------
 
+let modalSeq = 0;
 export function modal({ title, body, buttons = [], width, onClose }) {
+  const prev = document.activeElement;
   const backdrop = h('div', { class: 'Modal-backdrop' });
-  const close = () => { backdrop.remove(); document.removeEventListener('keydown', onKey, true); onClose && onClose(); };
-  const onKey = (e) => { if (e.key === 'Escape' && !isMenuOpen()) { e.preventDefault(); e.stopPropagation(); close(); } };
-  const box = h('div', { class: 'Modal', style: width ? { width: width + 'px' } : null },
-    h('div', { class: 'Modal-header' }, h('span', { text: title || '' }), h('span', { class: 'Modal-close', text: '×', onclick: close })),
+  const close = () => {
+    const hadFocus = backdrop.contains(document.activeElement) || document.activeElement === document.body;
+    backdrop.remove(); document.removeEventListener('keydown', onKey, true); onClose && onClose();
+    // el foco vuelve a donde estaba (si nadie lo movió)
+    if (hadFocus && prev && prev.isConnected && (document.activeElement === document.body || !document.activeElement)) prev.focus({ preventScroll: true });
+  };
+  const focusables = () => [...box.querySelectorAll('input:not([type=hidden]):not([disabled]), textarea, select, button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')].filter(x => x.offsetParent !== null);
+  const onKey = (e) => {
+    if (e.key === 'Escape' && !isMenuOpen()) { e.preventDefault(); e.stopPropagation(); close(); return; }
+    // Tab no se escapa de la ventana
+    if (e.key === 'Tab' && backdrop.isConnected && backdrop === layer().querySelector('.Modal-backdrop:last-of-type')) {
+      const f = focusables();
+      if (!f.length) return;
+      const i = f.indexOf(document.activeElement);
+      if (e.shiftKey && (i <= 0)) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && (i === f.length - 1 || i < 0)) { e.preventDefault(); f[0].focus(); }
+    }
+  };
+  const titleId = 'modal-title-' + (++modalSeq);
+  const box = h('div', { class: 'Modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, style: width ? { width: width + 'px' } : null },
+    h('div', { class: 'Modal-header' }, h('span', { id: titleId, text: title || '' }), h('span', { class: 'Modal-close', text: '×', role: 'button', tabindex: '0', 'aria-label': tr('Cerrar'), onclick: close })),
     h('div', { class: 'Modal-body' }, body),
     buttons.length ? h('div', { class: 'Modal-footer' }, buttons.filter(Boolean).map(b =>
       h('button', { class: 'Btn' + (b.primary ? ' is-primary' : '') + (b.danger ? ' is-danger' : ''), text: b.label, onclick: () => { if (b.action && b.action() === false) return; close(); } }))) : null,
@@ -116,6 +198,12 @@ export function modal({ title, body, buttons = [], width, onClose }) {
   backdrop.addEventListener('mousedown', e => { if (e.target === backdrop) close(); });
   document.addEventListener('keydown', onKey, true);
   layer().append(backdrop);
+  // foco adentro: lo que el que abrió la ventana enfoque, o el primer campo, o el botón principal
+  setTimeout(() => {
+    if (!backdrop.isConnected || box.contains(document.activeElement)) return;
+    const f = box.querySelector('.Modal-body input:not([type=hidden]), .Modal-body textarea, .Modal-body select') || box.querySelector('.Btn.is-primary') || focusables()[0];
+    if (f) f.focus({ preventScroll: true });
+  }, 0);
   return { close, el: box };
 }
 
@@ -157,7 +245,7 @@ export function promptDialog(title, value = '', placeholder = '') {
 let toastTimer;
 export function toast(msg, ms = 2200) {
   document.querySelectorAll('.Toast').forEach(t => t.remove());
-  const t = h('div', { class: 'Toast', text: msg });
+  const t = h('div', { class: 'Toast', role: 'status', 'aria-live': 'polite', text: msg });
   layer().append(t);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.remove(), ms);
@@ -165,7 +253,8 @@ export function toast(msg, ms = 2200) {
 
 let tip;
 export function tooltip(el, text) {
-  el.addEventListener('mouseenter', () => {
+  if (typeof text === 'string' && !el.hasAttribute('aria-label')) el.setAttribute('aria-label', text);
+  const show = () => {
     tip && tip.remove();
     tip = h('div', { class: 'Tooltip', text: typeof text === 'function' ? text() : text });
     document.body.append(tip);
@@ -176,7 +265,11 @@ export function tooltip(el, text) {
     if (r.left < 60) { x = r.right + 8; y = r.top + r.height / 2 - tr.height / 2; }
     tip.style.left = Math.max(4, Math.min(x, innerWidth - tr.width - 4)) + 'px';
     tip.style.top = y + 'px';
-  });
+  };
+  el.addEventListener('mouseenter', show);
+  // con el teclado también aparece (solo cuando el foco se ve)
+  el.addEventListener('focus', () => { if (el.matches(':focus-visible')) show(); });
+  el.addEventListener('blur', () => { tip && tip.remove(); tip = null; });
   el.addEventListener('mouseleave', () => { tip && tip.remove(); tip = null; });
   el.addEventListener('mousedown', () => { tip && tip.remove(); tip = null; });
 }

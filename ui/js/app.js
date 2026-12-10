@@ -3,13 +3,15 @@ import { api, isTauri } from './api.js';
 import { icons } from './icons.js';
 import { DocStore, uid } from './store.js';
 import { Outline } from './outline.js';
-import { plain, extractTags, mdHeading, render } from './markup.js';
+import { plain, extractTags, mdHeading, render, renderMath } from './markup.js';
 import { drawMermaidIn } from './mermaid.js';
 import { openPalette, runBackup, startAutoBackup, backupSettingsRows, toggleFocus, openJournal, quickCapture, exportHtml, printPdf, openWelcome, templateSettingsRows, useTemplate, removeTemplate, checkForUpdates, startUpdateChecks } from './features.js';
 import { openPdf, openPdfLink } from './pdf.js';
 import { openTagPage, closePage, canonTag, showPage, pageHeader } from './tagpage.js';
 import { openChronology, editEras } from './chrono.js';
 import { runShortcut, shortcutRows, shownKey } from './keys.js';
+import { installMirrors } from './mirror.js';
+import { installA11y } from './a11y.js';
 import { openMapLink } from './map.js';
 import { openEpubLink } from './epub.js';
 import { Scratch } from './scratch.js';
@@ -32,8 +34,7 @@ const FONT_SIZES = {
 const SANS = '"Source Sans 3", "Segoe UI", sans-serif';
 const SERIF = '"Source Serif 4", Georgia, "Times New Roman", serif';
 const FONT_LIST = [
-  ['default', 'Whitney / Source Sans 3', 'Whitney, ' + SANS, 'Sans serif'],
-  ['source', 'Source Sans 3', SANS, 'Sans serif'],
+  ['default', 'Source Sans 3', SANS, 'Sans serif'],
   ['inter', 'Inter', 'Inter, ' + SANS, 'Sans serif'],
   ['opensans', 'Open Sans', '"Open Sans", ' + SANS, 'Sans serif'],
   ['roboto', 'Roboto', 'Roboto, ' + SANS, 'Sans serif'],
@@ -48,6 +49,7 @@ const FONT_LIST = [
   ['serif', 'Georgia', 'Georgia, ' + SERIF, 'Serif'],
 ];
 const FONTS = Object.fromEntries(FONT_LIST.map(([k, , css]) => [k, css]));
+FONTS.source = SANS; // valor guardado por versiones anteriores
 
 class App {
   constructor() {
@@ -62,6 +64,8 @@ class App {
     this.help = document.getElementById('help');
     this.saveState = 'saved';
     this.tagCache = null;
+    this.mirrorClip = null;
+    installMirrors(this);
   }
 
   async init() {
@@ -84,6 +88,7 @@ class App {
     this.cmd = { palette: () => openPalette(this), journal: () => openJournal(this), focus: () => toggleFocus(this) };
     this.buildStatus();
     this.bindGlobalKeys();
+    installA11y(this);
     this.bindPaneResize();
     await this.reloadDocs();
     if (!this.docs.length && !this.settings.welcomed) {
@@ -719,7 +724,7 @@ class App {
     const target = new DocStore(d, []);
     target.onSaveState = (st, err) => this.setSaveState(st, err);
     this.stores.set(d.id, target);
-    const trees = s.children(nodeId).map(k => s.cloneTree(k));
+    const trees = s.children(nodeId).map(k => s.cloneTree(k, true));
     if (n.note) trees.unshift({ content: n.note, note: '', children: [] });
     trees.forEach((t, i) => target.insertTree(target.id, i, t));
     await target.flush();
@@ -1045,7 +1050,7 @@ class App {
       extra: docTargets,
       onPick: async (it) => {
         if (it.node && tops.some(t => t === it.node || (it.doc === s.id && s.isDescendant(it.node, t)))) { toast(tr('No se puede mover un ítem dentro de sí mismo')); return; }
-        const trees = tops.map(id => s.cloneTree(id));
+        const trees = tops.map(id => s.cloneTree(id, true));
         if (it.doc === s.id) {
           out.op(() => tops.forEach(id => s.move(id, it.node || s.id, s.children(it.node || s.id).length)));
         } else {
@@ -1264,7 +1269,7 @@ class App {
     const fontSel = h('select', { class: 'Settings-font' });
     for (const group of [...new Set(FONT_LIST.map(f => f[3]))]) {
       fontSel.append(h('optgroup', { label: group }, FONT_LIST.filter(f => f[3] === group).map(([v, l, css]) =>
-        h('option', { value: v, text: l, style: { fontFamily: css }, selected: (s.font || 'default') === v ? 'selected' : null }))));
+        h('option', { value: v, text: l, style: { fontFamily: css }, selected: ((s.font === 'source' ? 'default' : s.font) || 'default') === v ? 'selected' : null }))));
     }
     const showFont = () => { fontPreview.style.fontFamily = FONTS[fontSel.value] || FONTS.default; };
     fontSel.addEventListener('change', () => { this.setSetting('font', fontSel.value); this.applyAppearance(); showFont(); });
@@ -1414,6 +1419,9 @@ class App {
       row(tr('`código`'), '<span class="node-inline-code">' + tr('código') + '</span>', false),
       row(tr('```rust ...```'), '<span class="node-inline-code" style="color:var(--text)">' + tr('bloque') + '</span>', false),
       row(tr('# Título'), '<b>' + tr('Título') + '</b>', false),
+      row(tr('> cita'), '<span class="node-quote" style="display:inline-block">' + tr('cita') + '</span>', false),
+      row(tr('$fórmula$ (LaTeX)'), renderMath('x^2+\\sqrt{y}', false), false),
+      row(tr('$$fórmula$$ (centrada)'), renderMath('\\frac{a}{b}', false), false),
       row(tr('[texto](url)'), '<span class="node-link">' + tr('texto') + '</span>', false),
       row(tr('![imagen](url)'), tr('imagen'), false),
       row(tr('Pegar / soltar archivo'), tr('se guarda'), false),
@@ -1461,6 +1469,12 @@ class App {
       row(tr('Mover ítem a…'), 'Ctrl+Shift+M'), row(tr('Subir'), 'Ctrl+↑'), row(tr('Bajar'), 'Ctrl+↓'),
       row(tr('Zoom al anterior'), 'Ctrl+Shift+['), row(tr('Zoom al siguiente'), 'Ctrl+Shift+]'),
       row(tr('Ir al primer ítem'), 'Ctrl+Home'), row(tr('Ir al último ítem'), 'Ctrl+End'),
+      sec(tr('Espejos')),
+      row(tr('Copiar ítem como espejo'), 'Ctrl+Alt+C'), row(tr('Pegar espejo aquí'), 'Ctrl+Alt+V'),
+      row(tr('Otros lugares / desvincular'), tr('menú del ítem'), false),
+      sec(tr('Teclado y lector de pantalla')),
+      row(tr('Pasar entre barra, panel y documento'), 'F6 / Shift+F6'), row(tr('Menú del ítem'), 'Shift+F10'),
+      row(tr('Moverse en paneles y menús'), '↑ ↓ ← →'), row(tr('Renombrar documento (en el panel)'), 'F2'),
       sec(tr('Buscar')),
       row(tr('Buscar en el documento'), 'Ctrl+F'), row(tr('Buscar en todo'), 'Ctrl+Shift+O'), row(tr('Abrir documento'), 'Ctrl+O'),
       sec(tr('Formato')),
@@ -1506,6 +1520,8 @@ class App {
       if (this.page) return; // en una página (tag, cronología, configuración) las teclas no van al documento oculto
       if (out && out.onSelectionKey(e)) return;
       if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]')) return;
+      // con el foco en un panel, botón o lista, las teclas son de ese control
+      if (e.target.closest && e.target.closest('#pane, #ribbon, #status, .PdfPanel, .Peek, .HelpPane, .Scratch, button, [role="button"], a[href]')) return;
       if (!this.store) return;
       // Sin nada enfocado: Enter o flechas empiezan a editar
       if (key === 'Enter' || key === 'ArrowDown' || key === 'ArrowUp') {

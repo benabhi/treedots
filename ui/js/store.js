@@ -7,6 +7,8 @@ export function uid() {
 
 const EMPTY = Object.freeze([]);
 const FIELDS = ['content', 'note', 'checked', 'checkbox', 'color', 'heading', 'collapsed', 'numbered'];
+/** Lo que comparten los espejos de un ítem (los hijos y el plegado son de cada lugar). */
+export const MIRROR_FIELDS = ['content', 'note', 'checked', 'checkbox', 'color', 'heading'];
 
 export class DocStore {
   constructor(doc, nodes) {
@@ -100,7 +102,7 @@ export class DocStore {
     const n = {
       id: uid(), doc_id: this.id, parent_id: parentId, position: 0,
       content: '', note: '', checked: false, checkbox: false, color: 0, heading: 0,
-      collapsed: false, numbered: false, created: t, modified: t, ...fields,
+      collapsed: false, numbered: false, mirror: '', created: t, modified: t, ...fields,
     };
     n.parent_id = parentId;
     n.doc_id = this.id;
@@ -119,7 +121,15 @@ export class DocStore {
     if (!n) return;
     let changed = false;
     for (const k in fields) if (n[k] !== fields[k]) { n[k] = fields[k]; changed = true; }
-    if (changed) { n.modified = Date.now(); this.markDirty(id); this.changes.nodes.add(id); }
+    if (changed) {
+      n.modified = Date.now(); this.markDirty(id); this.changes.nodes.add(id);
+      // espejos: lo mismo en los otros lugares del ítem
+      if (n.mirror && DocStore.onMirror && !DocStore.syncing) {
+        const shared = {};
+        for (const k of MIRROR_FIELDS) if (k in fields) shared[k] = n[k];
+        if (Object.keys(shared).length) DocStore.onMirror(this, id, n.mirror, shared);
+      }
+    }
     return changed;
   }
 
@@ -159,12 +169,14 @@ export class DocStore {
     this.renumber(n.parent_id);
   }
 
-  /** Copia profunda de un subárbol (para duplicar, mover a otro documento, portapapeles). */
-  cloneTree(id) {
+  /** Copia profunda de un subárbol (para duplicar, mover a otro documento, portapapeles).
+   *  keepMirror: al mover, el ítem sigue siendo espejo; al duplicar o copiar, no. */
+  cloneTree(id, keepMirror = false) {
     const n = this.nodes.get(id);
     const out = {};
     for (const f of FIELDS) out[f] = n[f];
-    out.children = this.children(id).map(c => this.cloneTree(c));
+    if (keepMirror && n.mirror) out.mirror = n.mirror;
+    out.children = this.children(id).map(c => this.cloneTree(c, keepMirror));
     return out;
   }
 
@@ -201,12 +213,22 @@ export class DocStore {
     const ids = new Set(nodes.map(n => n.id));
     for (const id of this.nodes.keys()) if (!ids.has(id)) this.deleted.add(id);
     const before = this.nodes;
-    const same = (a, b) => a && b && a.parent_id === b.parent_id && a.position === b.position && FIELDS.every(f => a[f] === b[f]);
+    const same = (a, b) => a && b && a.parent_id === b.parent_id && a.position === b.position && (a.mirror || '') === (b.mirror || '') && FIELDS.every(f => a[f] === b[f]);
     const changed = nodes.filter(n => !same(before.get(n.id), n)).map(n => n.id);
     this.nodes = new Map();
     this.load(nodes);
     // solo se guardan los ítems que cambiaron (antes se reescribía todo el documento)
     for (const id of changed) { this.dirty.add(id); this.deleted.delete(id); }
+    // deshacer en un espejo también vuelve atrás los otros lugares
+    if (DocStore.onMirror && !DocStore.syncing) {
+      for (const id of changed) {
+        const n = this.nodes.get(id), b = before.get(id);
+        if (!n || !n.mirror || !b || MIRROR_FIELDS.every(f => n[f] === b[f])) continue;
+        const shared = {};
+        for (const k of MIRROR_FIELDS) shared[k] = n[k];
+        DocStore.onMirror(this, id, n.mirror, shared);
+      }
+    }
     this.changes.full = true;
     this.scheduleSave();
   }

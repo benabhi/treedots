@@ -634,6 +634,234 @@ async def alias_de_tags(t):
 
 
 @test
+async def espejos_de_items(t):
+    data = {"docs": [doc("d1", "Resumen"), doc("d2", "Personajes", 2)],
+            "nodes": {"n0": node("n0", "d1", "d1", 1, "Cita: no todo lo que es oro reluce"),
+                      "n1": node("n1", "d1", "d1", 2, "Capítulo 10"),
+                      "p0": node("p0", "d2", "d2", 1, "Aragorn")},
+            "images": {}, "settings": {}}
+    await t.open(data)
+    await t.ev("() => window.treedots.openDoc('d1')")
+    await t.wait(150)
+    await open_item_menu(t, "n0")
+    await t.p.click(".Menu-item >> text=Copiar como espejo")
+    # pegar en otro documento, debajo de Aragorn
+    await t.ev("() => window.treedots.openDoc('d2')")
+    await t.wait(150)
+    await open_item_menu(t, "p0")
+    await t.p.click(".Menu-item >> text=Pegar espejo aquí")
+    await t.wait(150)
+    st = await t.store()
+    check([x["content"] for x in st] == ["Aragorn", "Cita: no todo lo que es oro reluce"], f"no pegó el espejo: {st}")
+    m = st[1]["id"]
+    check(await t.ev("id => document.querySelector(`.Node[data-id='${id}'] > .Node-self`).classList.contains('is-mirror')", m), "el bullet no se ve como espejo")
+    # editar el espejo cambia el original (el otro documento)
+    await t.edit("Cita")
+    await t.type(" (Gandalf)")
+    await t.exit()
+    await t.ev("() => Promise.all([...window.treedots.stores.values()].map(s => s.flush()))")
+    await t.wait(100)
+    check(await t.ev("() => window.treedots.stores.get('d1').get('n0').content") == "Cita: no todo lo que es oro reluce (Gandalf)", "no cambió el original en memoria")
+    check((await t.ev("() => JSON.parse(localStorage.getItem('treedots-mock')).nodes.n0.content")).endswith("(Gandalf)"), "no se guardó en el original")
+    # en el mismo documento: atajo Ctrl+Alt+V pega otro espejo, y editar uno redibuja el otro
+    await t.ev("() => window.treedots.openDoc('d1')")
+    await t.wait(150)
+    check("(Gandalf)" in (await t.items())[0], "el original no muestra el cambio")
+    await t.edit("Capítulo")
+    await t.key("Control+Alt+v")
+    await t.wait(150)
+    st = await t.store()
+    check(len(st) == 3 and st[2]["content"].endswith("(Gandalf)"), f"atajo de pegar espejo: {st}")
+    await t.edit(0)
+    await t.key("Control+Enter")
+    await t.wait(120)
+    vis = await t.ev("() => [...document.querySelectorAll('.Node.is-checked')].length")
+    check(vis == 2, f"completar no llegó al otro espejo ({vis})")
+    await t.exit()
+    await t.key("Control+z")
+    await t.wait(150)
+    check(await t.ev("() => [...window.treedots.store.nodes.values()].filter(n => n.checked).length") == 0, "deshacer no volvió atrás los espejos")
+    check(await t.ev("() => window.treedots.stores.get('d2').get(Object.keys(JSON.parse(localStorage.getItem('treedots-mock')).nodes).find(k => k !== 'n0' && k !== 'n1' && k !== 'p0' && window.treedots.stores.get('d2').get(k))).checked") is False, "el espejo del otro documento quedó completado")
+    # otros lugares: lleva al otro documento
+    await open_item_menu(t, "n0")
+    await t.p.click(".Menu-item >> text=Otros lugares del espejo…")
+    await t.wait(200)
+    labels = await t.ev("() => [...document.querySelectorAll('.Menu .Menu-label')].map(e => e.textContent)")
+    check(len(labels) == 2 and any(l.startswith("Personajes") for l in labels), f"lugares: {labels}")
+    await t.p.click(".Menu-item >> text=Personajes")
+    await t.wait(200)
+    check(await t.ev("() => window.treedots.store.id") == "d2", "no fue al otro lugar")
+    # desvincular: deja de seguir los cambios
+    await open_item_menu(t, m)
+    await t.p.click(".Menu-item >> text=Desvincular espejo")
+    await t.wait(100)
+    check(await t.ev("id => window.treedots.store.get(id).mirror", m) == "", "no se desvinculó")
+    # duplicar no crea espejos
+    await t.ev("() => window.treedots.openDoc('d1')")
+    await t.wait(150)
+    await open_item_menu(t, "n1")
+    await t.p.click(".Menu-item >> text=Duplicar")
+    await t.wait(100)
+    check(await t.ev("() => [...window.treedots.store.nodes.values()].filter(n => n.mirror).length") == 2, "duplicar copió el espejo")
+
+
+async def foco(t):
+    return await t.ev("() => { const a = document.activeElement; return a ? { cls: a.className || a.tagName, name: (a.getAttribute('aria-label') || a.textContent || '').trim().slice(0, 40) } : null }")
+
+
+@test
+async def accesibilidad_con_teclado(t):
+    data = simple_doc("uno", "dos", "tres #tema")
+    data["docs"].append(doc("d2", "Otro", 2))
+    data["nodes"]["o1"] = node("o1", "d2", "d2", 1, "primero del otro")
+    data["nodes"]["o2"] = node("o2", "d2", "o1", 1, "hijo")
+    await t.open(data)
+    # F6: barra lateral -> panel -> documento
+    await t.key("F6")
+    check("RibbonButton" in (await foco(t))["cls"], f"F6 no fue a la barra: {await foco(t)}")
+    await t.key("F6")
+    f = await foco(t)
+    check("DocumentItem-header" in f["cls"] and f["name"] == "Prueba", f"F6 no fue al panel: {f}")
+    # flechas en la lista y Enter abre (el foco pasa al documento)
+    await t.key("ArrowDown")
+    check((await foco(t))["name"] == "Otro", "flecha abajo en el panel")
+    await t.key("Enter")
+    await t.wait(250)
+    check(await t.ev("() => window.treedots.store.id") == "d2", "Enter no abrió el documento")
+    check(await t.ev("() => !!window.treedots.outline.editing"), "el foco no pasó al documento")
+    # Shift+F10 abre el menú del ítem con foco en la primera opción; flechas y Esc vuelve al ítem
+    await t.key("Shift+F10")
+    await t.wait(120)
+    check((await foco(t))["cls"].startswith("Menu-item"), f"el menú no tomó el foco: {await foco(t)}")
+    await t.key("ArrowDown")
+    await t.key("Escape")
+    await t.wait(80)
+    ed = await t.editing()
+    check(ed and ed["id"] == "o1" and await t.ev("() => document.activeElement === window.treedots.outline.editing.el"), f"Esc no devolvió el foco al ítem: {ed} {await foco(t)}")
+    # elegir una opción con Enter: "Agregar nota"
+    await t.key("Shift+F10")
+    await t.wait(120)
+    for _ in range(12):
+        if (await foco(t))["name"].startswith("Agregar nota"):
+            break
+        await t.key("ArrowDown")
+    await t.key("Enter")
+    await t.wait(120)
+    check((await t.editing() or {}).get("field") == "note", "Enter en el menú no ejecutó la opción")
+    await t.exit()
+    # submenú con flecha derecha
+    await t.edit(0)
+    await t.key("Shift+F10")
+    await t.wait(120)
+    for _ in range(30):
+        if (await foco(t))["name"].startswith("Ordenar"):
+            break
+        await t.key("ArrowDown")
+    await t.key("ArrowRight")
+    await t.wait(80)
+    check(await t.ev("() => document.querySelectorAll('.Menu').length") == 2 and (await foco(t))["name"].startswith("A → Z"), f"submenú: {await foco(t)}")
+    await t.key("ArrowLeft")
+    check((await foco(t))["name"].startswith("Ordenar"), "flecha izquierda no volvió al menú")
+    await t.key("Escape")
+    await t.exit()
+    # Configuración: el índice se recorre con flechas
+    await t.key("Control+,")
+    await t.wait(300)
+    await t.p.focus(".SettingsNav-item")
+    await t.key("ArrowDown")
+    f = await foco(t)
+    check("SettingsNav-item" in f["cls"] and "is-active" in f["cls"], f"índice de configuración: {f}")
+    await t.key("Escape")
+    await t.wait(150)
+    # ventana: el foco entra y Tab no se escapa
+    await t.ev("() => { import('./js/ui.js').then(m => m.confirmDialog('¿Seguro?')); }")
+    await t.wait(100)
+    check(await t.ev("() => document.querySelector('.Modal').contains(document.activeElement)"), "el foco no entró a la ventana")
+    for _ in range(5):
+        await t.key("Tab")
+    check(await t.ev("() => document.querySelector('.Modal').contains(document.activeElement)"), "Tab se escapó de la ventana")
+    check(await t.ev("() => document.querySelector('.Modal').getAttribute('role')") == "dialog", "la ventana no tiene rol")
+    await t.key("Escape")
+
+
+@test
+async def lector_de_pantalla_nombres_y_roles(t):
+    data = simple_doc("padre", "otro #tema", "# Título", title="Prueba")
+    data["nodes"]["h1"] = node("h1", "d1", "n0", 1, "hijo", checkbox=True)
+    data["nodes"]["n0"]["collapsed"] = True
+    await t.open(data)
+    unnamed_js = """() => [...document.querySelectorAll('button, [role=button], a[href], [role=menuitem], [role=treeitem]:not(.Node), [role=option], select, input:not([type=hidden])')]
+        .filter(e => e.offsetParent).filter(e => !(e.getAttribute('aria-label') || e.textContent.trim() || e.getAttribute('title') || e.getAttribute('placeholder') || (e.labels && e.labels.length) || e.closest('label')))
+        .map(e => e.outerHTML.slice(0, 100))"""
+    bad = []
+    for pane in ["files", "bookmarks", "tags", "index", "templates"]:
+        await t.ev(f"() => window.treedots.togglePane('{pane}')")
+        await t.wait(120)
+        bad += await t.ev(unnamed_js)
+    await open_item_menu(t, "n1")
+    bad += await t.ev(unnamed_js)
+    await t.key("Escape")
+    await t.key("Control+,")
+    await t.wait(300)
+    bad += await t.ev(unnamed_js)
+    await t.key("Escape")
+    check(not bad, f"controles sin nombre: {bad[:5]}")
+    # el documento es un árbol: plegado y tildes se anuncian
+    roles = await t.ev("""() => { const n = document.querySelector('.Node[data-id=n0]');
+        return [document.querySelector('.Document-children').getAttribute('role'), n.getAttribute('role'), n.getAttribute('aria-expanded')]; }""")
+    check(roles == ["tree", "treeitem", "false"], f"roles del documento: {roles}")
+    await t.ev("() => window.treedots.outline.toggleCollapse('n0', false)")
+    await t.wait(80)
+    check(await t.ev("() => document.querySelector('.Node[data-id=n0]').getAttribute('aria-expanded')") == "true", "aria-expanded no cambia")
+    check(await t.ev("() => document.querySelector('.Node[data-id=h1]').getAttribute('aria-checked')") == "false", "checkbox sin aria-checked")
+    # avisos que se leen
+    await t.ev("() => import('./js/ui.js').then(m => m.toast('hola'))")
+    check(await t.ev("() => document.querySelector('.Toast').getAttribute('role')") == "status", "los avisos no se anuncian")
+    # zonas con nombre
+    check(await t.ev("() => ['#ribbon', '#pane', '#main'].every(s => document.querySelector(s).getAttribute('aria-label'))"), "zonas sin nombre")
+
+
+@test
+async def citas_y_formulas(t):
+    await t.open(simple_doc("> No todo lo que es oro reluce\n> ni toda la gente errante anda perdida",
+                            "Energía $E=mc^2$ y precio $100 y $200",
+                            "$$\\frac{1}{3}$$",
+                            "Mal escrita $\\frac{1$ sigue"))
+    await t.p.wait_for_function("() => !!window.katex", timeout=3000)
+    await t.ev("() => window.treedots.outline.renderAll()")
+    await t.wait(100)
+    q = await t.ev("() => { const b = document.querySelector('.Node[data-id=n0] .node-quote'); return b && [b.tagName, b.innerText]; }")
+    check(q and q[0] == "BLOCKQUOTE" and "errante" in q[1] and ">" not in q[1], f"cita: {q}")
+    check(await t.ev("() => document.querySelectorAll('.Node[data-id=n1] .katex').length") == 1, "fórmula en línea")
+    check("$100 y $200" in (await t.items())[1], "tomó los precios como fórmula")
+    check(await t.ev("() => !!document.querySelector('.Node[data-id=n2] .node-math.is-display .katex-display')"), "fórmula centrada")
+    check(await t.ev("() => !!document.querySelector('.Node[data-id=n1] math')"), "sin MathML para el lector de pantalla")
+    # una fórmula mal escrita no rompe el ítem
+    check("sigue" in (await t.items())[3], "fórmula con error rompió el ítem")
+    # al editar se ve el texto tal cual
+    await t.edit(0)
+    check((await t.editing())["text"].startswith("> No todo"), "al editar no se ve el > ")
+    await t.exit()
+    # tema oscuro: la barra de la cita cambia de color
+    light = await t.ev("() => getComputedStyle(document.querySelector('.node-quote')).borderLeftColor")
+    await t.key("Control+Shift+d")
+    await t.wait(150)
+    dark = await t.ev("() => getComputedStyle(document.querySelector('.node-quote')).borderLeftColor")
+    check(light != dark, "la cita no cambia con el tema")
+    # exportación HTML: cita y fórmula con su CSS
+    html = await t.ev("async () => { const m = await import('./js/features.js'); return m.buildExportHtml(window.treedots); }")
+    check("<blockquote class=\"node-quote\"" in html and "class=\"katex\"" in html and "KaTeX_Main" in html, "exportación sin citas o fórmulas")
+    # la paleta tiene los comandos nuevos
+    await t.edit(1)
+    await t.ev("() => window.treedots.cmd.palette()")
+    await t.wait(150)
+    await t.type("espejo")
+    labels = await t.ev("() => [...document.querySelectorAll('.Palette-list .hit')].map(e => e.textContent)")
+    check("Copiar ítem como espejo" in labels, f"paleta: {labels}")
+    await t.key("Escape")
+
+
+@test
 async def documento_enorme_se_dibuja_en_tandas(t):
     data = simple_doc(*[f"ítem {i}" for i in range(3000)])
     await t.open(data)
@@ -832,7 +1060,9 @@ async def fuentes_extra(t):
     await t.wait(500)
     ok = await t.ev("async () => { await document.fonts.ready; return document.fonts.check('16px Tinos') && getComputedStyle(document.querySelector('.Node-content, .Node-self')).fontFamily.startsWith('Tinos') }")
     check(ok, "no se aplicó la fuente Tinos")
-    check(await t.ev("() => document.querySelectorAll('select.Settings-font option').length") >= 14, "faltan fuentes en la lista")
+    opts = await t.ev("() => [...document.querySelectorAll('select.Settings-font option')].map(o => o.textContent)")
+    check(len(opts) >= 13, f"faltan fuentes en la lista: {opts}")
+    check(opts[0] == "Source Sans 3" and not any("Whitney" in o for o in opts), f"la fuente por defecto: {opts}")
 
 
 def pdf_de_prueba():
@@ -1710,21 +1940,21 @@ async def atajos_configurables(t):
     await t.key("Control+Shift+j")
     await t.wait(100)
     check("Diario" in await t.ev("() => document.querySelector('.Toast').textContent"), "no avisó del choque con el diario")
-    await t.key("Control+Alt+c")
+    await t.key("Control+Alt+k")
     await t.wait(100)
-    check(await t.ev("() => document.querySelector('.KeyBtn[data-id=chrono]').textContent") == "Ctrl+Alt+C", "no tomó el atajo nuevo")
-    check(await t.ev("() => window.treedots.settings.shortcuts.chrono") == "Ctrl+Alt+C", "no se guardó")
+    check(await t.ev("() => document.querySelector('.KeyBtn[data-id=chrono]').textContent") == "Ctrl+Alt+K", "no tomó el atajo nuevo")
+    check(await t.ev("() => window.treedots.settings.shortcuts.chrono") == "Ctrl+Alt+K", "no se guardó")
     await t.key("Escape")
     await t.p.wait_for_function("() => !document.querySelector('.Modal-backdrop')", timeout=2000)
     # el viejo ya no hace nada y el nuevo sí
     await t.key("Control+Shift+t"); await t.wait(150)
     check(await t.ev("() => !document.querySelector('.Chrono')"), "el atajo viejo sigue andando")
-    await t.key("Control+Alt+c")
+    await t.key("Control+Alt+k")
     await t.p.wait_for_selector(".Chrono", timeout=3000)
     await t.key("Escape")
     # la ayuda y la paleta muestran el atajo nuevo
     await t.ev("() => window.treedots.toggleHelp()")
-    check(await t.ev("() => [...document.querySelectorAll('.HelpPane-row')].some(r => r.textContent.includes('Cronología') && r.querySelector('kbd').textContent === 'Ctrl+Alt+C')"), "la ayuda muestra el atajo viejo")
+    check(await t.ev("() => [...document.querySelectorAll('.HelpPane-row')].some(r => r.textContent.includes('Cronología') && r.querySelector('kbd').textContent === 'Ctrl+Alt+K')"), "la ayuda muestra el atajo viejo")
     # Ctrl+/ con el carácter "/" (teclado español: Shift+7) sigue abriendo la ayuda
     await t.ev("() => document.dispatchEvent(new KeyboardEvent('keydown', { key: '/', code: 'Digit7', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }))")
     await t.wait(100)
@@ -2588,7 +2818,7 @@ async def main():
                 results.append((fn.__name__, True, "", time.time() - start))
                 print(f"  OK    {fn.__name__}  ({time.time() - start:.1f}s)")
             except Exception as e:
-                msg = str(e) if isinstance(e, Fail) else traceback.format_exception_only(type(e), e)[-1].strip()
+                msg = str(e) if isinstance(e, Fail) else traceback.format_exception_only(type(e), e)[-1].strip() + ("\n" + "".join(traceback.format_tb(e.__traceback__)[-2:]) if os.environ.get("TD_TB") else "")
                 if errors:
                     msg += "  [JS: " + " | ".join(errors[:2]) + "]"
                 results.append((fn.__name__, False, msg, time.time() - start))

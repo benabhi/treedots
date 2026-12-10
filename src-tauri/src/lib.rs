@@ -117,6 +117,11 @@ fn save_nodes(state: State<'_, AppState>, doc_id: String, upserts: Vec<Node>, de
 }
 
 #[tauri::command]
+fn mirror_places(state: State<'_, AppState>, group: String) -> CmdResult<Vec<(String, String)>> {
+    lock(&state).mirror_places(&group)
+}
+
+#[tauri::command]
 fn search(state: State<'_, AppState>, query: String, all: Option<bool>) -> CmdResult<Vec<SearchHit>> {
     let all = all.unwrap_or(false);
     lock(&state).search_with(&query, if all { 20000 } else { 500 }, all)
@@ -757,6 +762,7 @@ pub fn run() {
             delete_doc,
             load_doc,
             save_nodes,
+            mirror_places,
             search,
             get_settings,
             set_setting,

@@ -321,6 +321,7 @@ mod tests {
             heading: 0,
             collapsed: false,
             numbered: false,
+            mirror: String::new(),
             created: 0,
             modified: 0,
         }

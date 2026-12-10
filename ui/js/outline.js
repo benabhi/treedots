@@ -12,6 +12,8 @@ import { openEpub, isEpub } from './epub.js';
 import { showHistory, toggleTemplate, isTemplate, templateItems, insertTemplate } from './features.js';
 import { t as tr, locale } from './i18n.js';
 import { openChronology, setBookDate } from './chrono.js';
+import { shownKey } from './keys.js';
+import { copyMirror, pasteMirror, canPasteMirror, showMirrorPlaces, unlinkMirror } from './mirror.js';
 
 const isMac = navigator.platform.includes('Mac');
 const mod = (e) => (isMac ? e.metaKey : e.ctrlKey);
@@ -292,7 +294,7 @@ export class Outline {
 
     const root = h('div', { class: 'Document-rootNode' });
     root.append(this.buildTitle());
-    const kids = h('div', { class: 'Node-children Document-children', style: { marginLeft: '0', paddingLeft: '0', borderLeft: '0' } });
+    const kids = h('div', { class: 'Node-children Document-children', role: 'tree', 'aria-label': tr('Ítems del documento'), style: { marginLeft: '0', paddingLeft: '0', borderLeft: '0' } });
     const visible = this.filter ? this.filterSet() : null;
     this.visibleSet = visible;
     this.docEl.classList.toggle('is-filtering', !!visible);
@@ -403,19 +405,20 @@ export class Outline {
     const [mdLevel, text] = mdHeading(n.content);
     const level = n.heading || mdLevel;
 
-    const outer = h('div', { class: 'Node' + (kids.length ? ' has-children' : '') + (collapsed && kids.length ? ' is-collapsed' : '') + (n.checked ? ' is-checked' : ''), 'data-id': id });
-    const self = h('div', { class: 'Node-self' + (level ? ` is-heading${level}` : '') + (isTemplate(this.app, id) ? ' is-template' : '') + (this.app.isBookmarked(id) ? ' is-bookmarked' : '') });
+    const outer = h('div', { class: 'Node' + (kids.length ? ' has-children' : '') + (collapsed && kids.length ? ' is-collapsed' : '') + (n.checked ? ' is-checked' : ''), 'data-id': id,
+      role: 'treeitem', 'aria-expanded': kids.length ? String(!collapsed) : null, 'aria-checked': n.checkbox ? String(!!n.checked) : null });
+    const self = h('div', { class: 'Node-self' + (level ? ` is-heading${level}` : '') + (isTemplate(this.app, id) ? ' is-template' : '') + (this.app.isBookmarked(id) ? ' is-bookmarked' : '') + (n.mirror ? ' is-mirror' : '') });
 
     // botones y casilla: copias de un molde (más rápido que armar el SVG en cada ítem)
     const proto = this.proto || (this.proto = {
       controls: h('div', { class: 'Node-controls' },
-        h('span', { class: 'Node-controlButton', 'data-action': 'menu', html: icons.menu, title: tr('Opciones') }),
-        h('span', { class: 'Node-controlButton', 'data-action': 'zoom', html: icons.zoomIn, title: tr('Zoom') })),
+        h('span', { class: 'Node-controlButton', 'data-action': 'menu', html: icons.menu, title: tr('Opciones'), 'aria-label': tr('Opciones (Shift+F10)'), role: 'button' }),
+        h('span', { class: 'Node-controlButton', 'data-action': 'zoom', html: icons.zoomIn, title: tr('Zoom'), 'aria-label': tr('Zoom'), role: 'button' })),
       check: h('div', { class: 'Node-checkbox' }, h('span', { 'data-action': 'check', html: icons.check })),
     });
     const num = this.numberFor(id);
     // el título con las fechas se arma al pasar el mouse (bulletTitle)
-    const bullet = h('a', { class: 'Node-bullet' + (num ? ' is-numbered' : ''), 'data-action': 'bullet' });
+    const bullet = h('a', { class: 'Node-bullet' + (num ? ' is-numbered' : ''), 'data-action': 'bullet', 'aria-hidden': 'true' });
     if (num) bullet.append(h('span', { text: num + '.' }));
     self.append(proto.controls.cloneNode(true), bullet);
     if (n.checkbox) self.append(proto.check.cloneNode(true));
@@ -432,7 +435,7 @@ export class Outline {
     self.append(cc);
     outer.append(self);
 
-    const childrenEl = h('div', { class: 'Node-children' });
+    const childrenEl = h('div', { class: 'Node-children', role: 'group' });
     if (kids.length && !collapsed) {
       for (const k of kids) {
         if (filtering && !this.visibleSet.has(k)) continue;
@@ -452,7 +455,7 @@ export class Outline {
     if (!n) return;
     const f = this.dateFmt || (this.dateFmt = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' }));
     const fmt = (t) => t ? f.format(new Date(t)) : '?';
-    bullet.title = tr("Creado: {0} · Editado: {1}", fmt(n.created), fmt(n.modified));
+    bullet.title = (n.mirror ? tr('Espejo') + ' · ' : '') + tr("Creado: {0} · Editado: {1}", fmt(n.created), fmt(n.modified));
   }
 
   /** Dibuja en tandas los ítems que faltan (documentos grandes). */
@@ -1757,6 +1760,10 @@ export class Outline {
       s.parentOf(id) !== this.rootId ? { label: tr('Desindentar'), icon: 'indent', shortcut: 'Shift+Tab', action: () => this.outdent(ids) } : null,
       { label: tr('Mover a…'), icon: 'move', shortcut: sc('Ctrl+Shift+M'), action: () => this.app.moveTo(ids) },
       { label: tr('Duplicar'), icon: 'copy', action: () => this.duplicate(ids) },
+      { label: tr('Copiar como espejo'), icon: 'mirror', shortcut: sc(shownKey(this.app, 'Ctrl+Alt+C')), action: () => copyMirror(this.app, id) },
+      canPasteMirror(this.app) ? { label: tr('Pegar espejo aquí'), icon: 'mirror', shortcut: sc(shownKey(this.app, 'Ctrl+Alt+V')), action: () => pasteMirror(this.app, id) } : null,
+      n.mirror ? { label: tr('Otros lugares del espejo…'), icon: 'mirror', action: () => showMirrorPlaces(this.app, id, rect) } : null,
+      n.mirror ? { label: tr('Desvincular espejo'), icon: 'mirror', action: () => unlinkMirror(this.app, id) } : null,
       '-',
       { label: n.checkbox ? tr('Quitar checkbox') : tr('Agregar checkbox'), icon: 'checkbox', shortcut: sc('Ctrl+Shift+C'), action: () => this.toggleCheckbox(ids) },
       { label: tr('Agregar checkbox a los hijos'), icon: 'checkbox', disabled: !hasKids, action: () => this.op(() => s.children(id).forEach(k => s.update(k, { checkbox: true }))) },
