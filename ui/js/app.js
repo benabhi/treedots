@@ -1302,9 +1302,9 @@ class App {
       ['shortcuts', tr('Atajos'), [
         ...shortcutRows(this, row, isMac),
       ]],
-      ['books', tr('Libros'), [
+      ['books', tr('Cronología'), [
         row(tr('Eras de la cronología'), h('button', { class: 'Btn', text: this.settings.bookEras ? tr('Cambiar…') : tr('Definir…'), onclick: async () => { if (await editEras(this)) this.openSettingsAgain(); } }),
-          this.settings.bookEras ? this.settings.bookEras : tr('Para ordenar fechas como !!(T.E. 3018): de la más antigua a la más nueva. Sin eras se ordena por número.')),
+          this.settings.bookEras ? this.settings.bookEras : tr('Para ordenar fechas con era, como !!(300 a.C.) o !!(T.E. 3018): de la más antigua a la más nueva. Sin eras se ordena por número.')),
       ]],
       ['templates', tr('Plantillas'), [
         ...templateSettingsRows(this, row),
@@ -1409,7 +1409,7 @@ class App {
       h('h3', { text: tr('Disparadores') }),
       row(tr('Autocompletar tag'), '@ o #'),
       row(tr('Elegir fecha'), '!'),
-      row(tr('Fecha del libro'), '!!(T.E. 3018)'),
+      row(tr('Fecha en la cronología'), '!!(1810)'),
       row(tr('Enlace a otro ítem'), '[['),
       h('h3', { text: tr('Formato') }),
       row(tr('**Negrita**'), '<b>' + tr('negrita') + '</b>', false),

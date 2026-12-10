@@ -579,9 +579,9 @@ async def cronologia(t):
     check(await t.ev("() => document.querySelector('.Chrono-item.is-target').dataset.bd") == "T.E. 3001", "no marcó el año")
     await t.key("Escape"); await t.wait(100)
     check(await t.ev("() => !document.querySelector('.Chrono')"), "Esc no cerró la cronología")
-    # menú del ítem: Fecha del libro…
+    # menú del ítem: Fecha en la cronología…
     await open_item_menu(t, "n2")
-    await t.p.click(".Menu-item >> text=Fecha del libro…")
+    await t.p.click(".Menu-item >> text=Fecha en la cronología…")
     await t.p.fill(".Finder-input", "S.E. 1697")
     await t.key("Enter"); await t.wait(150)
     c = await t.ev("() => window.treedots.store.get('n2').content")
@@ -593,6 +593,16 @@ async def cronologia(t):
     rows = await t.ev("() => [...document.querySelectorAll('.Chrono-date')].map(e => e.textContent)")
     check(len(rows) == 5, f"sin eras: {rows}")
     check(rows[0] == "E.A. 1050" and rows[1] == "S.E. 1697" and rows[-1] == "T.E. 3019-03-25" and not await t.ev("() => document.querySelector('.Chrono-era')"), f"sin eras: {rows}")
+
+
+@test
+async def cronologia_general_y_antes_de_cristo(t):
+    await t.open(simple_doc("Revolución !!(1810-05-25)", "Alejandro !!(300 a.C.)", "César !!(44 BC)", "Hoy !!(2024)"))
+    await t.ev("() => window.treedots.openChronology()")
+    await t.p.wait_for_selector(".Chrono-item", timeout=3000)
+    order = await t.ev("() => [...document.querySelectorAll('.Chrono-date')].map(e => e.textContent)")
+    check(order == ["300 a.C.", "44 BC", "1810-05-25", "2024"], f"orden: {order}")
+    check(await t.ev("() => document.querySelector('.Page-sub').textContent") == "4 fechas", "subtítulo")
 
 
 @test

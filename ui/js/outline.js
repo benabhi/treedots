@@ -1744,7 +1744,7 @@ export class Outline {
       this.app.isBookmarked(id)
         ? { label: tr('Quitar de marcadores'), icon: 'star', action: () => this.app.removeBookmark(id) }
         : { label: tr('Agregar a marcadores'), icon: 'star', action: () => this.app.addBookmark(this.store.id, id) },
-      { label: tr('Fecha del libro…'), icon: 'hourglass', action: () => setBookDate(this, id) },
+      { label: tr('Fecha en la cronología…'), icon: 'hourglass', action: () => setBookDate(this, id) },
       { label: tr('Pasar a documento nuevo'), icon: 'doc', action: () => this.app.itemToNewDoc(id) },
       { label: tr('Historial…'), icon: 'refs', action: () => showHistory(this.app, id) },
       { label: isTemplate(this.app, id) ? tr('Quitar de plantillas') : tr('Guardar como plantilla'), icon: 'copy', action: () => toggleTemplate(this.app, id) },

@@ -4,6 +4,13 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [1.4.0] - sin publicar
+
+### Cambiado
+- La cronología deja de hablar solo de libros: "Fecha en la cronología…", ejemplos como `!!(1810)` o `!!(2024-03-15)` y la sección de Configuración se llama Cronología.
+- Los años "a.C." (también BC, v. Chr., av. J.-C.) se ordenan hacia atrás: 300 a.C. va antes que 100 a.C., aunque no haya eras configuradas.
+- Índice de Configuración: la sección activa se marca solo con el fondo gris, sin borde azul.
+
 ## [1.3.0] - 2026-12-10
 
 ### Agregado

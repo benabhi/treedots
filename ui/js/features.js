@@ -87,7 +87,7 @@ function commands(app) {
     { label: tr('Duplicar ítem'), when: !!cur, run: () => out.duplicate([cur]) },
     { label: tr('Copiar enlace al ítem'), when: !!cur, run: () => out.copyLink(cur) },
     { label: tr('Ver referencias del ítem'), when: !!cur, run: () => app.showReferences(app.store.id, cur) },
-    { label: tr('Fecha del libro…'), when: !!cur, run: () => setBookDate(out, cur) },
+    { label: tr('Fecha en la cronología…'), when: !!cur, run: () => setBookDate(out, cur) },
     { label: tr('Copiar ítem como espejo'), key: 'Ctrl+Alt+C', when: !!cur, run: () => copyMirror(app, cur) },
     { label: tr('Pegar espejo aquí'), key: 'Ctrl+Alt+V', when: has && canPasteMirror(app), run: () => pasteMirror(app, cur) },
     { label: tr('Otros lugares del espejo…'), when: !!cur && !!(app.store.get(cur) || {}).mirror, run: () => { const el = out.selfOf(cur); showMirrorPlaces(app, cur, el ? el.getBoundingClientRect() : { left: 300, right: 300, top: 120, bottom: 120 }); } },
@@ -744,7 +744,7 @@ const WELCOME = [
     [tr('Enlaces a otro ítem con `[[` y enlaces web como [Tauri](https://tauri.app)')],
     ['```js\n// ' + tr('Bloques de código con resaltado') + '\nconst ' + tr('hola') + ' = () => "treedots";\n```'],
     ['```mermaid\nflowchart LR\n  Idea --> Outline --> ' + tr('Hecho') + '\n```'],
-    [tr('> Las citas empiezan con `> `, ideales para frases de un libro')],
+    [tr('> Las citas empiezan con `> `, ideales para frases textuales')],
     [tr('Fórmulas con LaTeX: $E = mc^2$ en el texto, o centradas:'), '', [
       ['$$\\int_0^1 x^2\\,dx = \\frac{1}{3}$$'],
       ['$$\\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}$$'],

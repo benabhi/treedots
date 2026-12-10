@@ -1,5 +1,5 @@
-// Fechas del libro (!!(T.E. 3018)) y la cronología: todas las fechas de todos los documentos en
-// una línea de tiempo, ordenadas por era (en el orden de Configuración) y año.
+// Fechas de la cronología (!!(1810), !!(300 a.C.), !!(T.E. 3018)): todas las fechas de todos los
+// documentos en una línea de tiempo, ordenadas por era (en el orden de Configuración) y año.
 import { api } from './api.js';
 import { h, promptDialog, toast } from './ui.js';
 import { render, extractTags } from './markup.js';
@@ -26,11 +26,18 @@ export function parseBookDate(s) {
   return { era, year: parseInt(m[2], 10), rest: (rest.match(/\d+/g) || []).map(Number) };
 }
 
+/** Eras que cuentan hacia atrás (antes de Cristo / de la era común): 300 a.C. va antes que 100 a.C. */
+const BACKWARD = /^(ac|aC|adec|aec|bc|bce|avjc|vchr|ac)$/i;
+const isBackward = (era) => !!era && BACKWARD.test(normEra(era).replace(/[^a-z]/g, ''));
+
 /** Clave de orden: [índice de era, año, resto...]. Las eras desconocidas van al final, por nombre. */
 export function dateKey(app, d) {
   const eras = eraList(app).map(normEra);
   const i = d.era ? eras.indexOf(normEra(d.era)) : -1;
-  return [eras.length ? (i >= 0 ? i : (d.era ? eras.length : -1)) : 0, d.year, ...d.rest];
+  const back = isBackward(d.era);
+  // sin eras configuradas, "a.C." igual va antes que cualquier año normal
+  const slot = eras.length ? (i >= 0 ? i : (d.era && !back ? eras.length : -1)) : 0;
+  return [slot, back ? -d.year : d.year, ...(back ? d.rest.map(x => -x) : d.rest)];
 }
 
 function cmp(a, b) {
@@ -41,7 +48,7 @@ function cmp(a, b) {
   return 0;
 }
 
-/** Todas las fechas del libro en todos los documentos. */
+/** Todas las fechas de la cronología en todos los documentos. */
 export async function bookDates(app) {
   if (app.store) await app.store.flush();
   const out = [];
@@ -79,7 +86,7 @@ export async function openChronology(app, at = null, { doc = '', tag = '' } = {}
     const vis = all.filter(e => (!state.doc || e.doc === state.doc) && (!state.tag || e.tags.includes(state.tag)));
     if (!vis.length) {
       list.append(h('div', { class: 'Page-empty', html: all.length ? tr('No hay fechas con este filtro.')
-        : tr('Todavía no hay fechas del libro. Escribí <code>!!(T.E. 3018)</code> en un ítem o usá “Fecha del libro…” en su menú.') }));
+        : tr('Todavía no hay fechas en la cronología. Escribí una en un ítem, como <code>!!(1810)</code>, <code>!!(2024-03-15)</code> o <code>!!(Año 3)</code>, o usá “Fecha en la cronología…” en su menú.') }));
       return;
     }
     let era = null;
@@ -104,7 +111,7 @@ export async function openChronology(app, at = null, { doc = '', tag = '' } = {}
   tagSel.addEventListener('change', () => { state.tag = tagSel.value; draw(); });
   const page = h('div', { class: 'Page Chrono' },
     pageHeader(app, tr('Línea de tiempo'), tr('Cronología'),
-      h('div', { class: 'Page-sub', text: tr('{0} fechas del libro', all.length) })),
+      h('div', { class: 'Page-sub', text: (all.length === 1 ? tr('1 fecha') : tr('{0} fechas', all.length)) })),
     h('div', { class: 'TagPage-bar' }, docSel, tagSel, h('span', { class: 'FindBar-spacer' }),
       h('button', { class: 'TagPage-filter', text: eras.length ? tr('Eras: {0}', eras.join(' → ')) : tr('Definir eras…'),
         title: tr('Orden de las eras (también en Configuración)'), onclick: async () => { if (await editEras(app)) openChronology(app, null, state); } })),
@@ -124,19 +131,19 @@ export async function openChronology(app, at = null, { doc = '', tag = '' } = {}
 
 /** Pide el orden de las eras. Devuelve true si cambió. */
 export async function editEras(app) {
-  const v = await promptDialog(tr('Eras, de la más antigua a la más nueva (separadas por coma)'), app.settings.bookEras || '', 'E.A., S.E., T.E., C.E.');
+  const v = await promptDialog(tr('Eras, de la más antigua a la más nueva (separadas por coma)'), app.settings.bookEras || '', 'a.C., d.C.');
   if (v === null || v === undefined) return false;
   app.setSetting('bookEras', v.trim());
   return true;
 }
 
-/** Menú del ítem → "Fecha del libro…": agrega o cambia el !!(…) del ítem. */
+/** Menú del ítem → "Fecha en la cronología…": agrega o cambia el !!(…) del ítem. */
 export async function setBookDate(outline, id) {
   const s = outline.store, n = s.get(id);
   if (!n) return;
   const cur = new RegExp(BOOK_DATE.source).exec(n.content);
   const eras = eraList(outline.app);
-  const v = await promptDialog(tr('Fecha del libro'), cur ? cur[1] : (eras.length ? eras[eras.length - 1] + ' ' : ''), tr('Ej.: T.E. 3018, 3019-03-25 o Año 3'));
+  const v = await promptDialog(tr('Fecha en la cronología'), cur ? cur[1] : (eras.length ? eras[eras.length - 1] + ' ' : ''), tr('Ej.: 1810, 2024-03-15, Año 3 o 300 a.C.'));
   if (v === null || v === undefined) return;
   const val = v.trim().replace(/[()]/g, '');
   if (val && !/\d/.test(val)) { toast(tr('La fecha necesita al menos un número (el año).')); return; }

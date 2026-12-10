@@ -53,8 +53,8 @@
 - Página de cada tag: clic en `@Gandalf` o `#Rivendel` abre una página con su descripción (la escribís vos), todas sus menciones agrupadas por documento con su contexto y su página del libro, filtros "Solo citas" y "Solo mis notas", y los tags que aparecen junto a él. `Alt+clic` filtra el documento como antes.
 - El panel de tags separa **Personas** (`@`) de **Temas y lugares** (`#`).
 - Alias: en la página de `@aragorn`, "+ Otro nombre" agrega `@trancos`; desde ahí cuentan como la misma persona (menciones, panel, relacionados y cronología).
-- Fechas del libro: `!!(T.E. 3018)` se ve como un chip ⌛ (también desde el menú del ítem → "Fecha del libro…").
-- Cronología (`Ctrl+Shift+T`, el reloj de arena de la barra lateral, o clic en un chip): todas las fechas de todos los documentos en una línea de tiempo, con filtros por documento y por tag. El orden de las eras (por ejemplo `E.A., S.E., T.E., C.E.`) se define en Configuración → Libros. Sin eras, ordena por número.
+- Fechas de la cronología: `!!(1810)`, `!!(2024-03-15)`, `!!(300 a.C.)` o `!!(T.E. 3018)` se ven como un chip ⌛ (también desde el menú del ítem → "Fecha en la cronología…"). Sirven para historia, proyectos, biografías o libros.
+- Cronología (`Ctrl+Shift+T`, el reloj de arena de la barra lateral, o clic en un chip): todas las fechas de todos los documentos en una línea de tiempo, con filtros por documento y por tag. Los años "a.C." (o BC, v. Chr., av. J.-C.) cuentan hacia atrás. Si usás eras propias (por ejemplo `E.A., S.E., T.E., C.E.`), su orden se define en Configuración → Cronología. Sin eras, ordena por número.
 
 **Imágenes anotadas y mapas**
 - Elegí "Anotar imagen" en el menú del ítem: la imagen se abre a la derecha con zoom y arrastre.
@@ -277,7 +277,7 @@ Los de la parte general se pueden cambiar en Configuración → Atajos.
 | `[[` | enlace a otro ítem |
 | `!(2026-12-08)` | fecha |
 | `#tag`, `@persona` | etiquetas (clic: su página) |
-| `!!(T.E. 3018)` | fecha del libro, para la cronología |
+| `!!(1810)`, `!!(300 a.C.)` | fecha para la cronología |
 | `![nombre](archivo)` | archivo visible en la app (imagen, audio, video, PDF) |
 | `[nombre](archivo)` | adjunto para abrir o guardar |
 
