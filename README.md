@@ -45,6 +45,7 @@
 **Libros: PDF y EPUB**
 - Elegí "Anotar" en el menú de un PDF: se ve a la derecha y las notas se agregan debajo del ítem que lo tiene.
 - Resaltá texto para crear un ítem con la cita y un enlace a la página, o recortá un área con Alt + arrastrar.
+- Para anotar una página entera sin marcar texto: "Enlazar página" en la barra (o clic derecho sobre la página → "Enlazar esta página"). Crea un ítem con el enlace y te deja escribiendo la nota. "Copiar enlace a la página" lo copia para pegarlo donde quieras. En EPUB es "Enlazar capítulo".
 - Buscar dentro del libro (`Ctrl+F` con el lector enfocado): contador, anterior y siguiente, distinguir mayúsculas y palabra entera. Las coincidencias se marcan en amarillo y la actual en naranja.
 - Pestaña "Citas": todos los resaltados ordenados por página (o capítulo), con filtro por color. Un clic lleva al lugar del libro y la flecha al ítem. Con "+ nota" escribís debajo de una cita sin salir del lector, y "Exportar" guarda las citas que se ven (con tus notas) en Markdown o HTML.
 - EPUB: elegí "Leer y anotar" en el menú de un `.epub` adjunto. Muestra los capítulos con índice, barra de avance y tamaño de letra, y recuerda dónde dejaste. Al resaltar se crea un ítem con la cita y un enlace al capítulo, igual que en los PDF.

@@ -154,7 +154,7 @@ export async function addCitaNote(app, it, text) {
 }
 
 const escH = (x) => String(x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const HEX = { yellow: '#ffd600', green: '#50c864', blue: '#4696ff', red: '#ff6478', purple: '#9664ff' };
+const HEX = { yellow: '#ffd600', green: '#50c864', blue: '#4696ff', red: '#ff6478', purple: '#9664ff', page: '#9a9a9a' };
 
 /** Texto del archivo con las citas (agrupadas por página o capítulo, con las notas debajo). */
 export function citasText(title, items, fmt) {

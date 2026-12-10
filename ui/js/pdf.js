@@ -3,7 +3,7 @@
 // "Recortar") guarda un recorte como imagen. Los ítems son ítems comunes: se enlazan con [[ desde
 // cualquier documento. Clic en el enlace abre el PDF en ese lugar; clic en el resaltado va al ítem.
 import { api } from './api.js';
-import { h, toast } from './ui.js';
+import { h, toast, showMenu } from './ui.js';
 import { uid } from './store.js';
 import { icons } from './icons.js';
 import { t as tr } from './i18n.js';
@@ -101,6 +101,7 @@ class PdfPanel {
     this.title = h('span', { class: 'PdfPanel-title', text: name, title: name });
     this.pageInfo = h('span', { class: 'PdfPanel-page' });
     const btn = (icon, title, fn, text) => h('button', { class: 'PdfPanel-btn', title, onclick: fn, html: (icons[icon] || '') + (text ? `<span>${text}</span>` : '') });
+    this.linkBtn = btn('link', tr('Crear un ítem con un enlace a la página que estás viendo'), () => this.linkPage(this.currentPage()), tr('Enlazar página'));
     this.areaBtn = btn('image', tr('Recortar un área como imagen (o Alt + arrastrar)'), () => this.setArea(!this.area), tr('Recortar'));
     this.body = h('div', { class: 'PdfPanel-pages', tabIndex: -1 });
     // buscar dentro del PDF (Ctrl+F con el PDF enfocado)
@@ -117,7 +118,7 @@ class PdfPanel {
           btn('search', tr('Buscar en el PDF (Ctrl+F)'), () => this.openFind()),
           btn('', tr('Alejar'), () => this.setZoom(this.zoom / 1.15), '−'),
           btn('', tr('Acercar'), () => this.setZoom(this.zoom * 1.15), '+'),
-          this.areaBtn,
+          this.linkBtn, this.areaBtn,
           h('span', { class: 'PdfPanel-close', text: '×', title: tr('Cerrar el PDF (Esc)'), onclick: () => this.close() }))),
       h('div', { class: 'ReaderTabs' }, this.tabPages, this.tabCitas),
       this.findBar.el,
@@ -243,7 +244,7 @@ class PdfPanel {
     if (!p.hl) return;
     p.hl.textContent = '';
     for (const a of this.visibleAnns()) {
-      if (a.page !== p.n) continue;
+      if (a.page !== p.n || a.kind === 'page') continue;
       let rects = [];
       try { rects = JSON.parse(a.rects); } catch { /* nada */ }
       for (const [x, y, w, hh] of rects) {
@@ -393,9 +394,10 @@ class PdfPanel {
       const st = this.app.stores && this.app.stores.get(a.doc_id);
       const n = st && st.get(a.node_id);
       let y = 0; try { y = JSON.parse(a.rects)[0][1]; } catch { /* nada */ }
-      const label = a.kind === 'area' ? tr('Recorte') : (n ? citaLabel(n.content) : '') || a.text;
+      const label = a.kind === 'page' ? [tr('Página {0}', a.page), n ? citaLabel(n.content) : ''].filter(Boolean).join(' · ')
+        : a.kind === 'area' ? tr('Recorte') : (n ? citaLabel(n.content) : '') || a.text;
       const kids = n && st.children ? st.children(n.id).length : 0;
-      return { id: a.id, group: a.page, groupLabel: tr('Página {0}', a.page), order: y, color: a.color || 'yellow', kind: a.kind, label,
+      return { id: a.id, group: a.page, groupLabel: tr('Página {0}', a.page), order: a.kind === 'page' ? -1 : y, color: a.color || 'yellow', kind: a.kind, label,
         sub: a.kind === 'area' ? tr('Imagen') : (n && n.note ? citaLabel(n.note).slice(0, 90) : ''), doc: a.doc_id, node: a.node_id,
         notes: kids ? st.children(n.id).map(k => citaLabel(st.get(k).content)).filter(Boolean) : [] };
     });
@@ -458,7 +460,31 @@ class PdfPanel {
 
   // ---------------- Mouse: selección, recortes y clic en resaltados ----------------
 
+  /** Un ítem con un enlace a la página entera (sin texto marcado), listo para escribir la nota. */
+  async linkPage(page) {
+    if (!page) return;
+    const id = uid();
+    const node = await this.addAnnotation({ id, page, kind: 'page', rects: [[0, 0, 0, 0]], text: '', color: 'page' },
+      `[p. ${page}](${pdfLink(this.fileId, id, page)}) `);
+    if (node) this.app.outline.edit(node.id, 'content', 'end');
+  }
+
   bindMouse() {
+    this.body.addEventListener('contextmenu', (e) => {
+      const pageEl = e.target.closest('.PdfPage');
+      if (!pageEl) return;
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed) return; // con texto marcado, el menú de siempre (copiar)
+      e.preventDefault();
+      const page = Number(pageEl.dataset.page);
+      showMenu([
+        { label: tr('Enlazar esta página'), icon: 'link', action: () => this.linkPage(page) },
+        { label: tr('Copiar enlace a la página'), action: () => {
+          navigator.clipboard.writeText(`[${(this.title.textContent || this.name || 'PDF').replace(/[\[\]]/g, '')} p. ${page}](${pdfLink(this.fileId, null, page)})`).catch(() => {});
+          toast(tr('Enlace copiado'));
+        } },
+      ], { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0, height: 0 });
+    });
     this.body.addEventListener('mousedown', (e) => {
       this.closeBar();
       const pageEl = e.target.closest('.PdfPage');
@@ -602,6 +628,7 @@ class PdfPanel {
     this.updateCitas();
     const el = out.selfOf(node.id);
     if (el) { el.scrollIntoView({ block: 'nearest' }); el.animate([{ background: 'var(--select)' }, { background: 'transparent' }], { duration: 1000 }); }
+    return node;
   }
 
   bindResize() {

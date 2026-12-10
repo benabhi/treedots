@@ -1593,6 +1593,47 @@ def epub_de_prueba():
 
 
 @test
+async def enlazar_pagina_y_capitulo(t):
+    data = simple_doc("![libro.pdf](tdimg:pdf1)", "[comunidad.epub](tdimg:ep1)", title="Lecturas")
+    data["images"] = {"pdf1": pdf_de_prueba(), "ep1": epub_de_prueba()}
+    data["settings"] = {"welcomed": True}
+    await t.open(data)
+    await t.p.click(".node-embed-caption")
+    await t.p.click(".Menu-item >> text=Anotar")
+    await t.p.wait_for_selector('.PdfPage[data-page="1"] .textLayer span', timeout=10000)
+    # botón de la barra: ítem con enlace a la página, en edición
+    await t.p.click(".PdfPanel-btn:has-text('Enlazar página')")
+    await t.wait(300)
+    items = await t.ev("() => { const s = window.treedots.store; return s.children('n0').map(id => s.get(id).content); }")
+    check(len(items) == 1 and items[0].startswith("[p. 1](treedots://pdf/pdf1?ann="), f"ítems: {items}")
+    check(await t.ev("() => !!window.treedots.outline.editing"), "no quedó en edición")
+    await t.type("capítulo de apertura")
+    await t.key("Escape")
+    check(await t.ev("() => !document.querySelector('.PdfHl')"), "dibujó un resaltado para la página")
+    # clic derecho sobre la página: enlazar o copiar el enlace
+    await t.p.click('.PdfPage[data-page="1"]', button="right")
+    await t.p.wait_for_selector(".Menu-item >> text=Copiar enlace a la página", timeout=2000)
+    await t.p.click(".Menu-item >> text=Enlazar esta página")
+    await t.wait(300)
+    check(await t.ev("() => window.treedots.store.children('n0').length") == 2, "el menú no creó el ítem")
+    await t.key("Escape")
+    # en Citas aparece como página
+    await t.p.click(".PdfPanel .ReaderTabs-tab >> nth=1")
+    await t.wait(200)
+    txt = await t.ev("() => document.querySelector('.PdfPanel .Citas').innerText")
+    check("Página 1 · capítulo de apertura" in txt, f"citas: {txt}")
+    # EPUB: enlazar el capítulo
+    await t.ev("() => window.treedots.pdfPanel.close()")
+    await t.p.click(".node-file")
+    await t.p.click(".Menu-item >> text=Leer y anotar")
+    await t.p.wait_for_selector(".EpubPage h1", timeout=10000)
+    await t.p.click(".EpubPanel .PdfPanel-btn:has-text('Enlazar capítulo')")
+    await t.wait(300)
+    kids = await t.ev("() => { const s = window.treedots.store; return s.children('n1').map(id => s.get(id).content); }")
+    check(len(kids) == 1 and kids[0].startswith("[cap. 1](treedots://epub/ep1?ann="), f"capítulo: {kids}")
+
+
+@test
 async def leer_y_anotar_epub(t):
     data = simple_doc("[comunidad.epub](tdimg:ep1)", title="Lecturas")
     data["images"] = {"ep1": epub_de_prueba()}

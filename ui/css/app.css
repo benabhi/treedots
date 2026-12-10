@@ -952,6 +952,7 @@ body.theme-dark .FindBar.is-empty .FindBar-input { background: #4a2626; }
 .c-blue.Citas-color, .Citas-bar.c-blue { background: #4696ff; }
 .c-red.Citas-color, .Citas-bar.c-red { background: #ff6478; }
 .c-purple.Citas-color, .Citas-bar.c-purple { background: #9664ff; }
+.Citas-bar.c-page { background: var(--muted); opacity: .6; }
 .Citas-group { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; margin: 10px 0 4px; }
 .Citas-item { display: flex; align-items: stretch; gap: 8px; padding: 5px 6px; border-radius: 4px; cursor: pointer; }
 .Citas-item:hover { background: var(--item-hover); }

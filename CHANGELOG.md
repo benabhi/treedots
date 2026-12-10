@@ -4,6 +4,14 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Agregado
+- Enlazar una página entera del PDF (o un capítulo del EPUB) sin marcar texto: botón "Enlazar página" / "Enlazar capítulo" en la barra del lector o clic derecho sobre la página. Crea un ítem con el enlace, listo para escribir la nota, y aparece en Citas. Clic derecho → "Copiar enlace a la página" para pegarlo en cualquier lado.
+
+### Cambiado
+- La ayuda de Configuración → Tags → Relaciones al revés explica también el `/` en el texto (`[@Aldric hijo de/padre de @Bran]`).
+
 ## [1.4.1] - 2026-12-10
 
 ### Cambiado

@@ -3,7 +3,7 @@
 // y búsqueda en todo el libro. Los resaltados van en la tabla pdf_annotations (kind 'epub',
 // page = número de capítulo, rects = {"s": inicio, "e": fin} en caracteres del capítulo).
 import { api } from './api.js';
-import { h, toast } from './ui.js';
+import { h, toast, showMenu } from './ui.js';
 import { uid } from './store.js';
 import { icons } from './icons.js';
 import { t as tr } from './i18n.js';
@@ -250,6 +250,7 @@ class EpubPanel {
       h('div', { class: 'PdfPanel-header' }, this.title, this.pageInfo,
         h('span', { class: 'PdfPanel-tools' },
           btn('search', tr('Buscar en el libro (Ctrl+F)'), () => this.openFind()),
+          btn('link', tr('Crear un ítem con un enlace al capítulo que estás leyendo'), () => this.linkChapter(this.ch + 1), tr('Enlazar capítulo')),
           btn('', tr('Letra más chica'), () => this.setFont(this.fontSize - 1), 'A−'),
           btn('', tr('Letra más grande'), () => this.setFont(this.fontSize + 1), 'A+'),
           h('span', { class: 'PdfPanel-close', text: '×', title: tr('Cerrar el libro (Esc)'), onclick: () => this.close() }))),
@@ -326,7 +327,7 @@ class EpubPanel {
     this.page.querySelectorAll('mark').forEach(m => m.replaceWith(...m.childNodes));
     this.page.normalize();
     for (const a of this.visibleAnns()) {
-      if (a.page !== this.ch + 1) continue;
+      if (a.page !== this.ch + 1 || a.color === 'page') continue;
       const r = rangeOf(a);
       wrapRange(this.page, r.s, r.e, () => h('mark', { class: `EpubHl c-${a.color || 'yellow'}`, 'data-ann': a.id }));
     }
@@ -378,7 +379,8 @@ class EpubPanel {
       if (a.page - 1 !== this.ch || !this.shown) await this.showChapter(a.page - 1);
       else this.decorate();
       const els = [...this.page.querySelectorAll(`.EpubHl[data-ann="${a.id}"]`)];
-      if (els[0]) {
+      if (a.color === 'page') this.body.scrollTop = 0;
+      else if (els[0]) {
         const b = this.body.getBoundingClientRect(), r = els[0].getBoundingClientRect();
         this.body.scrollTop += r.top - b.top - 80;
         els.forEach(el => { el.classList.remove('is-flash'); void el.offsetWidth; el.classList.add('is-flash'); });
@@ -396,7 +398,29 @@ class EpubPanel {
 
   // ---------------- Selección y resaltado ----------------
 
+  /** Un ítem con un enlace al capítulo entero (sin texto marcado), listo para escribir la nota. */
+  async linkChapter(ch) {
+    if (!ch) return;
+    const id = uid();
+    const node = await this.addAnnotation({ id, page: ch, kind: 'epub', rects: { s: 0, e: 0 }, text: '', color: 'page' },
+      `[cap. ${ch}](${epubLink(this.fileId, id, ch)}) `);
+    if (node) this.app.outline.edit(node.id, 'content', 'end');
+  }
+
   bindMouse() {
+    this.body.addEventListener('contextmenu', (e) => {
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed) return; // con texto marcado, el menú de siempre
+      e.preventDefault();
+      const ch = this.ch + 1;
+      showMenu([
+        { label: tr('Enlazar este capítulo'), icon: 'link', action: () => this.linkChapter(ch) },
+        { label: tr('Copiar enlace al capítulo'), action: () => {
+          navigator.clipboard.writeText(`[${this.chapterName(ch).replace(/[\[\]]/g, '')}](${epubLink(this.fileId, null, ch)})`).catch(() => {});
+          toast(tr('Enlace copiado'));
+        } },
+      ], { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0, height: 0 });
+    });
     this.body.addEventListener('mousedown', () => { this.closeBar(); });
     this.body.addEventListener('mouseup', () => {
       setTimeout(() => {
@@ -460,7 +484,7 @@ class EpubPanel {
     const label = (PDF_COLORS.find(c => c[0] === a.color) || [])[2] || 0;
     const node = out.op(() => {
       if (parent !== s.id && s.get(parent).collapsed) s.update(parent, { collapsed: false });
-      return s.create(parent, -1, { content, color: label });
+      return s.create(parent, -1, { content, color: a.color === 'page' ? 0 : label });
     });
     const ann = { ...a, rects: JSON.stringify(a.rects), file_id: this.fileId, node_id: node.id, doc_id: s.id, created: Date.now() };
     this.anns.push(ann);
@@ -471,6 +495,7 @@ class EpubPanel {
     this.updateCitas();
     const el = out.selfOf(node.id);
     if (el) { el.scrollIntoView({ block: 'nearest' }); el.animate([{ background: 'var(--select)' }, { background: 'transparent' }], { duration: 1000 }); }
+    return node;
   }
 
   // ---------------- Búsqueda ----------------
@@ -536,8 +561,8 @@ class EpubPanel {
       const st = this.app.stores && this.app.stores.get(a.doc_id);
       const n = st && st.get(a.node_id);
       const kids = n ? st.children(n.id).length : 0;
-      return { id: a.id, group: a.page, groupLabel: this.chapterName(a.page), order: rangeOf(a).s, color: a.color || 'yellow', kind: 'text',
-        label: (n ? citaLabel(n.content) : '') || a.text,
+      return { id: a.id, group: a.page, groupLabel: this.chapterName(a.page), order: a.color === 'page' ? -1 : rangeOf(a).s, color: a.color || 'yellow', kind: a.color === 'page' ? 'page' : 'text',
+        label: a.color === 'page' ? [tr('Capítulo entero'), n ? citaLabel(n.content) : ''].filter(Boolean).join(' · ') : (n ? citaLabel(n.content) : '') || a.text,
         sub: n && n.note ? citaLabel(n.note).slice(0, 90) : '', doc: a.doc_id, node: a.node_id,
         notes: kids ? st.children(n.id).map(k => citaLabel(st.get(k).content)).filter(Boolean) : [] };
     });
