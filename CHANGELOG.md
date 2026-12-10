@@ -7,6 +7,8 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 ## [1.5.0] - 2026-12-10
 
 ### Agregado
+- Panel **Tareas** (ícono ☑ o `Ctrl+Shift+K`) con todas las tareas y pendientes de todos los documentos. "Para hacer": ítems que empiezan con `TODO`, `IDEA` o `PENDIENTE` (la palabra se pinta; clic → "Listo" o "Convertir en tarea"; palabras y colores propios en Configuración → Tags). "Tareas": ítems con checkbox, con pestañas Pendientes / Con fecha / Hechas y las vencidas arriba. La nota del ítem se ve como descripción. Filtro por tag o palabras, "+ Nueva tarea" a la Bandeja de entrada y contador en el ícono.
+- `[] ` al principio de un ítem le pone checkbox.
 - Enlazar una página entera del PDF (o un capítulo del EPUB) sin marcar texto: botón "Enlazar página" / "Enlazar capítulo" en la barra del lector o clic derecho sobre la página. Crea un ítem con el enlace, listo para escribir la nota, y aparece en Citas. Clic derecho → "Copiar enlace a la página" para pegarlo en cualquier lado.
 
 - Lectores: si dejás el cursor en un ítem vacío, la próxima cita o enlace a página se escribe en ese ítem. Así elegís de antemano dónde va.

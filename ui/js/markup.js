@@ -189,8 +189,36 @@ export function highlightCode(code, lang) {
  * Renderiza texto a HTML.
  * ctx: { imageUrl(id) }
  */
+// ---------------- Palabras de "Para hacer" (TODO, IDEA, PENDIENTE…) al principio del ítem ----------------
+
+export const DEFAULT_TODO_WORDS = [
+  { word: 'TODO', color: '#e67e22' },
+  { word: 'IDEA', color: '#8e5bd0' },
+  { word: 'PENDIENTE', color: '#c0392b' },
+];
+let TODO_WORDS = DEFAULT_TODO_WORDS;
+let TODO_RE = null;
+export function setTodoWords(list) {
+  TODO_WORDS = (list && list.length ? list : DEFAULT_TODO_WORDS).filter(w => w && /^[\p{L}\p{N}_]+$/u.test(w.word || ''));
+  TODO_RE = null;
+}
+export const getTodoWords = () => TODO_WORDS;
+/** "TODO revisar…" → { word: 'TODO', color, rest: 'revisar…' } (la palabra tal cual, en mayúsculas o como se configuró). */
+export function todoPrefix(text) {
+  if (!text || !TODO_WORDS.length) return null;
+  if (!TODO_RE) TODO_RE = new RegExp(`^(${TODO_WORDS.map(w => w.word).join('|')}):?(?:\\s+|$)`, 'u'); // las palabras son solo letras y números
+  const m = TODO_RE.exec(text);
+  if (!m) return null;
+  const w = TODO_WORDS.find(x => x.word === m[1]);
+  return { word: m[1], color: w ? w.color : '', len: m[0].length, rest: text.slice(m[0].length) };
+}
+
 export function render(text, ctx = {}, depth = 0) {
   if (!text) return '';
+  if (depth === 0 && ctx.todo) {
+    const t = todoPrefix(text);
+    if (t) return `<span class="node-todo" data-todo="${esc(t.word)}" style="--todo-c:${esc(t.color || '#e67e22')}" title="${esc(tr('Clic: listo o convertir en tarea'))}">${esc(t.word)}</span> ` + render(t.rest, { ...ctx, todo: false }, 0);
+  }
   if (depth === 0) {
     const parts = quoteParts(text);
     if (parts) {

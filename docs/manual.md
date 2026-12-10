@@ -63,7 +63,7 @@ La primera vez que abrís el programa se crea la **Guía de bienvenida**, un doc
 | Indentar / desindentar | `Tab` / `Shift+Tab` |
 | Subir / bajar el ítem | `Ctrl+↑` / `Ctrl+↓` |
 | Marcar como completado | `Ctrl+Enter` |
-| Checkbox / lista numerada | `Ctrl+Shift+C` / `Ctrl+Shift+X` |
+| Checkbox / lista numerada | `Ctrl+Shift+C` (o `[] ` al principio del ítem) / `Ctrl+Shift+X` |
 | Título H1, H2, H3 | `Ctrl+Shift+H` (va rotando) o `# `, `## `, `### ` al principio |
 | Color del ítem | `Ctrl+Shift+L` (6 colores) |
 | Borrar ítem vacío | `Backspace` |
@@ -452,6 +452,27 @@ Los filtros funcionan en castellano y en inglés (`is:done`, `color:blue`, `date
 - **Modo foco** (`F11`): oculta todo menos el texto y atenúa los ítems que no editás.
 - **Barra de estado:** clic en "Copia" hace una copia; clic en el zoom lo vuelve a 100%.
 
+### Tareas y "Para hacer"
+
+El panel **Tareas** (ícono ☑ de la barra lateral, o `Ctrl+Shift+K`) junta, de **todos** los documentos, dos cosas distintas:
+
+**Para hacer:** cosas que querés dejar asentadas, sin tilde. Se escriben con una palabra en mayúsculas **al principio** del ítem:
+- `TODO revisar el capítulo 3`
+- `IDEA: que @varek traicione al grupo`
+- `PENDIENTE preguntar por el mapa`
+
+La palabra se pinta de color. Tiene que ir en mayúsculas y al principio: "todo bien" o "una IDEA suelta" no cuentan, para que no salte sin querer. Clic sobre la palabra → **Listo (quitar la palabra)** o **Convertir en tarea** (pasa a tener checkbox). Las palabras se cambian en Configuración → Tags → Palabras de "Para hacer": una por renglón con su color (`DUDA #2e86c1`). Vacío vuelve a TODO, IDEA y PENDIENTE.
+
+**Tareas:** los ítems con checkbox (`Ctrl+Shift+C`, o escribí `[] ` al principio del ítem). Pestañas **Pendientes**, **Con fecha** (ordenadas por fecha) y **Hechas**. Las que tienen una fecha `!` ya pasada salen arriba, en rojo, como **Vencidas**.
+
+En el panel:
+- La **nota** del ítem (`Shift+Enter`) es la descripción; se ve debajo, en gris.
+- Clic en una fila va al ítem; el checkbox la tilda sin moverte.
+- Clic en una palabra (TODO, IDEA…) muestra solo esas; otro clic, todas.
+- **Filtrar**: escribí `@persona`, `#tema` o palabras para ver solo lo que las tiene.
+- **+ Nueva tarea**: la escribís y `Enter`; va al documento "Bandeja de entrada" con checkbox.
+- El ícono muestra cuántas cosas quedan (Para hacer + tareas pendientes).
+
 ---
 
 ## 16. Espejos
@@ -586,6 +607,8 @@ Cerrá la barra de búsqueda de arriba o tocá `Esc`.
 | `# `, `## `, `### ` | títulos |
 | `> ` | cita |
 | `$…$`, `$$…$$` | fórmulas |
+| `TODO `, `IDEA `, `PENDIENTE ` al principio | va a "Para hacer" |
+| `[] ` al principio | checkbox (tarea) |
 
 ### Atajos más usados
 | Acción | Atajo |
@@ -598,6 +621,7 @@ Cerrá la barra de búsqueda de arriba o tocá `Esc`.
 | Paleta de comandos | `Ctrl+Shift+P` |
 | Diario | `Ctrl+Shift+J` |
 | Cronología | `Ctrl+Shift+T` |
+| Panel de tareas | `Ctrl+Shift+K` |
 | Anotador | `Ctrl+Shift+N` |
 | Bases de datos | `Ctrl+Alt+O` |
 | Captura rápida (global) | `Ctrl+Alt+Espacio` |

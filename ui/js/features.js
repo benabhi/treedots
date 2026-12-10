@@ -34,7 +34,7 @@ async function docByTitle(app, title) {
 }
 
 /** Store de un documento (el abierto, uno ya cargado o lo carga). */
-async function storeOf(app, docId) {
+export async function storeOf(app, docId) {
   let s = app.stores.get(docId);
   if (!s) {
     const d = app.docs.find(x => x.id === docId);
@@ -385,6 +385,14 @@ export async function openJournal(app, date = new Date()) {
 }
 
 // ---------------- 7. Captura rápida ----------------
+
+/** Agrega un ítem al final de "Bandeja de entrada" (props: checkbox, etc.). */
+export async function addToInbox(app, text, props = {}) {
+  const d = await docByTitle(app, tr('Bandeja de entrada'));
+  const s = await storeOf(app, d.id);
+  const add = () => s.create(s.id, s.children(s.id).length, { content: text, ...props });
+  if (app.store === s) app.outline.op(add); else { add(); await s.flush(); }
+}
 
 export function quickCapture(app) {
   if (document.querySelector('.QuickCapture')) { document.querySelector('.QuickCapture textarea').focus(); return; }
@@ -769,6 +777,7 @@ const WELCOME = [
   [tr('## Para el día a día'), '', [
     [tr('`Ctrl+Shift+P` abre la paleta de comandos')],
     [tr('`Ctrl+Shift+J` abre el diario de hoy')],
+    ['TODO ' + tr('abrir el panel de Tareas con `Ctrl+Shift+K`: junta los TODO, IDEA y PENDIENTE y las tareas con checkbox'), tr('Clic en "TODO" para marcarlo listo o convertirlo en tarea. `[] ` al principio de un ítem le pone checkbox.')],
     [tr('`Ctrl+Alt+Espacio` guarda una idea desde cualquier programa')],
     [tr('`F11` activa el modo foco')],
     [tr('Escribí `/` en un ítem vacío para usar una plantilla')],

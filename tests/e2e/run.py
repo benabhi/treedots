@@ -852,6 +852,66 @@ async def descripcion_larga_del_tag_se_recorta(t):
 
 
 @test
+async def tareas_y_para_hacer(t):
+    data = simple_doc("TODO revisar el capítulo", "IDEA: traición de @varek", "todo bien", "comprar pan", "vieja")
+    data["nodes"]["n3"]["checkbox"] = True
+    data["nodes"]["n4"].update(checkbox=True, checked=True)
+    data["nodes"]["n0"]["note"] = "con detalle"
+    await t.open(data)
+    chips = await t.ev("() => [...document.querySelectorAll('.Node-renderedContent .node-todo')].map(e => e.textContent)")
+    check(chips == ["TODO", "IDEA"], f"palabras: {chips}")
+    # panel
+    await t.ev("() => window.treedots.togglePane('tasks')")
+    await t.p.wait_for_selector(".Tasks-row")
+    await t.wait(150)
+    rows = await t.ev("() => [...document.querySelectorAll('.Tasks-row .Tasks-text')].map(e => e.textContent)")
+    check(any("revisar el capítulo" in r for r in rows) and any("comprar pan" in r for r in rows), f"filas: {rows}")
+    check(not any("vieja" in r for r in rows), "una tarea hecha aparece en Pendientes")
+    check("con detalle" in await t.ev("() => document.querySelector('.Tasks-note').textContent"), "falta la nota")
+    badge = await t.ev("() => (document.querySelector('.Ribbon-badge') || {}).textContent")
+    check(badge == "3", f"contador: {badge}")
+    # filtro por palabra
+    await t.ev("() => [...document.querySelectorAll('.Tasks-words .node-todo')].find(e => e.textContent === 'IDEA').click()")
+    await t.wait(200)
+    n = await t.ev("() => document.querySelectorAll('.Tasks-row > .node-todo').length")
+    check(n == 1, f"filtro IDEA dejó {n}")
+    # tildar desde el panel
+    await t.ev("() => document.querySelector('.Tasks-check').click()")
+    await t.wait(300)
+    st = await t.ev("() => Object.fromEntries(['n0','n1','n2','n3'].map(k => [k, window.treedots.store.get(k)]))")
+    check(st["n3"]["checked"], "no se tildó desde el panel")
+    await t.ev("() => [...document.querySelectorAll('.Tasks-tab')].find(e => e.textContent === 'Hechas').click()")
+    await t.wait(200)
+    done = await t.ev("() => [...document.querySelectorAll('.Tasks-row .Tasks-text')].map(e => e.textContent).join('|')")
+    check("comprar pan" in done and "vieja" in done, f"hechas: {done}")
+    # menú de la palabra: Listo
+    await t.ev("() => document.querySelector('.Node-renderedContent .node-todo').click()")
+    await t.wait(150)
+    await t.p.click(".Menu-item:has-text('Listo')")
+    await t.wait(200)
+    st = await t.ev("() => Object.fromEntries(['n0','n1','n2','n3'].map(k => [k, window.treedots.store.get(k)]))")
+    check(st["n0"]["content"] == "revisar el capítulo", f"Listo dejó: {st['n0']['content']!r}")
+    # Convertir en tarea
+    await t.ev("() => document.querySelector('.Node-renderedContent .node-todo').click()")
+    await t.wait(150)
+    await t.p.click(".Menu-item:has-text('Convertir en tarea')")
+    await t.wait(200)
+    st = await t.ev("() => Object.fromEntries(['n0','n1','n2','n3'].map(k => [k, window.treedots.store.get(k)]))")
+    check(st["n1"]["checkbox"] and st["n1"]["content"].startswith("traición"), f"convertir: {st['n1']}")
+    # "[] " pone checkbox
+    await t.edit("todo bien", 0)
+    await t.type("[] ")
+    await t.wait(100)
+    st = await t.ev("() => Object.fromEntries(['n0','n1','n2','n3'].map(k => [k, window.treedots.store.get(k)]))")
+    check(st["n2"]["checkbox"] and st["n2"]["content"] == "todo bien", f"[] : {st['n2']}")
+    check(await t.editing(), "se perdió la edición")
+    await t.type("x")
+    await t.exit()
+    st = await t.ev("() => Object.fromEntries(['n0','n1','n2','n3'].map(k => [k, window.treedots.store.get(k)]))")
+    check(st["n2"]["content"] == "xtodo bien", f"caret: {st['n2']['content']!r}")
+
+
+@test
 async def borrar_ultimo_documento_limpia_tags(t):
     await t.open(simple_doc("algo #ideas @persona"))
     await t.ev("() => window.treedots.togglePane('tags')")

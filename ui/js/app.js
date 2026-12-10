@@ -3,11 +3,12 @@ import { api, isTauri } from './api.js';
 import { icons } from './icons.js';
 import { DocStore, uid } from './store.js';
 import { Outline } from './outline.js';
-import { plain, extractTags, mdHeading, render, renderMath, setTagTypes, getTagTypes, tagSymbols, tagTypeOf, setTagNoteLookup, DEFAULT_TAG_TYPES, RESERVED_SYMS, extractAliases } from './markup.js';
+import { plain, extractTags, mdHeading, render, renderMath, setTagTypes, setTodoWords, getTodoWords, getTagTypes, tagSymbols, tagTypeOf, setTagNoteLookup, DEFAULT_TAG_TYPES, RESERVED_SYMS, extractAliases } from './markup.js';
 import { drawMermaidIn } from './mermaid.js';
 import { openPalette, runBackup, startAutoBackup, backupSettingsRows, toggleFocus, openJournal, quickCapture, exportHtml, printPdf, openWelcome, templateSettingsRows, useTemplate, removeTemplate, checkForUpdates, startUpdateChecks } from './features.js';
 import { openPdf, openPdfLink } from './pdf.js';
 import { updateDocLinks, renameTag } from './rename.js';
+import { renderTasks, refreshTaskBadge } from './tasks.js';
 import { openTagPage, closePage, canonTag, tagNames, showPage, pageHeader } from './tagpage.js';
 import { openRelations, inversesText, setInversesText } from './relations.js';
 import { openChronology, editEras } from './chrono.js';
@@ -125,6 +126,7 @@ class App {
   /** Tipos de tag (símbolo, nombre, color) y descripción al pasar el mouse. */
   applyTagTypes() {
     setTagTypes(this.settings.tagTypes);
+    setTodoWords(this.settings.todoWords);
     setTagNoteLookup((k) => { const n = this.settings.tagNotes || {}; return n[canonTag(this, k)] || n[k] || ''; });
   }
 
@@ -205,6 +207,7 @@ class App {
       ['bookmarks', 'star', tr('Marcadores (Ctrl+Shift+B)'), () => this.togglePane('bookmarks'), 'bookmarks'],
       ['tags', 'tag', tr('Tags'), () => this.togglePane('tags'), 'tags'],
       ['index', 'headings', tr('Índice del documento (Ctrl+Shift+I)'), () => this.togglePane('index'), 'index'],
+      ['tasks', 'checkbox', tr('Tareas y "Para hacer" (Ctrl+Shift+K)'), () => this.togglePane('tasks'), 'tasks'],
       ['templates', 'template', tr('Plantillas'), () => this.togglePane('templates'), 'templates'],
       ['search', 'search', tr('Buscar en todos los documentos (Ctrl+Shift+O)'), () => this.itemFinder(''), null],
       ['journal', 'journal', tr('Diario: hoy (Ctrl+Shift+J)'), () => openJournal(this), null],
@@ -230,7 +233,7 @@ class App {
 
   /** Nombres para el menú de la barra lateral. */
   ribbonLabel(id) {
-    return { files: tr('Documentos'), bookmarks: tr('Marcadores'), tags: tr('Tags'), index: tr('Índice'), templates: tr('Plantillas'), search: tr('Buscar en todo'),
+    return { files: tr('Documentos'), bookmarks: tr('Marcadores'), tags: tr('Tags'), index: tr('Índice'), tasks: tr('Tareas'), templates: tr('Plantillas'), search: tr('Buscar en todo'),
       journal: tr('Diario'), chrono: tr('Cronología'), command: tr('Comandos'), relations: tr('Relaciones') }[id] || id;
   }
 
@@ -308,7 +311,7 @@ class App {
 
   updateRibbon() {
     const b = this.ribbonButtons;
-    for (const k of ['files', 'bookmarks', 'tags', 'index', 'templates']) b[k] && b[k].classList.toggle('is-active', this.settings.paneOpen && this.settings.pane === k);
+    for (const k of ['files', 'bookmarks', 'tags', 'index', 'tasks', 'templates']) b[k] && b[k].classList.toggle('is-active', this.settings.paneOpen && this.settings.pane === k);
     b.help && b.help.classList.toggle('is-active', !this.help.classList.contains('u-hidden'));
     if (b.theme) b.theme.innerHTML = this.settings.theme === 'dark' ? icons.sun : icons.moon;
   }
@@ -358,6 +361,10 @@ class App {
       header.textContent = tr('Plantillas');
       tb.append(tbtn('collapsePane', tr('Ocultar panel'), () => this.togglePane('templates')));
       this.renderTemplates();
+    } else if (pane === 'tasks') {
+      header.textContent = tr('Tareas');
+      tb.append(tbtn('collapsePane', tr('Ocultar panel'), () => this.togglePane('tasks')));
+      renderTasks(this).catch(e => console.error(e));
     } else if (pane === 'tags') {
       header.textContent = tr('Tags');
       tb.append(tbtn('collapsePane', tr('Ocultar panel'), () => this.togglePane('tags')));
@@ -828,6 +835,19 @@ class App {
     inv.value = inversesText(this);
     inv.addEventListener('change', () => { setInversesText(this, inv.value); inv.value = inversesText(this); });
     rows.push(row(tr('Relaciones al revés'), inv, tr('Una relación se escribe entre corchetes en cualquier parte del texto: [@Aldric hijo de @Bran]. El nombre al revés va en el texto con / ([@Aldric hijo de/padre de @Bran]) o acá, uno por renglón: "hijo de = padre de". Así la página de @Bran dice "padre de @Aldric". Si las dos palabras son iguales, la relación es simétrica (↔).')));
+    // palabras de "Para hacer": una por renglón, "PALABRA #color"
+    const tw = h('textarea', { class: 'RelInverses TodoWords', rows: '4', spellcheck: 'false', placeholder: 'TODO #e67e22' });
+    const twText = () => getTodoWords().map(w => w.word + ' ' + w.color).join('\n');
+    tw.value = twText();
+    tw.addEventListener('change', () => {
+      const list = tw.value.split('\n').map(l => l.trim().match(/^([\p{L}\p{N}_]+)\s*(#[0-9a-fA-F]{3,6})?$/u)).filter(Boolean)
+        .map((m, i) => ({ word: m[1], color: m[2] || ['#e67e22', '#8e5bd0', '#c0392b', '#2e86c1', '#27ae60'][i % 5] }));
+      this.setSetting('todoWords', list.length ? list : null);
+      this.applyTagTypes(); tw.value = twText();
+      if (this.outline) this.outline.renderAll();
+      refreshTaskBadge(this);
+    });
+    rows.push(row(tr('Palabras de "Para hacer"'), tw, tr('Una por renglón, en mayúsculas, con su color: "TODO #e67e22". Al principio de un ítem lo suman al panel de Tareas. Vacío: TODO, IDEA y PENDIENTE.')));
     return rows;
   }
 
@@ -1023,6 +1043,7 @@ class App {
     if (!store.children(store.id).length) this.outline.addFirstChild();
     this.setSetting('lastDoc', id);
     this.allTags().catch(() => {}); // también deja listos los alias escritos en el texto
+    if (!(this.settings.paneOpen && this.settings.pane === 'tasks')) setTimeout(() => refreshTaskBadge(this).catch(() => {}), 800);
     if (this.settings.pane === 'files') {
       this.paneContent.querySelectorAll('.DocumentItem-header').forEach(r => r.classList.toggle('is-active', r.dataset.id === id));
     }
@@ -1140,6 +1161,7 @@ class App {
 
   updateStats() {
     if (this.settings.paneOpen && this.settings.pane === 'index') this.renderIndexSoon();
+    if (this.settings.paneOpen && this.settings.pane === 'tasks') { clearTimeout(this.tasksTimer); this.tasksTimer = setTimeout(() => renderTasks(this).catch(() => {}), 600); }
     const hidden = new Set(this.settings.statusHidden || []);
     for (const [k, , els] of this.statusParts()) els.forEach(el => el.classList.toggle('u-hidden', hidden.has(k)));
     this.updateZoomStatus();
@@ -1835,6 +1857,8 @@ class App {
       row(tr('Salir del bloque de código'), tr('↓ en la última línea'), false),
       row(tr('# Título'), '<b>' + tr('Título') + '</b>', false),
       row(tr('> cita'), '<span class="node-quote" style="display:inline-block">' + tr('cita') + '</span>', false),
+      row(tr('TODO al principio'), '<span class="node-todo" style="--todo-c:#e67e22">TODO</span> ' + tr('panel de Tareas'), false),
+      row(tr('[] al principio'), '☐ ' + tr('checkbox'), false),
       row(tr('$fórmula$ (LaTeX)'), renderMath('x^2+\\sqrt{y}', false), false),
       row(tr('$$fórmula$$ (centrada)'), renderMath('\\frac{a}{b}', false), false),
       row(tr('[texto](url)'), '<span class="node-link">' + tr('texto') + '</span>', false),
@@ -1849,7 +1873,7 @@ class App {
       row(tr('Zoom'), 'Ctrl+]'), row(tr('Salir del zoom'), 'Ctrl+['), row(tr('Eliminar ítem'), 'Ctrl+Shift+⌫'),
       sec(tr('General')),
       row(tr('Mostrar ayuda'), 'Ctrl+/'), row(tr('Configuración'), 'Ctrl+,'), row(tr('Panel de archivos'), 'Ctrl+Shift+F'),
-      row(tr('Panel de marcadores'), 'Ctrl+Shift+B'), row(tr('Índice del documento'), 'Ctrl+Shift+I'), row(tr('Vista rápida de un documento'), 'Ctrl+clic'),
+      row(tr('Panel de marcadores'), 'Ctrl+Shift+B'), row(tr('Índice del documento'), 'Ctrl+Shift+I'), row(tr('Panel de tareas'), 'Ctrl+Shift+K'), row(tr('Vista rápida de un documento'), 'Ctrl+clic'),
       row(tr('Comandos'), 'Ctrl+Shift+P'), row(tr('Diario: hoy'), 'Ctrl+Shift+J'), row(tr('Cronología'), 'Ctrl+Shift+T'), row(tr('Modo foco'), 'F11'), row(tr('Captura rápida (global)'), 'Ctrl+Alt+Espacio'), row(tr('Usar una plantilla'), tr('/ en ítem vacío')), row(tr('Guardar versión del ítem'), 'Ctrl+S'), row(tr('Tema claro/oscuro'), 'Ctrl+Shift+D'),
       row(tr('Acercar / alejar'), 'Ctrl + / Ctrl -'), row(tr('Zoom normal'), 'Ctrl+0'), row(tr('Bases de datos'), 'Ctrl+Alt+O'),
       row(tr('Ordenar u ocultar íconos de la barra lateral'), tr('arrastrar / clic derecho'), false),

@@ -1421,3 +1421,37 @@ body.theme-dark .RelNode-sym { fill: color-mix(in srgb, var(--c) 70%, white); } 
 
 .HelpPane-manual { display: block; margin: 0 0 8px; color: var(--link, #2a7ae2); text-decoration: none; font-size: 13px; }
 .HelpPane-manual:hover { text-decoration: underline; }
+
+/* Palabras de "Para hacer" al principio del ítem (TODO, IDEA, PENDIENTE…) */
+.node-todo {
+  display: inline-block; padding: 0 5px; margin-right: 1px; border-radius: 3px; vertical-align: 1px;
+  font-size: 0.72em; font-weight: 700; letter-spacing: .04em; line-height: 1.5; cursor: pointer;
+  color: var(--todo-c); background: color-mix(in srgb, var(--todo-c) 14%, transparent); border: 1px solid color-mix(in srgb, var(--todo-c) 35%, transparent);
+}
+.node-todo:hover { background: color-mix(in srgb, var(--todo-c) 24%, transparent); }
+
+/* Panel de tareas */
+.Tasks-inputs { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px 4px; }
+.Tasks-input { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; padding: 4px 7px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); }
+.Tasks-input:focus { outline: none; border-color: var(--accent, #4a90d9); }
+.Tasks-section { display: flex; justify-content: space-between; padding: 12px 12px 2px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.Tasks-words { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 12px; }
+.Tasks-words .node-todo { cursor: pointer; }
+.node-todo.is-off { opacity: .35; }
+.Tasks-tabs { display: flex; gap: 2px; padding: 4px 10px; }
+.Tasks-tab { font-size: 12px; padding: 2px 8px; border-radius: 4px; cursor: pointer; color: var(--muted); }
+.Tasks-tab:hover { background: var(--item-hover); color: var(--text); }
+.Tasks-tab.is-active { background: var(--item-active); color: var(--text); }
+.Tasks-doc { padding: 8px 12px 2px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.Tasks-doc.is-late { color: #c0392b; font-weight: 600; }
+.Tasks-row { display: flex; align-items: flex-start; gap: 7px; padding: 3px 12px 3px 16px; cursor: pointer; font-size: 13px; }
+.Tasks-row:hover { background: var(--item-hover); }
+.Tasks-row > .node-todo { flex: none; margin-top: 1px; }
+.Tasks-check { flex: none; margin: 3px 0 0; cursor: pointer; }
+.Tasks-main { min-width: 0; flex: 1; }
+.Tasks-text { line-height: 18px; overflow-wrap: anywhere; }
+.Tasks-row.is-done .Tasks-text { color: var(--muted); text-decoration: line-through; }
+.Tasks-note { font-size: 12px; line-height: 15px; color: var(--muted); margin-top: 1px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.Tasks-date { display: inline-block; margin-left: 6px; font-size: 11px; padding: 0 5px; border-radius: 3px; background: var(--item-active); color: var(--muted); }
+.Tasks-date.is-late { background: color-mix(in srgb, #c0392b 15%, transparent); color: #c0392b; }
+.Ribbon-badge { position: absolute; top: -2px; right: -3px; min-width: 14px; height: 14px; padding: 0 3px; box-sizing: border-box; border-radius: 7px; background: #e67e22; color: #fff; font-size: 9px; line-height: 14px; text-align: center; font-weight: 700; pointer-events: none; }

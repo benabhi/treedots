@@ -96,6 +96,7 @@
 - Vista previa de un adjunto al pasar el mouse con `Ctrl` apretado.
 
 **Productividad**
+- Panel de tareas (`Ctrl+Shift+K`): "Para hacer" (ítems que empiezan con `TODO`, `IDEA` o `PENDIENTE`, palabras configurables) y tareas con checkbox (pendientes, con fecha, hechas y vencidas) de todos los documentos, con filtro y contador. `[] ` al principio de un ítem le pone checkbox.
 - Diario: `Ctrl+Shift+J` abre la entrada de hoy, ordenada por año y mes.
 - Captura rápida global: `Ctrl+Alt+Espacio` desde cualquier programa guarda una idea en "Bandeja de entrada".
 - Barra de estado útil: ruta del zoom, palabras de la selección, tareas completadas, última copia y anotador (clic derecho para elegir qué se ve).
@@ -268,6 +269,7 @@ Los de la parte general se pueden cambiar en Configuración → Atajos.
 | Captura rápida (global) | `Ctrl+Alt+Espacio` |
 | Modo foco | `F11` |
 | Índice del documento | `Ctrl+Shift+I` |
+| Panel de tareas | `Ctrl+Shift+K` |
 | Panel de archivos / marcadores | `Ctrl+Shift+F` / `Ctrl+Shift+B` |
 | Vista rápida lateral | `Ctrl+clic` |
 | Configuración / ayuda | `Ctrl+,` / `Ctrl+/` |
@@ -318,7 +320,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 cd src-tauri
 cargo test --lib
 
-# Batería de 131 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
+# Batería de 133 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
 pip install playwright pillow reportlab
 python tests/e2e/run.py              # todas
 python tests/e2e/run.py diario zoom  # solo las que contienen esas palabras
@@ -360,6 +362,7 @@ treedots/
 │   ├── js/epub.js        Lector y anotación de EPUB
 │   ├── js/reader.js      Búsqueda y lista de citas de los lectores
 │   ├── js/tagpage.js     Página de cada tag
+│   ├── js/tasks.js       Panel de tareas y "Para hacer"
 │   ├── js/relations.js   Relaciones entre tags y panel con el grafo
 │   ├── js/annoverlay.js  Marcadores y dibujos sobre la imagen del ítem
 │   ├── js/chrono.js      Fechas del libro y cronología

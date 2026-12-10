@@ -1,7 +1,7 @@
 // Editor del outline: dibuja el documento, maneja edición, teclado, zoom, selección y arrastre.
 import { api } from './api.js';
 import { icons } from './icons.js';
-import { render, mdHeading, plain, extractTags, esc, fileKind, tagSymClass } from './markup.js';
+import { render, mdHeading, plain, extractTags, esc, fileKind, tagSymClass, todoPrefix } from './markup.js';
 import { watchMermaid } from './mermaid.js';
 import { watchAnnotations } from './annoverlay.js';
 import { h, place, showMenu, closeMenus, toast, lightbox, modal, promptDialog } from './ui.js';
@@ -283,7 +283,24 @@ export class Outline {
     this.toolsEl.append(search);
   }
 
+  /** Menú de la palabra TODO / IDEA / PENDIENTE: darla por resuelta o pasarla a tarea con checkbox. */
+  todoMenu(id, rect) {
+    const s = this.store, n = s.get(id);
+    if (!n) return;
+    const strip = () => {
+      const [h, body] = mdHeading(n.content || '');
+      const t = todoPrefix(body);
+      return t ? (n.content || '').slice(0, (n.content || '').length - body.length) + t.rest : n.content;
+    };
+    showMenu([
+      { label: tr('Listo (quitar la palabra)'), icon: 'check', action: () => this.op(() => s.update(id, { content: strip() })) },
+      { label: tr('Convertir en tarea'), icon: 'checkbox', action: () => this.op(() => s.update(id, { content: strip(), checkbox: true, checked: false })) },
+    ], rect);
+  }
+
   imageCtx() { return { imageUrl: (id) => api.imageUrl(id) }; }
+  /** Para el texto del ítem: además reconoce TODO / IDEA / PENDIENTE al principio. */
+  contentCtx() { return { ...this.imageCtx(), todo: true }; }
 
   renderAll({ keepScroll = true } = {}) {
     if (!this.store) return;
@@ -377,7 +394,7 @@ export class Outline {
     const rendered = h('div', { class: 'Node-renderedContent' });
     const raw = isDoc ? this.store.doc.title : n.content;
     if (isDoc) rendered.textContent = raw;
-    else rendered.innerHTML = render(mdHeading(raw)[1], this.imageCtx());
+    else rendered.innerHTML = render(mdHeading(raw)[1], this.contentCtx());
     if (!raw) rendered.innerHTML = `<span style="color:var(--faint)">${isDoc ? tr('Sin título') : ''}</span>`;
     cc.append(content, rendered);
     self.append(cc);
@@ -431,7 +448,7 @@ export class Outline {
     const cc = h('div', { class: 'Node-contentContainer' + (n.color ? ` has-color mod-color-label-${n.color}` : '') });
     const content = h('div', { class: 'Node-content' });
     const rendered = h('div', { class: 'Node-renderedContent' });
-    rendered.innerHTML = render(text, this.imageCtx()) || '';
+    rendered.innerHTML = render(text, this.contentCtx()) || '';
     if (this.filter) this.markHits(rendered);
     const noteC = h('div', { class: 'Node-noteContainer' + (n.note ? '' : ' is-empty') },
       h('div', { class: 'Node-note' }),
@@ -760,7 +777,7 @@ export class Outline {
     const level = n.heading || mdLevel;
     self.className = 'Node-self' + (level ? ` is-heading${level}` : '') + (self.classList.contains('is-menuOpen') ? ' is-menuOpen' : '');
     const rendered = self.querySelector('.Node-renderedContent');
-    rendered.innerHTML = render(text, this.imageCtx());
+    rendered.innerHTML = render(text, this.contentCtx());
     if (this.filter) this.markHits(rendered);
     const noteC = self.querySelector('.Node-noteContainer');
     noteC.classList.toggle('is-empty', !n.note);
@@ -776,7 +793,19 @@ export class Outline {
       this.setEditorText(ed.el, getText(ed.el));
       setCaret(ed.el, c.start);
     }
-    const text = this.editorText(ed);
+    let text = this.editorText(ed);
+    // "[] " o "[ ] " al principio: el ítem pasa a tener checkbox
+    if (ed.field === 'content' && !ed.code && ed.id !== this.store.id && /^\[ ?\] /.test(text) && !this.store.get(ed.id).checkbox) {
+      const cut = text.indexOf('] ') + 2;
+      const c = getCaret(ed.el).start;
+      text = text.slice(cut);
+      this.setEditorText(ed.el, text);
+      setCaret(ed.el, Math.max(0, c - cut));
+      this.store.checkpoint('op', null, this.focusInfo());
+      this.store.update(ed.id, { content: text, checkbox: true, checked: false });
+      this.rerenderNode(ed.id);
+      return;
+    }
     if (ed.id !== this.store.id) this.store.checkpoint('typing', ed.id, this.focusInfo());
     // guardar el estado previo en el checkpoint ya ocurrió; ahora aplicar
     this.setValue(ed.id, ed.field, text);
@@ -2036,6 +2065,8 @@ export class Outline {
       if (tag) { if (e.altKey) this.openSearch(tag.dataset.tag); else this.app.openTagPage(tag.dataset.tag); return; }
       const bd = t.closest('.node-bookdate');
       if (bd) { openChronology(this.app, bd.dataset.bd); return; }
+      const todo = t.closest('.node-todo');
+      if (todo) { this.todoMenu(id, todo.getBoundingClientRect()); return; }
       const time = t.closest('.node-time');
       if (time) { this.editDateToken(id, t.closest('.Node-renderedNote') ? 'note' : 'content', time.dataset.date); return; }
       const img = t.closest('.node-image');

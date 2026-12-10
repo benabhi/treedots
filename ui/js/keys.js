@@ -10,6 +10,7 @@ export const ACTIONS = [
   { id: 'files', label: tr('Panel de archivos'), def: 'Ctrl+Shift+F', run: (a) => a.togglePane('files') },
   { id: 'bookmarks', label: tr('Panel de marcadores'), def: 'Ctrl+Shift+B', run: (a) => a.togglePane('bookmarks') },
   { id: 'index', label: tr('Índice del documento'), def: 'Ctrl+Shift+I', run: (a) => a.togglePane('index') },
+  { id: 'tasks', label: tr('Panel de tareas'), def: 'Ctrl+Shift+K', run: (a) => a.togglePane('tasks') },
   { id: 'journal', label: tr('Diario: hoy'), def: 'Ctrl+Shift+J', run: (a) => a.cmd.journal() },
   { id: 'chrono', label: tr('Cronología'), def: 'Ctrl+Shift+T', run: (a) => a.openChronology() },
   { id: 'scratch', label: tr('Anotador del documento'), def: 'Ctrl+Shift+N', run: (a) => a.scratch.toggle() },
