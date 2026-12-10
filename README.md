@@ -53,7 +53,9 @@
 - Página de cada tag: clic en `@Gandalf` o `#Rivendel` abre una página con su descripción (la escribís vos), todas sus menciones agrupadas por documento con su contexto y su página del libro, filtros "Solo citas" y "Solo mis notas", y los tags que aparecen junto a él. `Alt+clic` filtra el documento como antes.
 - Tipos de tag por símbolo: `@` Personas, `#` Temas, `&` Lugares, `$` Objetos y dinero, `%` Grupos y facciones, `?` Misterios y preguntas. Cada tipo tiene su color en el texto y su sección plegable en el panel de tags. En Configuración → Tags cambiás símbolo, nombre y color, agregás o quitás tipos. Un tag es el símbolo seguido de una letra, así "50%" o "$100" siguen siendo texto (y `$x$` sigue siendo fórmula).
 - Descripción de cada tag (clic derecho sobre el tag → "Agregar descripción…", o en su página): se ve al pasar el mouse y debajo del nombre en el panel.
-- Relaciones: un ítem que empieza con un tag, unas pocas palabras y otro tag es una relación (`@Aldric hijo de @Bran y @Elsa`, `@Aldric vive en &Puerto_Gris`, y si querés un comentario después de `—`). No hay sintaxis nueva: aparecen en la página de los dos tags ("hijo de" y "← hijo de") y en el panel **Relaciones**, un grafo que se arma solo (nivel 1 o 2, útil para genealogías y facciones). Clic en un nodo: su página.
+- Relaciones: se escriben entre corchetes en cualquier parte del texto: `supimos que [@Aldric hijo de @Bran y @Elsa — adoptado] y nadie lo sabía`, `[%Airu creados por @Eru]`. En el texto se ven sin los corchetes, con un fondo suave; una frase sin corchetes nunca es relación. Aparecen en la página de los dos tags y en el panel **Relaciones**, un grafo con flechas (nivel 1 o 2, filtro por relación). Escribiendo `[@Aldric hi…` te sugiere las relaciones que ya usaste.
+- Nombre al revés: en la página de @Bran, clic derecho sobre "← hijo de" y escribí "padre de": desde entonces se lee "padre de @Aldric" (en todas las relaciones "hijo de"). Si los dos nombres son iguales ("casado con") la relación es simétrica (↔). La lista completa está en Configuración → Tags → Relaciones al revés.
+- Renombrar un tag en toda la base: clic derecho sobre el tag → "Renombrar en toda la base…". Cambia las menciones en todos los documentos, la descripción y los alias; si el nombre nuevo ya existe, ofrece unirlos.
 - Alias: en la página de `@aragorn`, "+ Otro nombre" agrega `@trancos`; desde ahí cuentan como la misma persona (menciones, panel, relacionados y cronología).
 - Fechas de la cronología: `!!(1810)`, `!!(2024-03-15)`, `!!(300 a.C.)` o `!!(T.E. 3018)` se ven como un chip ⌛ (también desde el menú del ítem → "Fecha en la cronología…"). Sirven para historia, proyectos, biografías o libros.
 - Cronología (`Ctrl+Shift+T`, el reloj de arena de la barra lateral, o clic en un chip): todas las fechas de todos los documentos en una línea de tiempo, con filtros por documento y por tag. Los años "a.C." (o BC, v. Chr., av. J.-C.) cuentan hacia atrás. Si usás eras propias (por ejemplo `E.A., S.E., T.E., C.E.`), su orden se define en Configuración → Cronología. Sin eras, ordena por número.
@@ -70,7 +72,7 @@
 
 **Navegación**
 - Zoom infinito: entrá en cualquier ítem y trabajá solo con esa rama.
-- `[[` enlaza a otro ítem o a un documento entero (📄). Un ítem o documento que otros enlazan muestra "↩ 3" al final; clic: quién lo enlaza.
+- `[[` enlaza a otro ítem o a un documento entero (📄). Un ítem o documento que otros enlazan muestra "↩ 3" al final; clic: quién lo enlaza; `Ctrl` con el mouse encima: vista previa. Al renombrar un documento, los enlaces que mostraban su nombre se actualizan solos.
 - Barra lateral a tu gusto: arrastrá los íconos para ordenarlos y con clic derecho mostrá u ocultá cada uno (lo oculto sigue con su atajo y en la paleta).
 - Documentos enormes: se dibuja primero lo que se ve y el resto enseguida, en segundo plano (10.000 ítems abren en medio segundo).
 - Panel de archivos con carpetas, panel de marcadores (los ítems marcados muestran una estrella en lugar del punto) e índice de títulos del documento.
@@ -297,7 +299,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 - **Modo portable:** si creás una carpeta `treedots-data` al lado de `treedots.exe`, los datos se guardan ahí.
 - **Copias automáticas:** una por día en la carpeta `copias`, junto a la base de datos (o la carpeta que elijas en Configuración), conservando las últimas 10 por defecto.
 - **Historial:** cada vez que terminás de editar un ítem se guarda cómo estaba antes, y con Ctrl+S guardás la versión actual cuando quieras (hasta 50 versiones por ítem).
-- **Varias bases de datos** (`Ctrl+Alt+O` o el ícono de base de datos → "Bases de datos…"): por ejemplo una para libros y otra para partidas de rol. Cada una es un solo archivo `.db` con su nombre y descripción adentro; la lista muestra cuántos ítems tiene y cuánto pesa. Se crean, se cambian, se renombran, se muestran en la carpeta, se quitan de la lista o se borran (el archivo va a la carpeta de copias, por si te arrepentís). Cada base tiene sus documentos, tags y plantillas; el tema, el idioma, el zoom y los atajos te siguen al cambiar. El título de la ventana dice cuál está abierta.
+- **Varias bases de datos** (`Ctrl+Alt+O` o el ícono de base de datos → "Bases de datos…"): por ejemplo una para libros y otra para partidas de rol. Cada una es un solo archivo `.db` con su nombre y descripción adentro; la lista muestra cuántos ítems tiene y cuánto pesa. Se crean, se cambian, se renombran, se muestran en la carpeta, se quitan de la lista o se borran (el archivo va a la carpeta de copias, por si te arrepentís). Cada base tiene sus documentos, tags y plantillas; el tema, el idioma, el zoom y los atajos te siguen al cambiar. El título de la ventana dice cuál está abierta, y desde la paleta de comandos (`Ctrl+K`) escribís "Base: …" para cambiar sin abrir la lista. Cada base recuerda su último documento y guarda sus copias automáticas en su propia subcarpeta.
 - **Desde la barra izquierda** (ícono de base de datos): guardar una copia, copia completa en JSON y restaurarla, exportar e importar documentos.
 - Los archivos adjuntos que ya no usa ningún ítem se borran solos al abrir la base.
 - **Cifrado (opcional):** Configuración → Seguridad → Cifrar. La base y las copias nuevas quedan cifradas; las exportaciones (JSON, Markdown, OPML) no.
@@ -310,7 +312,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 cd src-tauri
 cargo test --lib
 
-# Batería de 128 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
+# Batería de 129 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
 pip install playwright pillow reportlab
 python tests/e2e/run.py              # todas
 python tests/e2e/run.py diario zoom  # solo las que contienen esas palabras

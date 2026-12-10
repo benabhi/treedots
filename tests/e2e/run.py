@@ -390,6 +390,12 @@ async def bloque_de_codigo_lenguaje_y_salir(t):
     await t.wait(150)
     s = await t.store()
     check(s[1]["content"].startswith("```json\n"), f"cambio desde la vista: {s[1]['content']!r}")
+    # los últimos lenguajes usados aparecen primero
+    await t.p.click(".node-codeblock-lang")
+    await t.wait(100)
+    first = await t.ev("() => [...document.querySelectorAll('.CodeLangMenu-list > *')].slice(1, 3).map(x => x.textContent)")
+    check(first == ["json", "rust"], f"recientes: {first}")
+    await t.key("Escape")
 
 
 @test
@@ -629,6 +635,13 @@ async def barra_lateral_ordenar_y_ocultar(t):
     await t.p.click(".Menu-item:has-text('Índice')")
     await t.wait(100)
     check("index" not in await t.ev(order), "no se ocultó el Índice")
+    # el aviso permite deshacer
+    await t.p.click(".Toast-action")
+    await t.wait(100)
+    check("index" in await t.ev(order), "Deshacer no volvió a mostrar el Índice")
+    await t.p.click(".Ribbon", button="right", position={"x": 10, "y": 400})
+    await t.p.click(".Menu-item:has-text('Índice')")
+    await t.wait(100)
     await t.p.click(".Ribbon", button="right", position={"x": 10, "y": 400})
     await t.p.click(".Menu-item:has-text('Orden por defecto')")
     await t.wait(100)

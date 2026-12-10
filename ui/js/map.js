@@ -563,8 +563,11 @@ class MapPanel {
       const tag = ev.target.closest('.node-tag');
       if (tag) { close(); this.app.openTagPage(tag.dataset.tag); }
     });
-    const close = () => { card.remove(); document.removeEventListener('mousedown', outside, true); };
+    const close = () => { card.remove(); document.removeEventListener('mousedown', outside, true); document.removeEventListener('keydown', esc, true); };
     const outside = (ev) => { if (!card.contains(ev.target)) close(); };
+    // Escape cierra la ficha (y no el panel de la imagen)
+    const esc = (ev) => { if (ev.key === 'Escape' && card.isConnected) { ev.preventDefault(); ev.stopPropagation(); close(); } };
+    document.addEventListener('keydown', esc, true);
     for (const [key, label, n] of PDF_COLORS) {
       bar.append(h('button', { class: `PdfBar-color c-${key}`, title: label, onclick: () => {
         const out = this.app.outline;

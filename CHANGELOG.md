@@ -4,13 +4,21 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
-## [1.4.0] - sin publicar
+## [1.4.0] - 2026-12-10
 
 ### Agregado
 - Tipos de tag por símbolo: `@` Personas, `#` Temas, `&` Lugares, `$` Objetos y dinero, `%` Grupos y facciones, `?` Misterios y preguntas. Cada tipo tiene su color en el texto y su sección plegable en el panel. Se configuran en Configuración → Tags (símbolo, nombre, color; agregar, quitar y volver a los por defecto). Un tag es el símbolo seguido de una letra: "50%", "$100" y `$x$` no cambian.
 - Descripción de los tags: clic derecho sobre un tag (en el texto o en el panel) → "Agregar descripción…". Se ve al pasar el mouse y debajo del nombre en el panel.
 - La barra de estado muestra el zoom de la ventana cuando no es 100%; clic para volver a 100%.
-- Relaciones desde el texto: un ítem como `@Aldric hijo de @Bran y @Elsa` (o `@Aldric vive en &Puerto_Gris — desde la guerra`) es una relación. Se ven en la página de cada tag (salientes y "← entrantes") y en el panel **Relaciones**, un grafo que se arma solo, con nivel 1 o 2. También desde el menú del tag → "Ver relaciones".
+- Relaciones entre corchetes, en cualquier parte del texto: `[@Aldric hijo de @Bran y @Elsa — adoptado]`, `[%Airu creados por @Eru]`. Se ven sin corchetes y con fondo suave; aparecen en la página de cada tag y en el panel **Relaciones**, un grafo con flechas, nivel 1 o 2 y filtro por relación. También desde el menú del tag → "Ver relaciones". Al escribir `[@Aldric hi…` sugiere las relaciones ya usadas.
+- Nombre al revés de una relación ("hijo de" ↔ "padre de"): clic derecho sobre la relación en la página del tag, o en Configuración → Tags. Con el mismo nombre de los dos lados es simétrica (↔).
+- Renombrar un tag en toda la base (clic derecho → "Renombrar en toda la base…"): menciones en todos los documentos, descripción y alias; si ya existe, se unen.
+- Al renombrar un documento, los enlaces `[Nombre](treedots://doc/…)` que mostraban el nombre viejo se actualizan.
+- Vista previa de "↩ n" con `Ctrl` y el mouse encima, como los adjuntos.
+- Paleta de comandos: "Base: …" cambia de base de datos.
+- Lista de lenguajes del bloque de código: los últimos usados primero.
+- Vista rápida (`Ctrl`+clic en un documento): se puede cambiar el ancho y lo recuerda.
+- Aviso con "Deshacer" al ocultar un ícono de la barra lateral o quitar una base de la lista; Escape cierra la ficha del marcador.
 - Varias bases de datos (`Ctrl+Alt+O`): lista con nombre, descripción, ítems y tamaño; crear, cambiar, renombrar, mostrar el archivo, quitar de la lista y borrar (va a la carpeta de copias). Tema, idioma, zoom y atajos pasan a la base a la que cambiás. El título de la ventana muestra la base.
 - `[[` también enlaza a documentos (📄), y los ítems y documentos que otros enlazan muestran "↩ n" (clic: quién los enlaza).
 - Marcadores del mapa: clic muestra su ficha con texto, hijos y enlaces clickeables, "Ir al ítem" y "Copiar enlace al marcador" para unir mapas.
@@ -28,6 +36,7 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 ### Corregido
 - Windows: el casillero "Crear acceso directo en el escritorio" del instalador ahora sí crea el ícono.
 - "1 documentos" en la página del tag.
+- Al cambiar a una base vacía, el título de la ventana seguía mostrando la anterior.
 - Las copias automáticas de cada base adicional van a su propia subcarpeta, así la rotación de una no borra las copias de otra.
 
 ## [1.3.0] - 2026-12-10

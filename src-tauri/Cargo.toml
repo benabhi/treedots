@@ -1,6 +1,6 @@
 [package]
 name = "treedots"
-version = "1.3.0"
+version = "1.4.0"
 description = "treedots: outliner rápido y local, escrito en Rust"
 authors = ["benabhi"]
 edition = "2021"

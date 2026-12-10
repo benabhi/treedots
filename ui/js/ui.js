@@ -243,9 +243,11 @@ export function promptDialog(title, value = '', placeholder = '') {
 // ---------------- Avisos ----------------
 
 let toastTimer;
-export function toast(msg, ms = 2200) {
+export function toast(msg, ms = 2200, action = null) {
   document.querySelectorAll('.Toast').forEach(t => t.remove());
-  const t = h('div', { class: 'Toast', role: 'status', 'aria-live': 'polite', text: msg });
+  const t = h('div', { class: 'Toast' + (action ? ' has-action' : ''), role: 'status', 'aria-live': 'polite' }, h('span', { text: msg }),
+    action ? h('button', { class: 'Toast-action', text: action.label || tr('Deshacer'), onclick: () => { t.remove(); action.run(); } }) : null);
+  if (action) ms = Math.max(ms, 6000);
   layer().append(t);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.remove(), ms);

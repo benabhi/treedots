@@ -139,6 +139,7 @@ impl Db {
     pub fn password_matches(&self, pw: &str) -> bool { self.key.as_deref() == Some(pw) }
 
     /// ¿El archivo es una base cifrada? (sin contraseña no se puede leer)
+    #[cfg(test)]
     pub fn needs_password(path: &Path) -> bool {
         if !path.exists() { return false; }
         match Connection::open(path) {
@@ -678,10 +679,6 @@ impl Db {
 
     /// Busca ítems que tengan todas las palabras. Con `all`, una búsqueda sin palabras devuelve
     /// todos los ítems (para filtrar después por estado, color o fecha).
-    pub fn search(&self, query: &str, limit: i64) -> Result<Vec<SearchHit>> {
-        self.search_with(query, limit, false)
-    }
-
     pub fn search_with(&self, query: &str, limit: i64, all: bool) -> Result<Vec<SearchHit>> {
         let terms: Vec<String> = query
             .split_whitespace()

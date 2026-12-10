@@ -577,6 +577,15 @@ fn forget_database(state: State<'_, AppState>, path: String) -> CmdResult<()> {
     save_config(&state.data_dir, &c)
 }
 
+/// Deshacer "Quitar de la lista": la vuelve a poner (sin abrirla).
+#[tauri::command]
+fn unforget_database(state: State<'_, AppState>, path: String) -> CmdResult<()> {
+    let mut c = load_config(&state.data_dir);
+    let p = PathBuf::from(&path);
+    if !c.recent.contains(&p) { c.recent.push(p); }
+    save_config(&state.data_dir, &c)
+}
+
 /// "Borrar" una base que no está abierta: se mueve a la carpeta de copias (se puede recuperar).
 #[tauri::command]
 fn delete_database(state: State<'_, AppState>, path: String) -> CmdResult<String> {
@@ -916,6 +925,7 @@ pub fn run() {
             switch_database,
             create_database,
             forget_database,
+            unforget_database,
             delete_database,
             reveal_database,
             get_settings,

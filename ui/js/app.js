@@ -250,9 +250,14 @@ class App {
   ribbonMenu(e) {
     const hidden = new Set(this.settings.ribbonHidden || []);
     const items = this.ribbonOrder().map(id => ({ label: this.ribbonLabel(id), icon: hidden.has(id) ? null : 'check', action: () => {
-      hidden.has(id) ? hidden.delete(id) : hidden.add(id);
+      const hiding = !hidden.has(id);
+      hiding ? hidden.add(id) : hidden.delete(id);
       this.setSetting('ribbonHidden', [...hidden]);
       this.layoutRibbon();
+      if (hiding) toast(tr('"{0}" oculto. Clic derecho en la barra para volver a mostrarlo', this.ribbonLabel(id)), 6000, { run: () => {
+        this.setSetting('ribbonHidden', (this.settings.ribbonHidden || []).filter(x => x !== id));
+        this.layoutRibbon();
+      } });
     } }));
     items.push('-', { label: tr('Orden por defecto'), action: () => { this.setSetting('ribbonOrder', null); this.setSetting('ribbonHidden', null); this.layoutRibbon(); } });
     showMenu(items, { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0, height: 0 });
@@ -813,7 +818,7 @@ class App {
     const reset = h('button', { class: 'Btn', text: tr('Volver a los por defecto'), onclick: () => { save(null); this.setSetting('tagTypes', null); this.applyTagTypes(); this.openSettingsAgain(); } });
     rows.push(row(tr('Tipos de tag'), h('span', { class: 'TagType-tools' }, add, reset), tr('Un tag es el símbolo seguido de una letra: @Gandalf, &Rivendel, $Anillo. "50%" o "$100" siguen siendo texto.')));
     // relaciones: nombre al revés, uno por renglón
-    const inv = h('textarea', { class: 'RelInverses', rows: '4', spellcheck: 'false', placeholder: tr('hijo de = padre de\ncasado con = casado con') });
+    const inv = h('textarea', { class: 'RelInverses', rows: '4', spellcheck: 'false', placeholder: tr('hijo de = padre de') });
     inv.value = inversesText(this);
     inv.addEventListener('change', () => { setInversesText(this, inv.value); inv.value = inversesText(this); });
     rows.push(row(tr('Relaciones al revés'), inv, tr('Una relación se escribe entre corchetes en cualquier parte del texto: [@Aldric hijo de @Bran]. Con "hijo de = padre de", la página de @Bran dice "padre de @Aldric". Si las dos palabras son iguales, la relación es simétrica (↔).')));
@@ -908,9 +913,24 @@ class App {
     if (!kids.length) body.append(h('div', { class: 'PaneEmpty', text: tr('Documento vacío.') }));
     const open = h('button', { class: 'Btn', text: tr('Abrir'), onclick: () => { this.closePeek(); nodeId ? this.goTo(docId, nodeId, { zoom: true }) : this.openDoc(docId); } });
     const close = h('span', { class: 'Peek-close', text: '×', title: tr('Cerrar (Esc)'), onclick: () => this.closePeek() });
-    const panel = h('aside', { class: 'Peek' },
+    const rz = h('div', { class: 'PdfPanel-resizer', title: tr('Arrastrá para cambiar el ancho') });
+    const panel = h('aside', { class: 'Peek' }, rz,
       h('div', { class: 'Peek-header' }, h('span', { class: 'Peek-title', text: title }), open, close),
       body);
+    // ancho recordado (setting peekWidth), como los otros paneles
+    if (this.settings.peekWidth) panel.style.width = Math.max(300, Math.min(innerWidth - 360, this.settings.peekWidth)) + 'px';
+    rz.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      const x0 = e.clientX, w0 = panel.getBoundingClientRect().width;
+      document.body.classList.add('is-resizing');
+      const move = (ev) => { panel.style.width = Math.max(300, Math.min(innerWidth - 360, w0 - (ev.clientX - x0))) + 'px'; };
+      const up = () => {
+        document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+        document.body.classList.remove('is-resizing');
+        this.setSetting('peekWidth', Math.round(panel.getBoundingClientRect().width));
+      };
+      document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+    });
     body.addEventListener('click', (e) => {
       const link = e.target.closest('.node-link');
       if (link) { e.preventDefault(); const href = link.dataset.href; if (href && href.startsWith('treedots://') && (e.ctrlKey || e.metaKey)) this.peekLink(href); else { this.closePeek(); this.openLink(href); } return; }
@@ -1365,7 +1385,7 @@ class App {
   /** Preferencias de la app (no del contenido): pasan a la base a la que cambiás. */
   appPrefs() {
     const keys = ['theme', 'uiZoom', 'font', 'lang', 'shortcuts', 'ribbonOrder', 'ribbonHidden', 'statusHidden', 'spellcheck', 'threading', 'formatBar',
-      'checkUpdates', 'skipVersion', 'lastUpdateCheck', 'welcomed', 'paneWidth', 'pdfWidth', 'autoBackup', 'backupKeep', 'showChecked'];
+      'checkUpdates', 'skipVersion', 'lastUpdateCheck', 'welcomed', 'paneWidth', 'pdfWidth', 'peekWidth', 'relWidth', 'autoBackup', 'backupKeep', 'showChecked'];
     const out = {};
     for (const k of keys) if (this.settings[k] !== undefined) out[k] = this.settings[k];
     for (const k of Object.keys(this.settings)) if (/^(fontSize|lineHeight|size)/i.test(k)) out[k] = this.settings[k];
@@ -1428,7 +1448,10 @@ class App {
             { label: tr('Abrir'), icon: 'folderOpen', disabled: !d.exists, action: open },
             { label: tr('Mostrar el archivo'), icon: 'folderOpen', disabled: !d.exists, action: () => api.revealDatabase(d.path).catch(err => toast(String(err))) },
             '-',
-            { label: tr('Quitar de la lista'), icon: 'close', action: async () => { await api.forgetDatabase(d.path); draw(); } },
+            { label: tr('Quitar de la lista'), icon: 'close', action: async () => {
+              await api.forgetDatabase(d.path); draw();
+              toast(tr('"{0}" quitada de la lista (el archivo sigue en su carpeta)', name), 6000, { run: async () => { await api.unforgetDatabase(d.path); if (list.isConnected) draw(); } });
+            } },
             { label: tr('Borrar el archivo…'), icon: 'trash', disabled: !d.exists, action: async () => {
               if (!(await confirmDialog(tr('¿Borrar la base "{0}"? El archivo se mueve a la carpeta de copias de seguridad; si te arrepentís, lo abrís desde ahí con "Abrir un archivo .db…".', name), { okLabel: tr('Borrar'), danger: true }))) return;
               try { await api.deleteDatabase(d.path); toast(tr('Base borrada (quedó en la carpeta de copias)')); } catch (err) { toast(tr('Error: ') + err, 4000); }
@@ -1778,7 +1801,8 @@ class App {
       row(tr('Elegir fecha'), '!'),
       row(tr('Fecha en la cronología'), '!!(1810)'),
       row(tr('Enlace a otro ítem o documento'), '[['),
-      row(tr('Relación entre tags'), '@A ' + tr('hijo de') + ' @B'),
+      row(tr('Relación entre tags'), '[@A ' + tr('hijo de') + ' @B]'),
+      row(tr('Vista previa de enlaces o adjuntos'), 'Ctrl + ' + tr('mouse encima')),
       h('h3', { text: tr('Formato') }),
       row(tr('**Negrita**'), '<b>' + tr('negrita') + '</b>', false),
       row(tr('__Itálica__'), '<i>' + tr('Itálica') + '</i>', false),

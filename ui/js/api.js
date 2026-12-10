@@ -172,6 +172,7 @@ const mockApi = {
     return p;
   },
   async forgetDatabase(path) { localStorage.setItem('treedots-mock-recent', JSON.stringify(mockRecent().filter(x => x !== path))); },
+  async unforgetDatabase(path) { const r = mockRecent(); if (!r.includes(path)) localStorage.setItem('treedots-mock-recent', JSON.stringify([...r, path])); },
   async deleteDatabase(path) { localStorage.removeItem(mockKey(path)); await this.forgetDatabase(path); return 'copias/borrada.db'; },
   async revealDatabase() { return null; },
   async openUrl(url) { window.open(url, '_blank'); },
@@ -215,6 +216,7 @@ const tauriApi = {
   switchDatabase: (path) => invoke('switch_database', { path }),
   createDatabase: (name) => invoke('create_database', { name }),
   forgetDatabase: (path) => invoke('forget_database', { path }),
+  unforgetDatabase: (path) => invoke('unforget_database', { path }),
   deleteDatabase: (path) => invoke('delete_database', { path }),
   revealDatabase: (path) => invoke('reveal_database', { path }),
   nodeHistory: (nodeId) => invoke('node_history', { nodeId }),

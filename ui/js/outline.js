@@ -2350,12 +2350,18 @@ export class Outline {
     this.closeCodeLangMenu();
     const common = ['python', 'javascript', 'typescript', 'rust', 'json', 'bash', 'html', 'css', 'sql', 'markdown', 'yaml', 'c', 'cpp', 'csharp', 'java', 'go', 'lua', 'php', 'ruby', 'xml'];
     const all = (window.hljs && window.hljs.listLanguages ? window.hljs.listLanguages() : []).slice().sort();
-    const langs = ['', 'mermaid', ...common.filter(l => all.includes(l)), ...all.filter(l => !common.includes(l))];
+    // los últimos que usaste, primero
+    const recent = (this.app.settings.codeLangRecent || []).filter(l => l === 'mermaid' || all.includes(l));
+    const langs = [...new Set(['', ...recent, 'mermaid', ...common.filter(l => all.includes(l)), ...all.filter(l => !common.includes(l))])];
     const input = h('input', { class: 'CodeLangMenu-input', placeholder: tr('Buscar lenguaje…'), spellcheck: 'false' });
     const list = h('div', { class: 'CodeLangMenu-list', role: 'listbox' });
     const el = h('div', { class: 'Popup CodeLangMenu' }, h('div', { class: 'CodeLangMenu-search' }, input), list);
     let items = [], active = 0;
-    const pick = (l) => { this.closeCodeLangMenu(); onPick(l); };
+    const pick = (l) => {
+      this.closeCodeLangMenu();
+      if (l) this.app.setSetting('codeLangRecent', [l, ...(this.app.settings.codeLangRecent || []).filter(x => x !== l)].slice(0, 5));
+      onPick(l);
+    };
     const draw = () => {
       const q = input.value.trim().toLowerCase();
       items = langs.filter(l => !q || (l || tr('Texto plano')).toLowerCase().includes(q));
