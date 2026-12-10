@@ -436,6 +436,13 @@ Se combinan entre sí y con palabras:
 | `fecha:hoy`, `fecha:mañana`, `fecha:semana`, `fecha:mes`, `fecha:vencidas`, `fecha:futuras`, `fecha:2026-12` | fecha del ítem |
 | `editado:hoy`, `editado:semana`, `editado:mes` | cambiados hace poco |
 | `doc:novela` | solo en documentos con ese nombre |
+| `TODO`, `IDEA`, `PENDIENTE` (en mayúsculas) | ítems de "Para hacer" con esa palabra |
+| `parahacer` | ítems de "Para hacer" con cualquier palabra |
+| `relaciones`, `rel:hijo` | ítems con relaciones; con `rel:` solo las que dicen eso (vale también el nombre al revés: `rel:padre`) |
+| `crono`, `crono:primera` | ítems con fecha de la cronología `!!(…)`; con valor, solo esa era o año |
+| `citas` | ítems con un enlace a un PDF o EPUB (citas y páginas enlazadas) |
+
+Ojo con las mayúsculas: `pendiente` (minúscula) son las tareas con checkbox sin tildar; `PENDIENTE` (mayúscula) son los ítems que empiezan con esa palabra. Para buscar una frase con espacios en `rel:` o `crono:` usá guion bajo: `rel:hijo_de`.
 
 Los filtros funcionan en castellano y en inglés (`is:done`, `color:blue`, `date:week`…).
 

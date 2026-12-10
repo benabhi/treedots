@@ -4,8 +4,10 @@
 //   color:amarillo (rojo, naranja, amarillo, verde, azul, violeta; o 1 a 6)
 //   fecha:hoy | mañana | semana | mes | vencidas | futuras | 2026-12 | 2026-12-09   (fechas !(…) del ítem)
 //   editado:hoy | semana | mes        doc:título
+//   TODO / IDEA / PENDIENTE (en mayúsculas: "Para hacer")   parahacer (cualquiera)
+//   relaciones | rel:hijo      crono | crono:edad        citas (enlaces a PDF / EPUB)
 // Las palabras clave también funcionan en inglés (is:done, is:todo, date:, edited:, color:yellow…).
-import { plain } from './markup.js';
+import { plain, todoPrefix, getTodoWords, mdHeading, parseRelations } from './markup.js';
 import { parseDateToken } from './dates.js';
 
 const COLORS = {
@@ -15,16 +17,26 @@ const COLORS = {
 const DONE = new Set(['hecho', 'hechos', 'completado', 'completados', 'completo', 'is:done', 'is:completed', 'done']);
 const TODO = new Set(['pendiente', 'pendientes', 'sin:completar', 'is:todo', 'todo', 'is:open', 'pending', 'is:pending']);
 const CHECK = new Set(['checkbox', 'is:checkbox', 'tareas', 'tarea', 'is:task']);
+const MARKED = new Set(['parahacer', 'para:hacer', 'is:marked', 'is:todoword']);
+const REL = new Set(['relaciones', 'is:relation', 'relations']);
+const CHRONO = new Set(['crono', 'cronologia', 'cronología', 'is:chrono', 'chrono']);
+const QUOTE = new Set(['citas', 'is:quote', 'is:citation', 'quotes']);
 
 /** Separa la búsqueda en palabras (van a la base) y filtros (se aplican después). */
 export function parseQuery(q) {
-  const f = { words: [], phrases: [], exclude: [], colors: new Set(), state: null, checkbox: false, date: null, edited: null, doc: null };
+  const f = { words: [], phrases: [], exclude: [], colors: new Set(), state: null, checkbox: false, date: null, edited: null, doc: null, todoWord: null, marked: false, rel: null, chrono: null, quote: false };
   const re = /(-?)"([^"]*)"|(\S+)/g;
   let m;
   while ((m = re.exec(q || ''))) {
     if (m[2] !== undefined) { if (m[2].trim()) (m[1] ? f.exclude : f.phrases).push(m[2].toLowerCase()); continue; }
     const tok = m[3], low = tok.toLowerCase();
     const kv = /^([a-záéíóúñ]+):(.+)$/i.exec(tok);
+    // palabra de "Para hacer" escrita tal cual (TODO, IDEA…): en mayúsculas no es la palabra suelta
+    if (tok === tok.toUpperCase() && tok !== low && getTodoWords().some(w => w.word === tok)) { f.todoWord = tok; continue; }
+    if (MARKED.has(low)) { f.marked = true; continue; }
+    if (REL.has(low)) { f.rel = '*'; continue; }
+    if (CHRONO.has(low)) { f.chrono = '*'; continue; }
+    if (QUOTE.has(low)) { f.quote = true; continue; }
     if (DONE.has(low)) { f.state = 'done'; continue; }
     if (TODO.has(low)) { f.state = 'todo'; continue; }
     if (CHECK.has(low)) { f.checkbox = true; continue; }
@@ -34,6 +46,8 @@ export function parseQuery(q) {
       if (k === 'fecha' || k === 'date') { f.date = v; continue; }
       if (k === 'editado' || k === 'edited' || k === 'modificado') { f.edited = v; continue; }
       if (k === 'doc' || k === 'documento') { f.doc = v; continue; }
+      if (k === 'rel' || k === 'relacion' || k === 'relación' || k === 'relation') { f.rel = v.replace(/_/g, ' '); continue; }
+      if (k === 'crono' || k === 'cronologia' || k === 'cronología' || k === 'chrono') { f.chrono = v.replace(/_/g, ' '); continue; }
     }
     if (low.length > 1 && low.startsWith('-')) { f.exclude.push(low.slice(1)); continue; }
     f.words.push(low);
@@ -43,7 +57,7 @@ export function parseQuery(q) {
 
 /** ¿La búsqueda tiene filtros además de palabras? */
 export function hasFilters(f) {
-  return !!(f.phrases.length || f.exclude.length || f.colors.size || f.state || f.checkbox || f.date || f.edited || f.doc);
+  return !!(f.phrases.length || f.exclude.length || f.colors.size || f.state || f.checkbox || f.date || f.edited || f.doc || f.todoWord || f.marked || f.rel || f.chrono || f.quote);
 }
 
 /** Texto que se manda a la base para preseleccionar (palabras y frases). */
@@ -87,6 +101,19 @@ export function matches(hit, f, now = new Date()) {
   if (f.checkbox && !hit.checkbox) return false;
   if (f.colors.size && !f.colors.has(hit.color || 0)) return false;
   if (f.doc && !(hit.doc_title || '').toLowerCase().includes(f.doc)) return false;
+  if (f.todoWord || f.marked) {
+    const t = todoPrefix(mdHeading(hit.content || '')[1]);
+    if (!t || (f.todoWord && t.word !== f.todoWord)) return false;
+  }
+  if (f.rel) {
+    const rs = parseRelations(raw);
+    if (!rs.length || (f.rel !== '*' && !rs.some(r => ((r.label || '') + ' ' + (r.inverse || '')).includes(f.rel)))) return false;
+  }
+  if (f.chrono) {
+    const cs = [...raw.matchAll(/!!\(([^()\n]+)\)/g)].map(m => m[1].toLowerCase());
+    if (!cs.length || (f.chrono !== '*' && !cs.some(c => c.includes(f.chrono)))) return false;
+  }
+  if (f.quote && !/treedots:\/\/(pdf|epub)\//.test(raw)) return false;
   if (f.edited) {
     const r = range(f.edited, now);
     if (!r || !(hit.modified >= r[0].getTime() && hit.modified < r[1].getTime())) return false;
@@ -110,10 +137,12 @@ export const FILTER_HELP = [
   ['"frase"', 'frase exacta'], ['-palabra', 'sin esa palabra'], ['#tag  @persona', 'etiquetas'],
   ['pendiente  hecho', 'tareas'], ['color:amarillo', 'color del ítem'], ['fecha:hoy  semana  vencidas', 'fechas del ítem'],
   ['editado:semana', 'cambiados hace poco'], ['doc:novela', 'en un documento'],
+  ['TODO  IDEA  parahacer', 'Para hacer'], ['relaciones  rel:hijo', 'relaciones'], ['crono  crono:edad', 'fechas de la cronología'], ['citas', 'citas de PDF o EPUB'],
 ];
 /** La misma ayuda con las palabras clave en inglés (para los otros idiomas). */
 export const FILTER_HELP_EN = [
   ['"phrase"', 'frase exacta'], ['-word', 'sin esa palabra'], ['#tag  @person', 'etiquetas'],
   ['pending  done', 'tareas'], ['color:yellow', 'color del ítem'], ['date:today  week  overdue', 'fechas del ítem'],
   ['edited:week', 'cambiados hace poco'], ['doc:novel', 'en un documento'],
+  ['TODO  IDEA  is:marked', 'Para hacer'], ['relations  rel:son', 'relaciones'], ['chrono  chrono:age', 'fechas de la cronología'], ['quotes', 'citas de PDF o EPUB'],
 ];

@@ -84,7 +84,7 @@
 - Panel de archivos con carpetas, panel de marcadores (los ítems marcados muestran una estrella en lugar del punto) e índice de títulos del documento.
 - Vista rápida: `Ctrl+clic` sobre un documento o un enlace lo abre en un panel lateral, de solo lectura.
 - Enlaces entre ítems con `[[`, búsqueda en el documento y en todos los documentos.
-- Búsqueda con filtros (`pendiente`, `color:azul`, `fecha:semana`, `editado:mes`, `doc:novela`, `-palabra`, `"frase"`) y búsquedas guardadas en el panel de marcadores.
+- Búsqueda con filtros (`pendiente`, `color:azul`, `fecha:semana`, `editado:mes`, `doc:novela`, `TODO`, `parahacer`, `relaciones`, `rel:hijo`, `crono`, `citas`, `-palabra`, `"frase"`) y búsquedas guardadas en el panel de marcadores.
 - Paleta de comandos (`Ctrl+Shift+P`) para llegar a cualquier acción sin el mouse.
 
 **Contenido enriquecido**
@@ -320,7 +320,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 cd src-tauri
 cargo test --lib
 
-# Batería de 133 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
+# Batería de 134 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
 pip install playwright pillow reportlab
 python tests/e2e/run.py              # todas
 python tests/e2e/run.py diario zoom  # solo las que contienen esas palabras

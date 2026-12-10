@@ -2252,6 +2252,34 @@ async def busqueda_con_filtros(t):
 
 
 @test
+async def busqueda_filtros_nuevos(t):
+    nodes = {
+        "a": node("a", "d1", "d1", 1, "TODO revisar la genealogía"),
+        "b": node("b", "d1", "d1", 2, "IDEA una partida nueva"),
+        "c": node("c", "d1", "d1", 3, "tarea pendiente común", checkbox=True),
+        "d": node("d", "d1", "d1", 4, "dicen que [@Aldric hijo de/padre de @Bran]"),
+        "e": node("e", "d1", "d1", 5, "la caída !!(Primera Edad 455)"),
+        "f": node("f", "d1", "d1", 6, "cita [p. 3](treedots://pdf/x?ann=1&page=3)"),
+    }
+    await t.open({"docs": [doc("d1", "Prueba")], "nodes": nodes, "images": {}, "settings": {}})
+    async def q(text):
+        await t.ev("() => window.treedots.itemFinder('')"); await t.wait(100)
+        await t.p.fill(".Finder-input", text); await t.wait(400)
+        r = await t.ev("() => [...document.querySelectorAll('.Finder-item .hit')].map(e => e.textContent.split(' ')[0]).sort().join('|')")
+        await t.key("Escape"); await t.wait(80)
+        return r
+    r = await q("TODO"); check(r == "TODO", f"TODO: {r}")
+    r = await q("parahacer"); check(r == "IDEA|TODO", f"parahacer: {r}")
+    r = await q("pendiente"); check(r == "tarea", f"pendiente (minúscula) sigue siendo tareas: {r}")
+    r = await q("relaciones"); check(r == "dicen", f"relaciones: {r}")
+    r = await q("rel:padre"); check(r == "dicen", f"rel:padre (al revés): {r}")
+    r = await q("rel:casado"); check(r == "", f"rel:casado: {r}")
+    r = await q("crono:primera"); check(r == "la", f"crono: {r}")
+    r = await q("citas"); check(r == "cita", f"citas: {r}")
+    r = await q("cita"); check(r == "cita", f"cita como palabra: {r}")
+
+
+@test
 async def idiomas(t):
     # sin elección: toma el idioma del sistema (el Chromium de pruebas está en inglés)
     await t.open({"docs": [doc("d1", "Notes")], "nodes": {"a": node("a", "d1", "d1", 1, "Call Ana", checkbox=True), "b": node("b", "d1", "d1", 2, "Call bank", checkbox=True, checked=True)}, "images": {}, "settings": {}}, lang=None)
