@@ -42,6 +42,17 @@ export function parsePdfLink(href) {
   return { fileId: m[1], ann: q.get('ann') || null, page: Number(q.get('page')) || null };
 }
 
+/**
+ * Dónde van las notas nuevas de un libro: debajo del ítem que lo tiene, salvo que estés con zoom en
+ * otra rama: entonces van ahí, para que se vean sin salir del zoom.
+ */
+export function notesParent(app, anchor) {
+  const s = app.store, out = app.outline;
+  const zoom = out.rootId && out.rootId !== s.id && s.get(out.rootId) ? out.rootId : null;
+  if (anchor && s.get(anchor) && (!zoom || anchor === zoom || s.ancestors(anchor).includes(zoom))) return anchor;
+  return zoom || (anchor && s.get(anchor) ? anchor : s.id);
+}
+
 const notesMap = (app) => app.settings.pdfNotes || {};
 
 /** Recuerda en qué ítem está el PDF: las notas se crean como hijos de ese ítem. */
@@ -615,7 +626,7 @@ class PdfPanel {
     const docId = s.id;
     const out = app.outline;
     if (out.editing) out.exitEdit();
-    const parent = anchor || (out.rootId && s.get(out.rootId) ? out.rootId : s.id);
+    const parent = notesParent(app, anchor);
     const label = (PDF_COLORS.find(c => c[0] === a.color) || [])[2] || 0;
     const node = out.op(() => {
       if (parent !== s.id && s.get(parent).collapsed) s.update(parent, { collapsed: false });

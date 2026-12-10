@@ -8,7 +8,7 @@ import { uid } from './store.js';
 import { icons } from './icons.js';
 import { t as tr } from './i18n.js';
 import { FindBar, findAll, renderCitas, citaLabel, addCitaNote, exportCitas } from './reader.js';
-import { PDF_COLORS, rememberAnchor, findAnchor } from './pdf.js';
+import { PDF_COLORS, rememberAnchor, findAnchor, notesParent } from './pdf.js';
 
 export function epubLink(fileId, ann, ch) {
   const q = [ann ? `ann=${ann}` : '', ch ? `ch=${ch}` : ''].filter(Boolean).join('&');
@@ -480,7 +480,7 @@ class EpubPanel {
     if (!s) return;
     const out = app.outline;
     if (out.editing) out.exitEdit();
-    const parent = anchor || (out.rootId && s.get(out.rootId) ? out.rootId : s.id);
+    const parent = notesParent(app, anchor);
     const label = (PDF_COLORS.find(c => c[0] === a.color) || [])[2] || 0;
     const node = out.op(() => {
       if (parent !== s.id && s.get(parent).collapsed) s.update(parent, { collapsed: false });

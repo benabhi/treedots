@@ -344,7 +344,7 @@ Se abre con el ícono de relaciones de la barra lateral, desde la página de un 
 - **PDF:** menú del archivo PDF (clic en su nombre) → "Anotar". Se abre a la derecha.
 - **EPUB:** menú del `.epub` adjunto → "Leer y anotar". Muestra capítulos con índice, barra de avance y tamaño de letra (`A−` / `A+`), y recuerda dónde dejaste.
 
-Las notas se crean **como hijos del ítem que tiene el libro**.
+Las notas se crean **como hijos del ítem que tiene el libro**. Si estás con zoom en otra rama, se crean dentro de esa rama, para que las veas sin salir del zoom.
 
 ### Resaltar
 Seleccioná texto: aparece una barra con 5 colores (amarillo, verde, azul, rosa y violeta) y "Copiar".

@@ -1622,6 +1622,13 @@ async def enlazar_pagina_y_capitulo(t):
     await t.wait(200)
     txt = await t.ev("() => document.querySelector('.PdfPanel .Citas').innerText")
     check("Página 1 · capítulo de apertura" in txt, f"citas: {txt}")
+    # con zoom en otra rama, la nota va ahí (si no, quedaría fuera de la vista)
+    await t.ev("() => window.treedots.outline.zoom('n1')"); await t.wait(150)
+    await t.ev("() => window.treedots.pdfPanel.linkPage(1)"); await t.wait(300)
+    await t.key("Escape")
+    check(await t.ev("() => window.treedots.store.children('n1').filter(id => window.treedots.store.get(id).content.startsWith('[p. 1]')).length") == 1, "la nota no quedó dentro del zoom")
+    await t.ev("() => { const s = window.treedots.store; window.treedots.outline.op(() => s.children('n1').slice().forEach(id => s.remove(id))); }")
+    await t.ev("() => window.treedots.outline.zoom(window.treedots.store.id)"); await t.wait(150)
     # EPUB: enlazar el capítulo
     await t.ev("() => window.treedots.pdfPanel.close()")
     await t.p.click(".node-file")
