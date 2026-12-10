@@ -486,6 +486,7 @@ export default {
   "Lápiz a mano alzada (P)": "Crayon à main levée (P)",
   "Línea (L)": "Ligne (L)",
   "Línea de tiempo": "Frise chronologique",
+  "Manual de usuario completo": "Manuel utilisateur complet (en espagnol)",
   "Mapa": "Carte",
   "Mapas": "Cartes",
   "Marcador": "Repère",

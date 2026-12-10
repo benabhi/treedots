@@ -486,6 +486,7 @@ export default {
   "Lápiz a mano alzada (P)": "Matita a mano libera (P)",
   "Línea (L)": "Linea (L)",
   "Línea de tiempo": "Linea del tempo",
+  "Manual de usuario completo": "Manuale utente completo (in spagnolo)",
   "Mapa": "Mappa",
   "Mapas": "Mappe",
   "Marcador": "Segnaposto",

@@ -53,6 +53,7 @@ const FONT_LIST = [
 const FONTS = Object.fromEntries(FONT_LIST.map(([k, , css]) => [k, css]));
 // Nombres de los tipos de tag por defecto (para que entren en las traducciones).
 const DEFAULT_SETTINGS = { theme: 'light', fontSize: 'normal', font: 'default', showChecked: true, paneWidth: 230, pane: 'files', paneOpen: true, lastDoc: null, zooms: {}, bookmarks: [], threading: true, spellcheck: true };
+const MANUAL_URL = 'https://github.com/benabhi/treedots/blob/main/docs/manual.md';
 const TAG_TYPE_NAMES = () => [tr('Personas'), tr('Temas'), tr('Lugares'), tr('Objetos y dinero'), tr('Grupos y facciones'), tr('Misterios y preguntas')];
 FONTS.source = SANS; // valor guardado por versiones anteriores
 
@@ -1814,6 +1815,7 @@ class App {
     this.help.innerHTML = '';
     this.help.append(
       h('span', { class: 'HelpPane-close', text: '×', onclick: () => this.toggleHelp() }),
+      h('a', { class: 'HelpPane-manual', text: '📖 ' + tr('Manual de usuario completo'), href: '#', onclick: (e) => { e.preventDefault(); api.openUrl(MANUAL_URL).catch(() => {}); } }),
       h('h3', { text: tr('Disparadores') }),
       row(tr('Autocompletar tag'), [...tagSymbols()].join(' ')),
       row(tr('Elegir fecha'), '!'),

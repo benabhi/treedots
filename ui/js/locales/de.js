@@ -486,6 +486,7 @@ export default {
   "Lápiz a mano alzada (P)": "Freihandstift (P)",
   "Línea (L)": "Linie (L)",
   "Línea de tiempo": "Zeitleiste",
+  "Manual de usuario completo": "Vollständiges Benutzerhandbuch (Spanisch)",
   "Mapa": "Karte",
   "Mapas": "Karten",
   "Marcador": "Pin",

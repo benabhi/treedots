@@ -9,6 +9,8 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 ### Agregado
 - Enlazar una página entera del PDF (o un capítulo del EPUB) sin marcar texto: botón "Enlazar página" / "Enlazar capítulo" en la barra del lector o clic derecho sobre la página. Crea un ítem con el enlace, listo para escribir la nota, y aparece en Citas. Clic derecho → "Copiar enlace a la página" para pegarlo en cualquier lado.
 
+- Manual de usuario completo en `docs/manual.md`, con enlace desde la ayuda (`Ctrl+/`) y el README.
+
 ### Cambiado
 - La ayuda de Configuración → Tags → Relaciones al revés explica también el `/` en el texto (`[@Aldric hijo de/padre de @Bran]`).
 

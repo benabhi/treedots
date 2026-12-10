@@ -8,6 +8,8 @@
 
 ![treedots con un documento de ejemplo](docs/captura-clara.png)
 
+📖 **[Manual de usuario](docs/manual.md):** todo lo que hace la app, con ejemplos y los detalles finos (tags, alias, relaciones, lectores, mapas, búsqueda…).
+
 <details>
 <summary>Tema oscuro</summary>
 
@@ -17,6 +19,7 @@
 
 ## Índice
 
+- [Manual de usuario](docs/manual.md)
 - [Características](#características)
 - [Descargar](#descargar)
 - [Instalación y compilación](#instalación-y-compilación)
@@ -339,7 +342,7 @@ Las pruebas de la interfaz usan el modo navegador, así que nunca tocan tu base 
 ```
 treedots/
 ├── .github/workflows/    Pruebas automáticas y publicación de versiones
-├── docs/                 Capturas para este README
+├── docs/                 Manual de usuario y capturas
 ├── scripts/firmar.ps1    Firma del instalador de Windows
 ├── src-tauri/            Backend en Rust
 │   ├── src/lib.rs        Comandos de Tauri, ventana, atajo global
