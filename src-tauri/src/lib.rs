@@ -5,6 +5,7 @@ mod db;
 mod export;
 mod log;
 mod model;
+mod openlock;
 
 use db::{now_ms, Db};
 use model::*;
@@ -17,6 +18,8 @@ use tauri_plugin_dialog::DialogExt;
 pub struct AppState {
     db: Mutex<Db>,
     data_dir: PathBuf,
+    /// Otra PC que tenía la base abierta cuando la abrimos (para avisar).
+    elsewhere: Mutex<Option<openlock::Mark>>,
 }
 
 type CmdResult<T> = Result<T, String>;
@@ -314,6 +317,52 @@ async fn save_text_file(app: AppHandle, default_name: String, content: String, e
     Ok(Some(path.to_string_lossy().into()))
 }
 
+#[derive(Serialize)]
+struct Elsewhere {
+    host: String,
+    minutes: i64,
+}
+
+/// Si al abrir la base otra PC la tenía abierta: su nombre y hace cuántos minutos dio señales.
+#[tauri::command]
+fn open_elsewhere(state: State<'_, AppState>) -> Option<Elsewhere> {
+    let m = state.elsewhere.lock().ok()?.clone()?;
+    Some(Elsewhere { host: m.host, minutes: ((db::now_ms() - m.ts) / 60000).max(0) })
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
+
+/// Baja el instalador de una versión nueva (solo de las Releases de treedots en GitHub),
+/// lo abre y cierra la app para que pueda reemplazarla. Solo en Windows (curl.exe viene con el sistema).
+#[tauri::command]
+async fn install_update(app: AppHandle, url: String, name: String) -> CmdResult<()> {
+    const PREFIX: &str = "https://github.com/benabhi/treedots/releases/download/";
+    if !url.starts_with(PREFIX) || !name.to_lowercase().ends_with(".exe") || name.contains(['/', '\\', ':']) {
+        return Err("Enlace de actualización no válido".into());
+    }
+    if !cfg!(target_os = "windows") {
+        return Err("La actualización automática es solo para Windows".into());
+    }
+    let dest = std::env::temp_dir().join(&name);
+    let mut cmd = std::process::Command::new("curl.exe");
+    cmd.args(["-L", "--fail", "--silent", "--show-error", "-o"]).arg(&dest).arg(&url);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // sin ventana de consola
+    }
+    let out = cmd.output().map_err(|e| format!("No se pudo descargar: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("No se pudo descargar: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    std::process::Command::new(&dest).spawn().map_err(|e| format!("No se pudo abrir el instalador: {e}"))?;
+    app.exit(0);
+    Ok(())
+}
+
 /// Copia de seguridad completa en JSON (documentos, ítems, imágenes y ajustes).
 #[tauri::command]
 async fn export_backup(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Option<String>> {
@@ -408,6 +457,9 @@ async fn open_database(app: AppHandle, state: State<'_, AppState>, create: bool)
         other => other?,
     };
     *lock(&state) = new_db;
+    if let Ok(mut e) = state.elsewhere.lock() {
+        *e = openlock::open(&path);
+    }
     save_config(&state.data_dir, &Config { db_path: Some(path.clone()) })?;
     Ok(Some(path.to_string_lossy().into()))
 }
@@ -617,7 +669,12 @@ pub fn run() {
                     return Err(msg.into());
                 }
             };
-            app.manage(AppState { db: Mutex::new(db), data_dir: dir });
+            let elsewhere = openlock::open(&path);
+            if let Some(m) = &elsewhere {
+                log::info(&format!("la base parece abierta en {}", m.host));
+            }
+            openlock::start_heartbeat();
+            app.manage(AppState { db: Mutex::new(db), data_dir: dir, elsewhere: Mutex::new(elsewhere) });
             // si otro programa ya usa el atajo, la app sigue funcionando sin él
             if let Err(e) = register_quick_capture(app) {
                 log::error(&format!("no se pudo registrar el atajo global: {e}"));
@@ -679,6 +736,9 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            install_update,
+            open_elsewhere,
+            quit_app,
             log_error,
             open_logs,
             add_version,
@@ -718,6 +778,11 @@ pub fn run() {
             pick_folder,
             open_folder
         ])
-        .run(tauri::generate_context!())
-        .expect("error al iniciar treedots");
+        .build(tauri::generate_context!())
+        .expect("error al iniciar treedots")
+        .run(|_app, ev| {
+            if let tauri::RunEvent::Exit = ev {
+                openlock::release_current();
+            }
+        });
 }

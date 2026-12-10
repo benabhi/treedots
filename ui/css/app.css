@@ -1209,3 +1209,20 @@ body.theme-dark .Chrono-date { color: #f3e3a0; }
 .EpubHl.is-flash { animation: pdfFlash 1.4s ease-out; }
 .EpubFind { background: rgba(255, 214, 0, 0.55); color: inherit; border-radius: 2px; }
 .EpubFind.is-current { background: rgba(255, 138, 0, 0.7); outline: 1px solid #ff8a00; }
+.TagItem-alias { color: var(--muted); font-size: 12px; }
+.TagPage-aliases { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.TagPage-alias { display: inline-flex; gap: 4px; align-items: center; padding: 1px 4px 1px 8px; border-radius: 10px; background: var(--item-hover); color: var(--text); }
+.TagPage-aliasX { cursor: pointer; color: var(--muted); padding: 0 3px; }
+.TagPage-aliasX:hover { color: var(--text); }
+.TagPage-addAlias { border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; padding: 1px 4px; }
+.TagPage-addAlias:hover { color: var(--text); text-decoration: underline; }
+.Citas-note { font-size: 13px; line-height: 18px; color: var(--note, #4e4e4e); padding-left: 10px; border-left: 2px solid var(--border); margin-top: 3px; }
+body.theme-dark .Citas-note { color: #bbb; }
+.Citas-addNote { font: inherit; font-size: 12px; white-space: nowrap; }
+.Citas-noteInput { display: block; width: 100%; box-sizing: border-box; margin-top: 5px; font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid #99c9ef; border-radius: 4px; resize: vertical; background: var(--bg); color: var(--text); }
+.KeyCell { display: inline-flex; align-items: center; gap: 4px; }
+.KeyBtn { font-family: Consolas, monospace; font-size: 12px; min-width: 110px; }
+.KeyBtn.is-capturing { background: #fef2c0; border-color: #e0c060; font-family: inherit; }
+body.theme-dark .KeyBtn.is-capturing { background: #4a3f12; }
+.KeyReset { cursor: pointer; color: var(--muted); padding: 0 4px; }
+.KeyReset:hover { color: var(--text); }

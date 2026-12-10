@@ -4,6 +4,19 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [1.2.0] - 2026-12-09
+
+### Agregado
+- Alias de tags: "+ Otro nombre" en la página de un tag (`@trancos` = `@aragorn`). Se suman en la página, el panel, los relacionados y la cronología.
+- "+ nota" en la pestaña Citas del lector de PDF y EPUB: la nota queda como hijo del ítem de la cita y se ve debajo de ella.
+- Exportar las citas de un libro (las que se ven, con tus notas) a Markdown o HTML.
+- "Actualizar ahora" en el aviso de versión nueva (Windows): baja el instalador desde las Releases de GitHub, cierra la app y lo abre.
+- Atajos configurables en Configuración → Atajos, con aviso de choques y "↺" para volver al de fábrica.
+- Aviso al abrir la base si otra PC la tiene abierta (archivo `<base>.abierta` que se renueva cada minuto y se borra al cerrar).
+
+### Cambiado
+- Documentos enormes: se dibuja primero lo visible y el resto en segundo plano. Con 10.000 ítems, abrir pasa de 1,7 s a 0,5 s y salir del zoom de 1,0 s a 0,2 s.
+
 ## [1.1.0] - 2026-12-09
 
 ### Agregado

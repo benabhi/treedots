@@ -596,6 +596,71 @@ async def cronologia(t):
 
 
 @test
+async def alias_de_tags(t):
+    data = simple_doc("Aragorn llega @aragorn", "En Bree lo llaman @trancos", "Elfos #rivendel", "Otra vez @trancos #imladris")
+    await t.open(data)
+    await t.ev("() => window.treedots.openTagPage('@aragorn')")
+    await t.p.wait_for_selector(".TagPage", timeout=3000)
+    await t.p.click(".TagPage-addAlias")
+    await t.p.fill(".Finder-input", "@Trancos")
+    await t.key("Enter")
+    await t.p.wait_for_function("() => document.querySelector('.Page-sub') && document.querySelector('.Page-sub').textContent.startsWith('3 menciones')", timeout=3000)
+    check(await t.ev("() => window.treedots.settings.tagAliases['@trancos']") == "@aragorn", "no se guardó el alias")
+    check(await t.ev("() => [...document.querySelectorAll('.TagPage-alias > span:first-child')].map(e => e.textContent)") == ["@trancos"], "no muestra el alias")
+    # clic en el alias dentro de un ítem abre la página principal
+    await t.p.click(".Page-back")
+    await t.p.locator('.Node[data-id="n1"] .node-tag').click()
+    await t.p.wait_for_selector('.TagPage[data-tag="@aragorn"]', timeout=3000)
+    # el panel suma el alias al principal
+    await t.ev("() => window.treedots.togglePane('tags')")
+    await t.wait(200)
+    rows = await t.ev("() => [...document.querySelectorAll('.TagItem')].map(e => e.dataset.tag + ':' + e.querySelector('.TagItem-count').textContent)")
+    check("@aragorn:3" in rows and not any(r.startswith("@trancos") for r in rows), f"panel: {rows}")
+    # un alias de #
+    await t.ev("() => window.treedots.openTagPage('#rivendel')")
+    await t.p.wait_for_selector('.TagPage[data-tag="#rivendel"]', timeout=3000)
+    await t.p.click(".TagPage-addAlias")
+    await t.p.fill(".Finder-input", "#imladris")
+    await t.key("Enter")
+    await t.p.wait_for_function("() => document.querySelector('.Page-sub').textContent.startsWith('2 menciones')", timeout=3000)
+    # relacionados usa el nombre principal
+    await t.ev("() => window.treedots.openTagPage('@aragorn')")
+    await t.p.wait_for_selector('.TagPage[data-tag="@aragorn"]', timeout=3000)
+    rel = await t.ev("() => [...document.querySelectorAll('.TagPage-rel > span')].map(e => e.textContent)")
+    check(rel == ["#rivendel"], f"relacionados: {rel}")
+    # quitar el alias
+    await t.p.click(".TagPage-aliasX")
+    await t.p.wait_for_function("() => document.querySelector('.Page-sub').textContent.startsWith('1 mención')", timeout=3000)
+
+
+@test
+async def documento_enorme_se_dibuja_en_tandas(t):
+    data = simple_doc(*[f"ítem {i}" for i in range(3000)])
+    await t.open(data)
+    first = await t.ev("() => document.querySelectorAll('.Node[data-id^=n]').length")
+    # editar uno que quizás todavía no se dibujó: termina el dibujo y lo encuentra
+    await t.ev("() => window.treedots.goTo('d1', 'n2990')")
+    await t.wait(100)
+    check(await t.ev("() => window.treedots.outline.editing && window.treedots.outline.editing.id") == "n2990", "no editó un ítem del final")
+    total = await t.ev("() => document.querySelectorAll('.Node[data-id^=n]').length")
+    check(total == 3000, f"ítems dibujados: {total}")
+    # al volver a dibujar, primero una parte y después el resto solo
+    await t.exit()
+    await t.ev("() => window.treedots.outline.renderAll({ keepScroll: false })")
+    first = await t.ev("() => document.querySelectorAll('.Node[data-id^=n]').length")
+    check(first < 3000, f"dibujó todo de una: {first}")
+    await t.p.wait_for_function("() => document.querySelectorAll('.Node[data-id^=n]').length === 3000", timeout=5000)
+    order = await t.ev("() => [...document.querySelectorAll('.Node[data-id^=n]')].slice(-3).map(e => e.dataset.id)")
+    check(order == ["n2997", "n2998", "n2999"], f"orden: {order}")
+    # una operación en el medio del dibujo no duplica ni pierde ítems
+    await t.ev("() => window.treedots.outline.renderAll({ keepScroll: false })")
+    await t.ev("() => { const o = window.treedots.outline; o.op(() => o.store.update('n2500', { content: 'cambiado' })); }")
+    await t.p.wait_for_function("() => document.querySelectorAll('.Node[data-id^=n]').length === 3000", timeout=5000)
+    check(await t.ev("() => new Set([...document.querySelectorAll('.Node[data-id^=n]')].map(e => e.dataset.id)).size") == 3000, "ítems duplicados")
+    check("cambiado" in await t.ev("() => document.querySelector('.Node[data-id=\"n2500\"] .Node-renderedContent').textContent"), "no se vio el cambio")
+
+
+@test
 async def fecha_con_signo_de_exclamacion(t):
     await t.open(simple_doc("reunión"))
     await t.edit("reunión")
@@ -893,6 +958,15 @@ async def buscar_y_citas_pdf(t):
     await t.wait(150)
     rows = await t.ev("() => [...document.querySelectorAll('.Citas-group, .Citas-text > div')].map(e => e.textContent)")
     check(rows == ["Página 1", "Linea 3", "Página 2", "Linea 5"], f"citas: {rows}")
+    # nota desde la cita
+    await t.p.locator(".Citas-item").first.hover()
+    await t.p.locator(".Citas-addNote").first.click()
+    await t.p.keyboard.type("me gusta esta")
+    await t.key("Enter")
+    await t.p.wait_for_selector(".Citas-note", timeout=3000)
+    check(await t.ev("() => document.querySelector('.Citas-note').textContent") == "me gusta esta", "no se ve la nota en la cita")
+    kids = await t.ev("() => { const s = window.treedots.store; const c = s.children('n0').find(id => s.get(id).content.startsWith('Linea 3')); return s.children(c).map(k => s.get(k).content); }")
+    check(kids == ["me gusta esta"], f"nota: {kids}")
     await t.p.click(".Citas-color.c-green"); await t.wait(100)
     check(await t.ev("() => document.querySelectorAll('.Citas-item').length") == 1, "el filtro de color no ocultó")
     await t.p.click(".Citas-item")
@@ -970,6 +1044,14 @@ async def leer_y_anotar_epub(t):
     await t.p.click(".EpubPanel .ReaderTabs-tab >> nth=1")
     rows = await t.ev("() => [...document.querySelectorAll('.Citas-group, .Citas-text > div')].map(e => e.textContent)")
     check(rows == ["La sombra del pasado", "Parrafo 3"], f"citas: {rows}")
+    # exportar las citas a Markdown y HTML
+    for fmt, needle in (("Markdown", "## La sombra del pasado\n\n> Parrafo 3"), ("HTML", "<h2>La sombra del pasado</h2><blockquote")):
+        await t.p.click(".Citas-export")
+        async with t.p.expect_download() as dl:
+            await t.p.click(f".Menu-item >> text={fmt}")
+        d = await dl.value
+        txt = open(await d.path(), encoding="utf-8").read()
+        check(d.suggested_filename.startswith("Citas - La Comunidad") and needle in txt and "Citas de La Comunidad" in txt, f"exportación {fmt}: {d.suggested_filename} {txt[:300]!r}")
     # cerrar y reabrir: vuelve a donde se dejó
     await t.wait(900)
     await t.ev("() => window.treedots.pdfPanel.close()")
@@ -1594,6 +1676,79 @@ async def aviso_de_version_nueva(t):
         return [txt, again]; }""")
     check("1.2.0" in shown[0], f"no avisó de la versión nueva: {shown}")
     check(not shown[1], "avisó aunque ya está en la última versión")
+
+
+@test
+async def actualizar_desde_la_app(t):
+    await t.open(simple_doc("uno"))
+    await t.ev("""async () => {
+        const { api } = await import('./js/api.js'); const f = await import('./js/features.js');
+        api.getInfo = async () => ({ version: '1.0.0' });
+        Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
+        window.fetch = async (u) => new Response(JSON.stringify({ tag_name: 'v1.2.0', html_url: 'https://github.com/benabhi/treedots/releases/tag/v1.2.0',
+          assets: [{ name: 'treedots_1.2.0_amd64.deb', browser_download_url: 'https://github.com/benabhi/treedots/releases/download/v1.2.0/treedots_1.2.0_amd64.deb' },
+                   { name: 'treedots_1.2.0_x64-setup.exe', browser_download_url: 'https://github.com/benabhi/treedots/releases/download/v1.2.0/treedots_1.2.0_x64-setup.exe' }] }));
+        f.checkForUpdates(window.treedots, true); }""")
+    await t.p.wait_for_selector(".Modal .Btn.is-primary", timeout=3000)
+    await t.p.click(".Modal .Btn >> text=Actualizar ahora")
+    await t.wait(300)
+    got = await t.ev("() => window.__tdInstall")
+    check(got == {"url": "https://github.com/benabhi/treedots/releases/download/v1.2.0/treedots_1.2.0_x64-setup.exe", "name": "treedots_1.2.0_x64-setup.exe"}, f"instalador: {got}")
+
+
+@test
+async def atajos_configurables(t):
+    await t.open(simple_doc("uno"))
+    await t.key("Control+,")
+    await t.p.wait_for_selector('.KeyBtn[data-id="chrono"]', timeout=3000)
+    await t.p.click('.KeyBtn[data-id="chrono"]')
+    # uno fijo del editor: avisa y no lo toma
+    await t.key("Control+b")
+    await t.wait(100)
+    check("Negrita" in await t.ev("() => document.querySelector('.Toast') ? document.querySelector('.Toast').textContent : ''"), "no avisó del choque con Negrita")
+    # uno de otra acción: también avisa
+    await t.key("Control+Shift+j")
+    await t.wait(100)
+    check("Diario" in await t.ev("() => document.querySelector('.Toast').textContent"), "no avisó del choque con el diario")
+    await t.key("Control+Alt+c")
+    await t.wait(100)
+    check(await t.ev("() => document.querySelector('.KeyBtn[data-id=chrono]').textContent") == "Ctrl+Alt+C", "no tomó el atajo nuevo")
+    check(await t.ev("() => window.treedots.settings.shortcuts.chrono") == "Ctrl+Alt+C", "no se guardó")
+    await t.key("Escape")
+    await t.p.wait_for_function("() => !document.querySelector('.Modal-backdrop')", timeout=2000)
+    # el viejo ya no hace nada y el nuevo sí
+    await t.key("Control+Shift+t"); await t.wait(150)
+    check(await t.ev("() => !document.querySelector('.Chrono')"), "el atajo viejo sigue andando")
+    await t.key("Control+Alt+c")
+    await t.p.wait_for_selector(".Chrono", timeout=3000)
+    await t.key("Escape")
+    # la ayuda y la paleta muestran el atajo nuevo
+    await t.ev("() => window.treedots.toggleHelp()")
+    check(await t.ev("() => [...document.querySelectorAll('.HelpPane-row')].some(r => r.textContent.includes('Cronología') && r.querySelector('kbd').textContent === 'Ctrl+Alt+C')"), "la ayuda muestra el atajo viejo")
+    # Ctrl+/ con el carácter "/" (teclado español: Shift+7) sigue abriendo la ayuda
+    await t.ev("() => document.dispatchEvent(new KeyboardEvent('keydown', { key: '/', code: 'Digit7', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }))")
+    await t.wait(100)
+    check(await t.ev("() => document.querySelector('#help').classList.contains('u-hidden')"), "Ctrl+/ por carácter no cerró la ayuda")
+    # volver al de fábrica
+    await t.key("Control+,")
+    await t.p.wait_for_selector('.KeyBtn[data-id="chrono"]', timeout=3000)
+    await t.p.click('.KeyBtn[data-id="chrono"] + .KeyReset')
+    check(await t.ev("() => !(window.treedots.settings.shortcuts || {}).chrono"), "no volvió al de fábrica")
+
+
+@test
+async def aviso_base_abierta_en_otra_pc(t):
+    await t.open(simple_doc("uno"))
+    check(await t.ev("() => !document.querySelector('.Modal')"), "avisó sin que haya otra PC")
+    await t.ev("() => localStorage.setItem('treedots-mock-elsewhere', JSON.stringify({ host: 'NOTEBOOK-LIVING', minutes: 1 }))")
+    await t.p.reload()
+    await t.p.wait_for_selector(".Modal", timeout=5000)
+    txt = await t.ev("() => document.querySelector('.Modal').textContent")
+    check("NOTEBOOK-LIVING" in txt and "otra PC" in txt, f"aviso: {txt}")
+    await t.p.click(".Modal .Btn >> text=Cerrar treedots")
+    await t.wait(200)
+    check(await t.ev("() => window.__tdQuit === true"), "no cerró la app")
+    await t.ev("() => localStorage.removeItem('treedots-mock-elsewhere')")
 
 
 @test

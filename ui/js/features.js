@@ -9,6 +9,7 @@ import { MONTHS, toToken } from './dates.js';
 import { drawMermaidNow } from './mermaid.js';
 import { h, modal, toast, confirmDialog } from './ui.js';
 import { t as tr, lang, locale } from './i18n.js';
+import { shownKey } from './keys.js';
 
 const isMac = navigator.platform.includes('Mac');
 const sc = (k) => isMac ? k.replace(/Ctrl/g, '⌘') : k;
@@ -121,7 +122,7 @@ export function openPalette(app) {
     list.innerHTML = '';
     if (!items.length) list.append(h('div', { class: 'Autocomplete-empty', text: tr('Ningún comando coincide') }));
     items.forEach((c, i) => {
-      const row = h('div', { class: 'Finder-item' + (i === idx ? ' is-active' : '') }, h('span', { class: 'hit', text: c.label }), c.key ? h('kbd', { text: sc(c.key) }) : null);
+      const row = h('div', { class: 'Finder-item' + (i === idx ? ' is-active' : '') }, h('span', { class: 'hit', text: c.label }), c.key ? h('kbd', { text: sc(shownKey(app, c.key)) }) : null);
       row.addEventListener('mousedown', (e) => { e.preventDefault(); run(i); });
       list.append(row);
     });
@@ -756,7 +757,10 @@ export async function latestRelease() {
   const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
   if (!r.ok) return null;
   const j = await r.json();
-  return j && j.tag_name ? { version: j.tag_name.replace(/^v/, ''), url: j.html_url } : null;
+  if (!j || !j.tag_name) return null;
+  // instalador de Windows (NSIS) de esa versión
+  const exe = (j.assets || []).find(a => /setup\.exe$/i.test(a.name)) || (j.assets || []).find(a => /\.exe$/i.test(a.name));
+  return { version: j.tag_name.replace(/^v/, ''), url: j.html_url, exe: exe ? { url: exe.browser_download_url, name: exe.name } : null };
 }
 
 export async function checkForUpdates(app, manual = false) {
@@ -770,15 +774,25 @@ export async function checkForUpdates(app, manual = false) {
     return;
   }
   if (!manual && app.settings.skipVersion === rel.version) return;
+  const canInstall = !!rel.exe && /Windows/i.test(navigator.userAgent);
+  const install = async () => {
+    toast(tr('Descargando la versión {0}… la app se va a cerrar para instalarla.', rel.version), 8000);
+    try {
+      if (app.store) await app.store.flush();
+      if (app.scratch) await app.scratch.flush();
+      await api.installUpdate(rel.exe.url, rel.exe.name);
+    } catch (e) { toast(tr('No se pudo actualizar: ') + e, 5000); }
+  };
   modal({
     title: tr('Hay una versión nueva de treedots'),
     body: h('div', {}, h('p', { text: tr("Versión {0} disponible (tenés la {1}).", rel.version, current) }),
-      h('p', { style: { color: 'var(--muted)' }, text: tr('Descargá el instalador desde GitHub. Tus datos no se tocan al actualizar.') })),
+      h('p', { style: { color: 'var(--muted)' }, text: canInstall ? tr('"Actualizar ahora" baja el instalador, cierra treedots y lo instala. Tus datos no se tocan.') : tr('Descargá el instalador desde GitHub. Tus datos no se tocan al actualizar.') })),
     width: 440,
     buttons: [
       { label: tr('Omitir esta versión'), action: () => app.setSetting('skipVersion', rel.version) },
       { label: tr('Más tarde') },
-      { label: tr('Ver y descargar'), primary: true, action: () => api.openUrl(rel.url) },
+      { label: tr('Ver y descargar'), primary: !canInstall, action: () => api.openUrl(rel.url) },
+      canInstall ? { label: tr('Actualizar ahora'), primary: true, action: install } : null,
     ],
   });
 }

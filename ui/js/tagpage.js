@@ -1,7 +1,7 @@
 // Páginas que ocupan el área principal en lugar del documento: la página de un tag (@persona o
 // #tema) y, desde chrono.js, la cronología. Se cierran al abrir un documento o con "Volver".
 import { api } from './api.js';
-import { h } from './ui.js';
+import { h, promptDialog, toast } from './ui.js';
 import { icons } from './icons.js';
 import { render, plain, extractTags } from './markup.js';
 import { citaLabel } from './reader.js';
@@ -57,13 +57,61 @@ async function docNodes(app, docId) {
   return m;
 }
 
-/** Busca las menciones de un tag en todos los documentos. */
+// ---------------- Alias: @trancos = @aragorn ----------------
+
+/** Nombre principal de un tag (si es alias de otro). */
+export function canonTag(app, t) {
+  const al = app.settings.tagAliases || {};
+  t = t.toLowerCase();
+  return al[t] || t;
+}
+
+/** El tag principal y todos sus alias. */
+export function tagNames(app, tag) {
+  const al = app.settings.tagAliases || {};
+  const c = canonTag(app, tag);
+  return [c, ...Object.keys(al).filter(k => al[k] === c)];
+}
+
+export function addAlias(app, tag, alias) {
+  alias = alias.trim().toLowerCase();
+  if (!/^[#@][\p{L}\p{N}_][\p{L}\p{N}_\-.\/]*$/u.test(alias)) return tr('Un alias empieza con # o @, sin espacios.');
+  const c = canonTag(app, tag);
+  if (alias === c) return tr('Ese es el mismo tag.');
+  const al = { ...(app.settings.tagAliases || {}) };
+  // si el alias era principal de otros, sus alias pasan a este
+  for (const k of Object.keys(al)) if (al[k] === alias) al[k] = c;
+  al[alias] = c;
+  app.setSetting('tagAliases', al);
+  // juntar las descripciones
+  const notes = { ...(app.settings.tagNotes || {}) };
+  if (notes[alias] && !notes[c]) { notes[c] = notes[alias]; delete notes[alias]; app.setSetting('tagNotes', notes); }
+  return null;
+}
+
+export function removeAlias(app, alias) {
+  const al = { ...(app.settings.tagAliases || {}) };
+  delete al[alias];
+  app.setSetting('tagAliases', al);
+}
+
+/** Busca las menciones de un tag (y de sus alias) en todos los documentos. */
 export async function tagMentions(app, tag) {
   if (app.store) await app.store.flush();
-  const hits = (await api.search(tag)).filter(r => {
-    const m = new Map(); extractTags(r.content, m); extractTags(r.note, m);
-    return m.has(tag);
-  });
+  const names = tagNames(app, tag);
+  const seen = new Set();
+  const hits = [];
+  for (const nm of names) {
+    for (const r of await api.search(nm)) {
+      const k = r.doc_id + '/' + r.node_id;
+      if (seen.has(k)) continue;
+      const m = new Map(); extractTags(r.content, m); extractTags(r.note, m);
+      if (names.some(x => m.has(x))) { seen.add(k); hits.push(r); }
+    }
+  }
+  // en el orden de los documentos
+  const order = new Map(app.docs.map((d, i) => [d.id, i]));
+  hits.sort((a, b) => (order.get(a.doc_id) ?? 1e9) - (order.get(b.doc_id) ?? 1e9));
   const nodesBy = new Map();
   for (const d of new Set(hits.map(r => r.doc_id))) nodesBy.set(d, await docNodes(app, d));
   const related = new Map();
@@ -78,7 +126,7 @@ export async function tagMentions(app, tag) {
     const link = own || up;
     const tags = new Map(); extractTags(r.content, tags); extractTags(r.note, tags);
     if (parent) extractTags(parent.content, tags);
-    for (const t of tags.keys()) if (t !== tag) related.set(t, (related.get(t) || 0) + 1);
+    for (const t0 of new Set([...tags.keys()].map(x => canonTag(app, x)))) if (t0 !== names[0]) related.set(t0, (related.get(t0) || 0) + 1);
     return { doc: r.doc_id, docTitle: r.doc_title, node: r.node_id, content: r.content, note: r.note, cita,
       context: parent ? (IS_CITA.test(parent.content) ? citaLabel(parent.content) : plain(parent.content)) : '',
       pageLabel: link ? link[1] : '', pageHref: link ? link[2] : '' };
@@ -88,7 +136,7 @@ export async function tagMentions(app, tag) {
 
 /** Página de un tag: descripción propia, menciones por documento, filtros y tags relacionados. */
 export async function openTagPage(app, tag) {
-  tag = tag.toLowerCase();
+  tag = canonTag(app, tag);
   const person = tag.startsWith('@');
   const notes = app.settings.tagNotes || {};
   const { mentions, related } = await tagMentions(app, tag);
@@ -128,15 +176,16 @@ export async function openTagPage(app, tag) {
       h('div', { class: 'TagPage-text', html: render(m.cita ? m.content.replace(PAGE_LINK, '').trim() : m.content, ctx) }),
       m.note ? h('div', { class: 'TagPage-note', html: render(m.note, ctx) }) : null,
       m.pageLabel ? h('span', { class: 'TagPage-page', text: m.pageLabel, title: tr('Abrir en el libro'), onclick: () => app.openLink(m.pageHref) }) : null);
-      row.querySelectorAll(`.node-tag[data-tag="${CSS.escape(tag)}"]`).forEach(x => x.classList.add('is-self'));
+      for (const nm of tagNames(app, tag)) row.querySelectorAll(`.node-tag[data-tag="${CSS.escape(nm)}"]`).forEach(x => x.classList.add('is-self'));
       list.append(row);
     }
   };
   const nCitas = mentions.filter(m => m.cita).length;
   const page = h('div', { class: 'Page TagPage', 'data-tag': tag },
     pageHeader(app, person ? tr('Persona') : tr('Tema o lugar'), tag,
-      h('div', { class: 'Page-sub', text: tr('{0} menciones en {1} documentos', mentions.length, docs.size) })),
+      h('div', { class: 'Page-sub', text: mentions.length === 1 ? tr('1 mención en 1 documento') : tr('{0} menciones en {1} documentos', mentions.length, docs.size) })),
     desc,
+    aliasRow(app, tag),
     h('div', { class: 'TagPage-bar' },
       fbtn('all', tr('Todos ({0})', mentions.length)), fbtn('citas', tr('Solo citas ({0})', nCitas)), fbtn('notes', tr('Solo mis notas ({0})', mentions.length - nCitas)),
       h('span', { class: 'FindBar-spacer' }),
@@ -150,3 +199,19 @@ export async function openTagPage(app, tag) {
 }
 
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+/** "Otros nombres: @trancos ×  + Agregar" */
+function aliasRow(app, tag) {
+  const names = tagNames(app, tag).slice(1);
+  const add = h('button', { class: 'TagPage-addAlias', text: tr('+ Otro nombre'), title: tr('Por ejemplo @trancos para @aragorn: sus menciones se juntan acá'), onclick: async () => {
+    const v = await promptDialog(tr('Otro nombre para {0}', tag), tag[0], tag[0] === '@' ? '@trancos' : '#imladris');
+    if (!v) return;
+    const err = addAlias(app, tag, v);
+    if (err) { toast(err); return; }
+    openTagPage(app, tag);
+  } });
+  return h('div', { class: 'TagPage-aliases' }, h('span', { class: 'TagPage-aliasLabel', text: tr('Otros nombres:') }),
+    ...names.map(a => h('span', { class: 'TagPage-alias' }, h('span', { text: a }),
+      h('span', { class: 'TagPage-aliasX', text: '×', title: tr('Quitar este alias'), onclick: () => { removeAlias(app, a); openTagPage(app, tag); } }))),
+    add);
+}

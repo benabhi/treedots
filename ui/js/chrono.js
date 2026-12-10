@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { h, promptDialog, toast } from './ui.js';
 import { render, extractTags } from './markup.js';
-import { showPage, pageHeader } from './tagpage.js';
+import { showPage, pageHeader, canonTag } from './tagpage.js';
 import { t as tr } from './i18n.js';
 
 export const BOOK_DATE = /!!\(([^()\n]*\d[^()\n]*)\)/g;
@@ -52,7 +52,7 @@ export async function bookDates(app) {
         if (!d) continue;
         const tags = new Map(); extractTags(r.content, tags); extractTags(r.note, tags);
         out.push({ ...d, raw: m[1].trim(), doc: r.doc_id, docTitle: r.doc_title, node: r.node_id,
-          text: r.content.replace(BOOK_DATE, '').replace(/\s{2,}/g, ' ').trim(), note: field === 'note' ? r.note : '', tags: [...tags.keys()] });
+          text: r.content.replace(BOOK_DATE, '').replace(/\s{2,}/g, ' ').trim(), note: field === 'note' ? r.note : '', tags: [...new Set([...tags.keys()].map(t => canonTag(app, t)))] });
       }
     }
   }

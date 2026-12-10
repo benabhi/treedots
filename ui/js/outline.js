@@ -15,6 +15,8 @@ import { openChronology, setBookDate } from './chrono.js';
 
 const isMac = navigator.platform.includes('Mac');
 const mod = (e) => (isMac ? e.metaKey : e.ctrlKey);
+// documentos grandes: ítems que se dibujan de una (el resto, en tandas)
+const FIRST_BATCH = 600;
 
 // ---------------- Texto y cursor en contenteditable ----------------
 
@@ -294,17 +296,29 @@ export class Outline {
     const visible = this.filter ? this.filterSet() : null;
     this.visibleSet = visible;
     this.docEl.classList.toggle('is-filtering', !!visible);
-    for (const id of this.store.children(this.rootId)) {
-      if (visible && !visible.has(id)) continue;
-      kids.append(this.buildNode(id));
-    }
+    // Documentos grandes: se dibuja ya lo que entra en pantalla (y un poco más) y el resto en
+    // tandas cuando el navegador está libre. Cualquier cosa que necesite un ítem que falta
+    // termina el dibujo antes (elOf / selfOf / renderChanges), así nada cambia para el usuario.
+    this.pending = null;
+    this.built = 0;
+    const top = this.store.children(this.rootId).filter(id => !visible || visible.has(id));
+    let i = 0;
+    const want = keepScroll ? st + (this.container.clientHeight || 900) * 2 : 0;
     root.append(kids);
+    this.docEl.append(root);
+    for (; i < top.length; i++) {
+      kids.append(this.buildNode(top[i]));
+      if (this.built >= FIRST_BATCH && (i % 20 === 19) && (!want || this.docEl.scrollHeight > want)) { i++; break; }
+    }
+    if (i < top.length) {
+      this.pending = { ids: top.slice(i), box: kids, token: (this.renderToken = (this.renderToken || 0) + 1), st: keepScroll ? st : null };
+      this.fillSoon();
+    }
     if (!this.store.children(this.rootId).length) {
       const add = h('div', { class: 'Document-addButton', text: '+', title: tr('Agregar ítem') });
       add.addEventListener('click', () => this.addFirstChild());
       root.append(add);
     }
-    this.docEl.append(root);
     this.scheduleThread();
     if (keepScroll) this.container.scrollTop = st;
     if (ed) this.edit(ed.id, ed.field, ed.caret.start, ed.caret.end);
@@ -427,6 +441,7 @@ export class Outline {
     }
     outer.append(childrenEl);
     this.nodeEls.set(id, outer);
+    this.built++;
     return outer;
   }
 
@@ -440,9 +455,49 @@ export class Outline {
     bullet.title = tr("Creado: {0} · Editado: {1}", fmt(n.created), fmt(n.modified));
   }
 
+  /** Dibuja en tandas los ítems que faltan (documentos grandes). */
+  fillSoon() {
+    const p = this.pending;
+    if (!p) return;
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(() => fn({ timeRemaining: () => 12 }), 16));
+    idle((dl) => {
+      if (this.pending !== p) return;
+      const t0 = performance.now();
+      while (p.ids.length && (performance.now() - t0 < 14 || (dl && dl.timeRemaining && dl.timeRemaining() > 2))) this.fillOne(p);
+      if (!p.ids.length) this.finishFill(p); else this.fillSoon();
+    });
+  }
+
+  fillOne(p) {
+    const id = p.ids.shift();
+    if (this.store.get(id) && !this.nodeEls.has(id) && this.store.parentOf(id) === this.rootId) p.box.append(this.buildNode(id));
+  }
+
+  finishFill(p) {
+    if (this.pending !== p) return;
+    this.pending = null;
+    if (p.st != null && this.container.scrollTop < p.st) this.container.scrollTop = p.st;
+    this.applySelectionClasses();
+  }
+
+  /** Termina ya el dibujo en tandas (cuando algo necesita un ítem que todavía no está). */
+  completeRender() {
+    const p = this.pending;
+    if (!p) return;
+    while (p.ids.length) this.fillOne(p);
+    this.finishFill(p);
+  }
+
+  /** Elemento de un ítem (termina el dibujo en tandas si todavía no está). */
+  elOf(id) {
+    let el = this.nodeEls.get(id);
+    if (!el && this.pending) { this.completeRender(); el = this.nodeEls.get(id); }
+    return el;
+  }
+
   /** Vuelve a dibujar un ítem (y su subárbol) en el lugar. */
   rerenderNode(id) {
-    const old = this.nodeEls.get(id);
+    const old = this.elOf(id);
     if (!old || old.classList.contains('is-title')) return this.renderAll();
     const ed = this.editing && (this.editing.id === id || old.contains(this.editing.el)) ? { id: this.editing.id, field: this.editing.field, caret: getCaret(this.editing.el) } : null;
     if (ed) this.exitEdit({ silent: true });
@@ -477,7 +532,7 @@ export class Outline {
   // ---------------- Edición ----------------
 
   selfOf(id) {
-    const el = this.nodeEls.get(id);
+    const el = this.elOf(id);
     return el ? el.querySelector(':scope > .Node-self') : null;
   }
 
@@ -746,6 +801,7 @@ export class Outline {
 
   /** Redibuja solo los ítems y las listas de hijos que cambiaron (rápido en documentos grandes). */
   renderChanges(ch) {
+    this.completeRender();
     const s = this.store;
     if (ch.full || this.filter || !this.docEl.firstChild || ch.nodes.has(this.rootId) || ch.nodes.has(s.id)
         || (this.rootId !== s.id && !s.get(this.rootId)) || !s.children(this.rootId).length
@@ -1206,7 +1262,7 @@ export class Outline {
     this.applySelectionClasses();
     this.scheduleThread();
     document.activeElement && document.activeElement.blur && document.activeElement !== document.body && document.activeElement.blur();
-    const el = this.nodeEls.get(focus);
+    const el = this.elOf(focus);
     if (el) this.scrollIntoView(el.querySelector('.Node-self'));
   }
 
@@ -1221,7 +1277,7 @@ export class Outline {
     if (this.app.updateSelection) this.app.updateSelection();
     this.docEl.querySelectorAll('.Node.is-selected').forEach(el => el.classList.remove('is-selected'));
     for (const id of this.selection) {
-      const el = this.nodeEls.get(id);
+      const el = this.elOf(id);
       if (el) el.classList.add('is-selected');
     }
   }
@@ -2283,7 +2339,7 @@ export class Outline {
     let dragging = false;
     let indicator = null;
     let drop = null;
-    const nodeEl = this.nodeEls.get(id);
+    const nodeEl = this.elOf(id);
     const onMove = (ev) => {
       if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 5) {
         dragging = true;

@@ -7,7 +7,7 @@ import { h, toast } from './ui.js';
 import { uid } from './store.js';
 import { icons } from './icons.js';
 import { t as tr } from './i18n.js';
-import { FindBar, findAll, renderCitas, citaLabel } from './reader.js';
+import { FindBar, findAll, renderCitas, citaLabel, addCitaNote, exportCitas } from './reader.js';
 import { PDF_COLORS, rememberAnchor, findAnchor } from './pdf.js';
 
 export function epubLink(fileId, ann, ch) {
@@ -538,7 +538,8 @@ class EpubPanel {
       const kids = n ? st.children(n.id).length : 0;
       return { id: a.id, group: a.page, groupLabel: this.chapterName(a.page), order: rangeOf(a).s, color: a.color || 'yellow', kind: 'text',
         label: (n ? citaLabel(n.content) : '') || a.text,
-        sub: kids ? tr('{0} notas debajo', kids) : (n && n.note ? citaLabel(n.note).slice(0, 90) : ''), doc: a.doc_id, node: a.node_id };
+        sub: n && n.note ? citaLabel(n.note).slice(0, 90) : '', doc: a.doc_id, node: a.node_id,
+        notes: kids ? st.children(n.id).map(k => citaLabel(st.get(k).content)).filter(Boolean) : [] };
     });
     renderCitas(this.citas, items, {
       colors: PDF_COLORS, hidden: this.citasHidden,
@@ -546,6 +547,8 @@ class EpubPanel {
       onToggle: (c) => { this.citasHidden.has(c) ? this.citasHidden.delete(c) : this.citasHidden.add(c); this.updateCitas(); },
       onPick: (it) => this.goTo({ ann: it.id }),
       onOpen: (it) => this.app.goTo(it.doc, it.node),
+      onNote: (it, text) => addCitaNote(this.app, it, text),
+      onExport: (vis, fmt) => exportCitas(this.title.textContent || this.name, vis, fmt),
     });
   }
 

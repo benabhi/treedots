@@ -7,8 +7,9 @@ import { plain, extractTags, mdHeading, render } from './markup.js';
 import { drawMermaidIn } from './mermaid.js';
 import { openPalette, runBackup, startAutoBackup, backupSettingsRows, toggleFocus, openJournal, quickCapture, exportHtml, printPdf, openWelcome, templateSettingsRows, useTemplate, removeTemplate, checkForUpdates, startUpdateChecks } from './features.js';
 import { openPdf, openPdfLink } from './pdf.js';
-import { openTagPage, closePage } from './tagpage.js';
+import { openTagPage, closePage, canonTag } from './tagpage.js';
 import { openChronology, editEras } from './chrono.js';
+import { runShortcut, shortcutRows, shownKey } from './keys.js';
 import { openMapLink } from './map.js';
 import { openEpubLink } from './epub.js';
 import { Scratch } from './scratch.js';
@@ -80,6 +81,7 @@ class App {
     this.outline = new Outline(this);
     this.buildRibbon();
     this.scratch = new Scratch(this);
+    this.cmd = { palette: () => openPalette(this), journal: () => openJournal(this), focus: () => toggleFocus(this) };
     this.buildStatus();
     this.bindGlobalKeys();
     this.bindPaneResize();
@@ -96,6 +98,7 @@ class App {
     this.renderPane();
     startAutoBackup(this);
     startUpdateChecks(this);
+    this.warnOpenElsewhere();
     try { api.onQuickCapture(() => quickCapture(this)); } catch (e) { console.warn(e); }
     window.addEventListener('beforeunload', () => { if (this.store) this.store.flush(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.store) this.store.flush(); });
@@ -553,7 +556,14 @@ class App {
     const c = this.paneContent;
     c.innerHTML = '';
     if (this.store) await this.store.flush();
-    const tags = await this.allTags(true);
+    const raw = await this.allTags(true);
+    // los alias suman al tag principal
+    const tags = new Map(), also = new Map();
+    for (const [t, n] of raw) {
+      const c = canonTag(this, t);
+      tags.set(c, (tags.get(c) || 0) + n);
+      if (c !== t) also.set(c, [...(also.get(c) || []), t]);
+    }
     const list = [...tags.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es'));
     if (!list.length) { c.append(h('div', { class: 'PaneEmpty', text: tr('Todavía no hay tags. Escribí #algo o @alguien en un ítem.') })); return; }
     // @personas por un lado, #temas y lugares por otro
@@ -562,7 +572,8 @@ class App {
       if (!part.length) continue;
       c.append(h('div', { class: 'TagGroup', text: title }));
       for (const [t, n] of part) {
-        const row = h('div', { class: 'TagItem', 'data-tag': t, title: tr('Abrir la página del tag') }, h('span', { text: t }), h('span', { class: 'TagItem-count', text: n }));
+        const row = h('div', { class: 'TagItem', 'data-tag': t, title: also.has(t) ? tr('También: {0}', also.get(t).join(', ')) : tr('Abrir la página del tag') },
+          h('span', {}, h('span', { text: t }), also.has(t) ? h('small', { class: 'TagItem-alias', text: ' = ' + also.get(t).join(', ') }) : null), h('span', { class: 'TagItem-count', text: n }));
         row.addEventListener('click', () => this.openTagPage(t));
         c.append(row);
       }
@@ -1187,6 +1198,25 @@ class App {
     if (first) await this.openDoc(first.id); else this.showEmpty();
     this.renderPane();
     if (msg) toast(msg, 3500);
+    this.warnOpenElsewhere();
+  }
+
+  /** Avisa si al abrir la base otra PC la tenía abierta (carpeta sincronizada en dos máquinas). */
+  async warnOpenElsewhere() {
+    let o = null;
+    try { o = await api.openElsewhere(); } catch { return; }
+    if (!o) return;
+    modal({
+      title: tr('La base está abierta en otra PC'),
+      body: h('div', {},
+        h('p', { text: tr('"{0}" tiene esta base abierta (dio señales hace {1} min).', o.host, o.minutes) }),
+        h('p', { style: { color: 'var(--muted)' }, text: tr('Si la usás en las dos PCs a la vez, la sincronización puede pisar los cambios de una con los de la otra. Lo más seguro es cerrar treedots allá primero.') })),
+      width: 460,
+      buttons: [
+        { label: tr('Cerrar treedots'), action: async () => { if (this.store) await this.store.flush(); api.quit(); } },
+        { label: tr('Abrir igual'), primary: true },
+      ],
+    });
   }
 
   async importFile() {
@@ -1261,6 +1291,8 @@ class App {
       h('div', { class: 'Settings-section', text: tr('Edición') }),
       row(tr('Barra de formato'), onOff('formatBar'), tr('Al seleccionar texto aparece una barra con negrita, itálica, tachado, resaltado, código y enlace')),
       row(tr('Hilo de bullets'), onOff('threading', () => { this.applyAppearance(); this.outline.scheduleThread(); }), tr('Resalta la línea desde los ítems padre hasta el ítem activo')),
+      h('div', { class: 'Settings-section', text: tr('Atajos') }),
+      ...shortcutRows(this, row, isMac),
       h('div', { class: 'Settings-section', text: tr('Libros') }),
       row(tr('Eras de la cronología'), h('button', { class: 'Btn', text: this.settings.bookEras ? tr('Cambiar…') : tr('Definir…'), onclick: async () => { if (await editEras(this)) this.openSettingsAgain(); } }),
         this.settings.bookEras ? this.settings.bookEras : tr('Para ordenar fechas como !!(T.E. 3018): de la más antigua a la más nueva. Sin eras se ordena por número.')),
@@ -1293,7 +1325,7 @@ class App {
 
   buildHelp() {
     const c = isMac ? (k) => k.replace(/Ctrl/g, '⌘') : (k) => k;
-    const row = (a, b, isKbd = true) => h('div', { class: 'HelpPane-row' }, h('span', { text: a }), isKbd ? h('kbd', { text: c(b) }) : h('span', { html: b }));
+    const row = (a, b, isKbd = true) => h('div', { class: 'HelpPane-row' }, h('span', { text: a }), isKbd ? h('kbd', { text: c(shownKey(this, b)) }) : h('span', { html: b }));
     const sec = (t) => h('h4', { text: t });
     this.help.innerHTML = '';
     this.help.append(
@@ -1392,25 +1424,13 @@ class App {
           .then(ok => toast(ok ? tr('Guardado. Versión agregada al historial del ítem') : tr('Guardado')));
         return;
       }
-      if (ctrl && (key === '/' || e.code === 'Slash')) { e.preventDefault(); this.toggleHelp(); return; }
-      if (ctrl && (key === ',' || e.code === 'Comma')) { e.preventDefault(); this.openSettings(); return; }
-      if (ctrl && e.shiftKey && key === 'f') { e.preventDefault(); this.togglePane('files'); return; }
-      if (ctrl && e.shiftKey && key === 'b') { e.preventDefault(); this.togglePane('bookmarks'); return; }
-      if (ctrl && e.shiftKey && key === 'i') { e.preventDefault(); this.togglePane('index'); return; }
-      if (ctrl && e.shiftKey && key === 'p') { e.preventDefault(); openPalette(this); return; }
+      // atajos configurables (Configuración → Atajos)
+      if (runShortcut(this, e)) return;
       if (ctrl && !e.shiftKey && key === 'k' && !inEditor) { e.preventDefault(); openPalette(this); return; }
-      if (ctrl && e.shiftKey && key === 'j') { e.preventDefault(); openJournal(this); return; }
-      if (ctrl && e.shiftKey && key === 't') { e.preventDefault(); openChronology(this); return; }
-      if (ctrl && e.shiftKey && key === 'n') { e.preventDefault(); this.scratch.toggle(); return; }
-      if (key === 'F11') { e.preventDefault(); toggleFocus(this); return; }
       if (ctrl && e.altKey && e.code === 'Space' && !isTauri) { e.preventDefault(); quickCapture(this); return; }
       if (key === 'Escape' && document.body.classList.contains('is-focus') && !inEditor && !(out && out.selection && out.selection.length)) { e.preventDefault(); toggleFocus(this, false); return; }
       if (key === 'Escape' && this.peekEl && !document.querySelector('#layer > *')) { e.preventDefault(); this.closePeek(); return; }
       if (key === 'Escape' && this.pdfPanel && !inEditor && !document.querySelector('#layer > *') && !(out && out.selection && out.selection.length)) { e.preventDefault(); this.pdfPanel.close(); return; }
-      if (ctrl && e.shiftKey && key === 'd') { e.preventDefault(); this.toggleTheme(); return; }
-      if (ctrl && e.shiftKey && key === 'o') { e.preventDefault(); this.itemFinder(''); return; }
-      if (ctrl && !e.shiftKey && key === 'o') { e.preventDefault(); this.fileFinder(); return; }
-      if (ctrl && !e.shiftKey && key === 'f') { if (this.store) { e.preventDefault(); out.openSearch(); } return; }
       if (inEditor) return; // el editor maneja el resto
       if (out && out.onSelectionKey(e)) return;
       if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]')) return;

@@ -45,12 +45,13 @@
 - Elegí "Anotar" en el menú de un PDF: se ve a la derecha y las notas se agregan debajo del ítem que lo tiene.
 - Resaltá texto para crear un ítem con la cita y un enlace a la página, o recortá un área con Alt + arrastrar.
 - Buscar dentro del libro (`Ctrl+F` con el lector enfocado): contador, anterior y siguiente, distinguir mayúsculas y palabra entera. Las coincidencias se marcan en amarillo y la actual en naranja.
-- Pestaña "Citas": todos los resaltados ordenados por página (o capítulo), con filtro por color. Un clic lleva al lugar del libro y la flecha al ítem.
+- Pestaña "Citas": todos los resaltados ordenados por página (o capítulo), con filtro por color. Un clic lleva al lugar del libro y la flecha al ítem. Con "+ nota" escribís debajo de una cita sin salir del lector, y "Exportar" guarda las citas que se ven (con tus notas) en Markdown o HTML.
 - EPUB: elegí "Leer y anotar" en el menú de un `.epub` adjunto. Muestra los capítulos con índice, barra de avance y tamaño de letra, y recuerda dónde dejaste. Al resaltar se crea un ítem con la cita y un enlace al capítulo, igual que en los PDF.
 
 **Personajes, lugares y cronología**
 - Página de cada tag: clic en `@Gandalf` o `#Rivendel` abre una página con su descripción (la escribís vos), todas sus menciones agrupadas por documento con su contexto y su página del libro, filtros "Solo citas" y "Solo mis notas", y los tags que aparecen junto a él. `Alt+clic` filtra el documento como antes.
 - El panel de tags separa **Personas** (`@`) de **Temas y lugares** (`#`).
+- Alias: en la página de `@aragorn`, "+ Otro nombre" agrega `@trancos`; desde ahí cuentan como la misma persona (menciones, panel, relacionados y cronología).
 - Fechas del libro: `!!(T.E. 3018)` se ve como un chip ⌛ (también desde el menú del ítem → "Fecha del libro…").
 - Cronología (`Ctrl+Shift+T`, el reloj de arena de la barra lateral, o clic en un chip): todas las fechas de todos los documentos en una línea de tiempo, con filtros por documento y por tag. El orden de las eras (por ejemplo `E.A., S.E., T.E., C.E.`) se define en Configuración → Libros. Sin eras, ordena por número.
 
@@ -64,6 +65,7 @@
 
 **Navegación**
 - Zoom infinito: entrá en cualquier ítem y trabajá solo con esa rama.
+- Documentos enormes: se dibuja primero lo que se ve y el resto enseguida, en segundo plano (10.000 ítems abren en medio segundo).
 - Panel de archivos con carpetas, panel de marcadores (los ítems marcados muestran una estrella en lugar del punto) e índice de títulos del documento.
 - Vista rápida: `Ctrl+clic` sobre un documento o un enlace lo abre en un panel lateral, de solo lectura.
 - Enlaces entre ítems con `[[`, búsqueda en el documento y en todos los documentos.
@@ -89,8 +91,12 @@
 - Copias de seguridad automáticas una vez por día, con cantidad de copias a conservar configurable.
 - Exportación a Markdown, texto, OPML y JSON, impresión o guardado como PDF, y HTML interactivo de solo lectura: se puede entrar en los puntos, colapsar ramas, ver y descargar los adjuntos.
 - Importación de OPML, Markdown y texto (sirve para traer exportaciones de Dynalist).
-- Aviso cuando hay una versión nueva en GitHub (se puede desactivar).
+- Aviso cuando hay una versión nueva en GitHub (se puede desactivar). En Windows, "Actualizar ahora" baja el instalador, cierra la app y lo instala.
+- Aviso si la base está abierta en otra PC: útil si la guardás en Dropbox, Drive o similar y la usás en dos máquinas (al lado de la base queda un archivo `.abierta` mientras está en uso).
 - Cifrado opcional de toda la base con contraseña (SQLCipher), apagado por defecto. Si se olvida la contraseña, los datos no se pueden recuperar.
+
+**Atajos**
+- Las acciones generales (paneles, comandos, diario, cronología, anotador, foco, tema, buscar…) se pueden cambiar en Configuración → Atajos. Si elegís una combinación que ya usa otra cosa, avisa. "↺" vuelve al de fábrica.
 
 **Apariencia**
 - Tema claro y oscuro, zoom de la interfaz (`Ctrl +` / `Ctrl -` / `Ctrl+0`).
@@ -209,6 +215,8 @@ Abrí http://localhost:8765. En este modo los datos se guardan en el `localStora
 
 ## Atajos de teclado
 
+Los de la parte general se pueden cambiar en Configuración → Atajos.
+
 | Acción | Atajo |
 |---|---|
 | Nuevo ítem / nota del ítem | `Enter` / `Shift+Enter` |
@@ -278,7 +286,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 cd src-tauri
 cargo test --lib
 
-# Batería de 108 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
+# Batería de 113 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
 pip install playwright pillow reportlab
 python tests/e2e/run.py              # todas
 python tests/e2e/run.py diario zoom  # solo las que contienen esas palabras
@@ -308,6 +316,7 @@ treedots/
 │   ├── src/lib.rs        Comandos de Tauri, ventana, atajo global
 │   ├── src/db.rs         Base SQLite: documentos, ítems, archivos, historial, copias
 │   ├── src/export.rs     Exportar e importar (Markdown, texto, OPML, JSON)
+│   ├── src/openlock.rs   Aviso de base abierta en otra PC
 │   └── src/model.rs      Tipos compartidos
 ├── ui/                   Interfaz (HTML, CSS y JS sin compilar)
 │   ├── index.html
@@ -320,6 +329,7 @@ treedots/
 │   ├── js/reader.js      Búsqueda y lista de citas de los lectores
 │   ├── js/tagpage.js     Página de cada tag
 │   ├── js/chrono.js      Fechas del libro y cronología
+│   ├── js/keys.js        Atajos configurables
 │   ├── js/map.js         Imágenes anotadas: zoom, marcadores, capas y filtros
 │   ├── js/draw.js        Dibujos y textos sobre imágenes
 │   ├── js/scratch.js     Anotador de cada documento

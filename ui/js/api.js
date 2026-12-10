@@ -141,6 +141,9 @@ const mockApi = {
   async copyDatabase() { alert('Disponible en la app de escritorio'); return null; },
   async openDatabase() { alert('Disponible en la app de escritorio'); return null; },
   async openUrl(url) { window.open(url, '_blank'); },
+  async installUpdate(url, name) { window.__tdInstall = { url, name }; },
+  async quit() { window.__tdQuit = true; },
+  async openElsewhere() { return JSON.parse(localStorage.getItem('treedots-mock-elsewhere') || 'null'); },
 };
 
 const mockBlobs = new Map();
@@ -189,6 +192,9 @@ const tauriApi = {
   pickFolder: () => invoke('pick_folder'),
   openFolder: (path) => invoke('open_folder', { path }),
   onQuickCapture: (cb) => tauri.event.listen('quick-capture', cb),
+  installUpdate: (url, name) => invoke('install_update', { url, name }),
+  openElsewhere: () => invoke('open_elsewhere'),
+  quit: () => invoke('quit_app'),
   openUrl: (url) => tauri.opener ? tauri.opener.openUrl(url) : invoke('plugin:opener|open_url', { url }),
 };
 

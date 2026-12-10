@@ -109,7 +109,7 @@ export function modal({ title, body, buttons = [], width, onClose }) {
   const box = h('div', { class: 'Modal', style: width ? { width: width + 'px' } : null },
     h('div', { class: 'Modal-header' }, h('span', { text: title || '' }), h('span', { class: 'Modal-close', text: '×', onclick: close })),
     h('div', { class: 'Modal-body' }, body),
-    buttons.length ? h('div', { class: 'Modal-footer' }, buttons.map(b =>
+    buttons.length ? h('div', { class: 'Modal-footer' }, buttons.filter(Boolean).map(b =>
       h('button', { class: 'Btn' + (b.primary ? ' is-primary' : '') + (b.danger ? ' is-danger' : ''), text: b.label, onclick: () => { if (b.action && b.action() === false) return; close(); } }))) : null,
   );
   backdrop.append(box);
