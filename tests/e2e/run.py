@@ -421,6 +421,33 @@ async def enlace_a_documento_y_enlaces_entrantes(t):
 
 
 @test
+async def renombrar_documento_y_tag(t):
+    data = simple_doc("ver [Prueba](treedots://doc/d1) y [otro texto](treedots://doc/d1)", "@Ana conoce a @Anabel", "@ana. fin")
+    data["docs"].append(doc("d2", "Sesión 3", 2))
+    data["nodes"]["x0"] = node("x0", "d2", "d2", 1, "con @Ana en [Prueba](treedots://doc/d1)", note="nota de @ana")
+    data["settings"]["tagNotes"] = {"@ana": "la protagonista"}
+    await t.open(data)
+    mock = "() => JSON.parse(localStorage.getItem('treedots-mock')).nodes.x0"
+    # renombrar el documento desde el panel actualiza los enlaces con el título viejo, también en otros documentos
+    await t.ev("() => { const d = window.treedots.docs.find(x => x.id === 'd1'); window.treedots.renameDoc(d, 'Crónica'); }")
+    await t.p.wait_for_function(f"() => ({mock})().content.includes('[Crónica]')", timeout=4000)
+    s = await t.store()
+    check(s[0]["content"] == "ver [Crónica](treedots://doc/d1) y [otro texto](treedots://doc/d1)", s[0]["content"])
+    # renombrar un tag en toda la base
+    await t.ev("() => window.treedots.tagMenu('@ana', { left: 100, right: 100, top: 100, bottom: 100 })")
+    await t.p.click(".Menu-item:has-text('Renombrar en toda la base')")
+    await t.p.fill(".Modal .Finder-input", "@Ana_Gris")
+    await t.key("Enter")
+    await t.p.wait_for_function(f"() => ({mock})().content.includes('@Ana_Gris')", timeout=4000)
+    s = await t.store()
+    check(s[1]["content"] == "@Ana_Gris conoce a @Anabel", s[1]["content"])
+    check(s[2]["content"] == "@Ana_Gris. fin", s[2]["content"])
+    x0 = await t.ev(mock)
+    check(x0["note"] == "nota de @Ana_Gris", x0["note"])
+    check(await t.ev("() => window.treedots.settings.tagNotes['@ana_gris']") == "la protagonista", "la descripción no pasó al nombre nuevo")
+
+
+@test
 async def editor_de_codigo(t):
     await t.open(simple_doc("base"))
     await t.edit("base")
@@ -658,16 +685,25 @@ async def zoom_de_ventana_en_barra_de_estado(t):
 @test
 async def relaciones_desde_el_texto(t):
     await t.open(simple_doc(
-        "@Aldric hijo de @Bran y @Elsa — adoptado",
-        "@Aldric vive en &Puerto_Gris",
-        "@Mira hermana de @Aldric",
-        "@Aldric y @Mira llegan a &Puerto_Gris",
-        "@Aldric habla con @Varek sobre el mapa",
-        "@Bran casado con @Elsa"))
+        "Se sabe que [@Aldric hijo de @Bran y @Elsa — adoptado] desde chico",
+        "[@Aldric vive en &Puerto_Gris]",
+        "[@Mira hermana de @Aldric] y [%Airu creados por @Eru]",
+        "@Aldric hijo de @Varek (sin corchetes no es relación)",
+        "ver [@Aldric] o [mapa](treedots://doc/d1)",
+        "[@Bran casado con @Elsa]"))
     rels = await t.ev("""async () => { const m = await import('./js/relations.js'); return (await m.allRelations(window.treedots)).map(r => r.from + '|' + r.label + '|' + r.to.join(',') + '|' + r.note); }""")
-    check(sorted(rels) == sorted(["@aldric|hijo de|@bran,@elsa|adoptado", "@aldric|vive en|&puerto_gris|", "@mira|hermana de|@aldric|", "@bran|casado con|@elsa|"]), f"relaciones: {rels}")
-    await t.ev("() => window.treedots.openTagPage('@aldric')")
+    check(sorted(rels) == sorted(["@aldric|hijo de|@bran,@elsa|adoptado", "@aldric|vive en|&puerto_gris|", "@mira|hermana de|@aldric|", "%airu|creados por|@eru|", "@bran|casado con|@elsa|"]), f"relaciones: {rels}")
+    check(await t.ev("() => document.querySelectorAll('.node-rel').length") == 5, "chips de relación en el texto")
+    check(await t.ev("() => document.querySelector('.Node[data-id=\"n0\"] .node-rel').textContent") == "@Aldric hijo de @Bran y @Elsa — adoptado", "el chip muestra el texto sin corchetes")
+    # nombre al revés y relación simétrica
+    await t.ev("async () => { const m = await import('./js/relations.js'); m.setInverse(window.treedots, 'hijo de', 'padre de'); m.setInverse(window.treedots, 'casado con', 'casado con'); }")
+    await t.ev("() => window.treedots.openTagPage('@bran')")
     await t.p.wait_for_selector(".RelRow", timeout=3000)
+    rows = await t.ev("() => [...document.querySelectorAll('.RelRow')].map(r => r.innerText.replace(/\\s+/g, ' ').trim())")
+    check(any(r.startswith("padre de @aldric") for r in rows) and any(r.startswith("casado con @elsa") for r in rows), f"filas de @bran: {rows}")
+    check(await t.ev("() => document.querySelector('.RelRow-label.is-sym').textContent") == "casado con", "sin marca de simétrica")
+    await t.ev("() => window.treedots.openTagPage('@aldric')")
+    await t.p.wait_for_function("() => document.querySelector('.TagPage').dataset.tag === '@aldric' && document.querySelector('.RelRow')", timeout=3000)
     rows = await t.ev("() => [...document.querySelectorAll('.RelRow')].map(r => r.innerText.replace(/\\s+/g, ' ').trim())")
     check(any(r.startswith("hijo de @bran, @elsa") for r in rows) and any(r.startswith("← hermana de @mira") for r in rows), f"filas: {rows}")
     await t.p.click(".TagPage-relHead button")
@@ -682,6 +718,22 @@ async def relaciones_desde_el_texto(t):
     await t.wait(300)
     check(await t.ev("() => document.querySelector('.TagPage').dataset.tag") == "@bran", "no abrió la página del nodo")
     check(await t.ev("() => document.querySelector('.RelNode.is-center').getAttribute('aria-label')") == "@bran", "no centró el grafo")
+    labels = await t.ev("() => [...document.querySelectorAll('.RelEdge-label')].map(x => x.textContent)")
+    check("padre de" in labels, f"etiquetas del grafo desde @bran: {labels}")
+    # filtrar el grafo por una relación ("hijo de / padre de" van juntas)
+    await t.p.select_option(".RelPanel-label", "casado con")
+    await t.wait(100)
+    check(await t.ev("() => document.querySelectorAll('.RelPanel .RelNode').length") == 2, "el filtro no dejó solo casado con")
+    # autocompletar la etiqueta dentro de los corchetes
+    await t.ev("() => window.treedots.openDoc('d1')")
+    await t.wait(200)
+    await t.edit("[@Bran casado con @Elsa]")
+    await t.key("End", "Enter")
+    await t.type("[@Elsa herm")
+    await t.p.wait_for_selector(".Autocomplete-item", timeout=3000)
+    check((await t.ev("() => document.querySelector('.Autocomplete-item').textContent")).startswith("hermana de"), "no sugiere la etiqueta")
+    await t.key("Enter")
+    check(await t.ev("() => document.activeElement.textContent") == "[@Elsa hermana de ", "no completó la etiqueta")
 
 
 @test

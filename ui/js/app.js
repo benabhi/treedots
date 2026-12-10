@@ -7,8 +7,9 @@ import { plain, extractTags, mdHeading, render, renderMath, setTagTypes, getTagT
 import { drawMermaidIn } from './mermaid.js';
 import { openPalette, runBackup, startAutoBackup, backupSettingsRows, toggleFocus, openJournal, quickCapture, exportHtml, printPdf, openWelcome, templateSettingsRows, useTemplate, removeTemplate, checkForUpdates, startUpdateChecks } from './features.js';
 import { openPdf, openPdfLink } from './pdf.js';
+import { updateDocLinks, renameTag } from './rename.js';
 import { openTagPage, closePage, canonTag, showPage, pageHeader } from './tagpage.js';
-import { openRelations } from './relations.js';
+import { openRelations, inversesText, setInversesText } from './relations.js';
 import { openChronology, editEras } from './chrono.js';
 import { runShortcut, shortcutRows, shownKey } from './keys.js';
 import { installMirrors } from './mirror.js';
@@ -452,6 +453,14 @@ class App {
   }
 
   renameDoc(d, title, { fromTitle = false } = {}) {
+    // los enlaces [Título](treedots://doc/ID) se actualizan cuando se termina de escribir el nombre
+    if (d.title !== title) {
+      const p = this.pendingLinkRename;
+      if (p && p.id !== d.id) this.applyLinkRename();
+      if (!this.pendingLinkRename) this.pendingLinkRename = { id: d.id, from: d.title };
+      clearTimeout(this.linkRenameTimer);
+      this.linkRenameTimer = setTimeout(() => this.applyLinkRename(), fromTitle ? 1500 : 50);
+    }
     d.title = title;
     const local = this.docs.find(x => x.id === d.id);
     if (local && local !== d) local.title = title;
@@ -502,6 +511,15 @@ class App {
       const row = this.paneContent.querySelector(`.DocumentItem-header[data-id="${d.id}"]`);
       if (row) this.inlineRename(this.docs.find(x => x.id === d.id), row);
     }
+  }
+
+  async applyLinkRename() {
+    clearTimeout(this.linkRenameTimer);
+    const p = this.pendingLinkRename;
+    this.pendingLinkRename = null;
+    if (!p) return;
+    const d = this.docs.find(x => x.id === p.id);
+    if (d) await updateDocLinks(this, p.id, p.from, d.title).catch(console.error);
   }
 
   async duplicateDoc(d) {
@@ -742,6 +760,7 @@ class App {
       { label: tr('Abrir la página del tag'), icon: 'tag', action: () => this.openTagPage(t) },
       { label: (this.settings.tagNotes || {})[t] ? tr('Editar descripción…') : tr('Agregar descripción…'), icon: 'note', action: () => this.editTagNote(t) },
       { label: tr('Ver relaciones'), icon: 'share', action: () => openRelations(this, t) },
+      { label: tr('Renombrar en toda la base…'), icon: 'edit', action: () => renameTag(this, t) },
       this.store ? { label: tr('Filtrar este documento'), icon: 'search', action: () => { closePage(this); this.outline.openSearch(t); } } : null,
     ], rect);
   }
@@ -793,6 +812,11 @@ class App {
     } });
     const reset = h('button', { class: 'Btn', text: tr('Volver a los por defecto'), onclick: () => { save(null); this.setSetting('tagTypes', null); this.applyTagTypes(); this.openSettingsAgain(); } });
     rows.push(row(tr('Tipos de tag'), h('span', { class: 'TagType-tools' }, add, reset), tr('Un tag es el símbolo seguido de una letra: @Gandalf, &Rivendel, $Anillo. "50%" o "$100" siguen siendo texto.')));
+    // relaciones: nombre al revés, uno por renglón
+    const inv = h('textarea', { class: 'RelInverses', rows: '4', spellcheck: 'false', placeholder: tr('hijo de = padre de\ncasado con = casado con') });
+    inv.value = inversesText(this);
+    inv.addEventListener('change', () => { setInversesText(this, inv.value); inv.value = inversesText(this); });
+    rows.push(row(tr('Relaciones al revés'), inv, tr('Una relación se escribe entre corchetes en cualquier parte del texto: [@Aldric hijo de @Bran]. Con "hijo de = padre de", la página de @Bran dice "padre de @Aldric". Si las dos palabras son iguales, la relación es simétrica (↔).')));
     return rows;
   }
 

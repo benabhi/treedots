@@ -231,6 +231,7 @@ body.theme-dark .TagItem-tag, body.theme-dark .node-tag { color: color-mix(in sr
 .TagType-sym { width: 34px; text-align: center; font: inherit; font-size: 15px; font-weight: 600; padding: 3px 4px; border: 1px solid var(--popup-border); border-radius: 3px; background: var(--bg); color: var(--text); }
 .TagType-name { width: 210px; font: inherit; font-size: 14px; padding: 3px 6px; border: 1px solid var(--popup-border); border-radius: 3px; background: var(--bg); color: var(--text); }
 .TagType-tools { display: flex; gap: 6px; align-items: center; }
+.RelInverses { width: 300px; font: inherit; font-size: 14px; padding: 4px 6px; border: 1px solid var(--popup-border); border-radius: 3px; background: var(--bg); color: var(--text); resize: vertical; }
 .TagType-color { width: 34px; height: 26px; padding: 1px; border: 1px solid var(--popup-border); border-radius: 3px; background: var(--bg); cursor: pointer; }
 
 /* ---------------- Documento ---------------- */
@@ -481,6 +482,8 @@ body.theme-dark { --star: #f0b429; }
 }
 .node-tag { color: var(--tag-c, var(--tag)); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; cursor: pointer; }
 .node-tag:hover { color: var(--text); }
+/* relación [%Airu creados por @Eru]: sin corchetes, con un fondo suave */
+.node-rel { background: color-mix(in srgb, var(--text) 5%, transparent); border-radius: 3px; padding: 0 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .node-time {
   display: inline-block;
   font-size: var(--small-fs); line-height: 19px;
@@ -1361,13 +1364,14 @@ body.theme-dark .DbRow.is-current { background: #1f3349; }
 .RelRow:hover { background: var(--item-hover); }
 .RelRow-label { width: 130px; flex: none; color: var(--muted); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .RelRow-label:hover { color: var(--text); text-decoration: underline; }
+.RelRow-label.is-sym::before { content: '↔ '; }
 .RelRow-tags { min-width: 0; }
 .RelRow-note { color: var(--muted); }
 .RelChip { cursor: pointer; }
 .RelPanel .PdfPanel-header { gap: 8px; }
 .RelPanel-kicker { white-space: nowrap; }
 .RelPanel .PdfPanel-title { color: var(--muted); }
-.RelPanel-level { font: inherit; font-size: 13px; padding: 1px 4px; border: 1px solid var(--popup-border); border-radius: 3px; background: var(--bg); color: var(--text); }
+.RelPanel-level, .RelPanel-label { max-width: 160px;  font: inherit; font-size: 13px; padding: 1px 4px; border: 1px solid var(--popup-border); border-radius: 3px; background: var(--bg); color: var(--text); }
 .RelGraph { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--bg-2, var(--bg)); }
 .RelGraph .Page-empty { padding: 20px; }
 .RelGraph-svg { display: block; font-family: var(--font); }

@@ -14,6 +14,7 @@ import { showHistory, toggleTemplate, isTemplate, templateItems, insertTemplate 
 import { t as tr, locale } from './i18n.js';
 import { openChronology, setBookDate } from './chrono.js';
 import { shownKey } from './keys.js';
+import { allRelations } from './relations.js';
 import { copyMirror, pasteMirror, canPasteMirror, showMirrorPlaces, unlinkMirror } from './mirror.js';
 
 const isMac = navigator.platform.includes('Mac');
@@ -1514,6 +1515,8 @@ export class Outline {
     if ((m = /^\/([^\s\/]*)$/.exec(text)) && start === text.length && ed.field === 'content' && ed.id !== this.rootId && (this.app.settings.templates || []).length) {
       const items = templateItems(this.app, m[1]);
       if (items.length) this.renderAutocomplete('template', items, 0); else this.closeAutocomplete();
+    } else if ((m = new RegExp('\\[' + tagSymClass() + '[\\p{L}\\p{N}_\\-.\\/]*\\s+([\\p{L}][\\p{L} ]{1,40})$', 'u').exec(before)) && !/\s$/.test(m[1])) {
+      this.showRelLabels(m[1], start - m[1].length);
     } else if ((m = /\[\[([^\]\n]*)$/.exec(before))) {
       this.showAutocomplete('link', m[1], start - m[0].length, start);
     } else if ((m = new RegExp('(^|[\\s(\\[,;])(' + tagSymClass() + '[\\p{L}\\p{N}_\\-.\\/]*)$', 'u').exec(before))) {
@@ -1522,6 +1525,22 @@ export class Outline {
       this.closeAutocomplete();
       this.openDateAt(start - 1, start);
     } else this.closeAutocomplete();
+  }
+
+  /** Dentro de "[@Aldric hi…": las etiquetas de relación que ya usaste. */
+  async showRelLabels(query, from) {
+    const q = query.toLowerCase();
+    const rels = await allRelations(this.app);
+    const count = new Map();
+    for (const r of rels) count.set(r.label, (count.get(r.label) || 0) + 1);
+    for (const v of Object.values(this.app.settings.relInverses || {})) if (!count.has(v)) count.set(v, 0);
+    const items = [...count].filter(([l]) => l.startsWith(q) && l !== q).sort((a, b) => b[1] - a[1]).slice(0, 8)
+      .map(([l, c]) => ({ label: l, sub: c ? String(c) : '', insert: l + ' ' }));
+    if (!this.editing) return;
+    const now = getText(this.editing.el).slice(from, getCaret(this.editing.el).start);
+    if (now !== query) return;
+    if (!items.length) return this.closeAutocomplete();
+    this.renderAutocomplete('rel', items, from);
   }
 
   async showAutocomplete(kind, query, from, to) {

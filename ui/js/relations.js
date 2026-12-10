@@ -1,94 +1,91 @@
-// Relaciones entre tags, sacadas del texto: un ítem que empieza con un tag, unas pocas palabras
-// y otro tag (o varios) es una relación. "@Aldric hijo de @Bran y @Elsa — adoptado".
+// Relaciones entre tags, escritas entre corchetes en cualquier parte del texto:
+// "[@Aldric hijo de @Bran y @Elsa — adoptado]". El parser está en markup.js (parseRelations).
 // No hay sintaxis nueva ni datos aparte: todo sale de los ítems, así se exporta como texto.
 import { api } from './api.js';
 import { h } from './ui.js';
-import { plain, tagSymbols, tagSymClass, tagTypeOf } from './markup.js';
+import { tagTypeOf, parseRelations } from './markup.js';
 import { canonTag } from './tagpage.js';
 import { t as tr } from './i18n.js';
-
-const MAX_WORDS = 5;
-// conectores que solos no son una relación ("@A y @B llegan…")
-const NOT_LABEL = new Set(['y', 'e', 'o', 'u', 'ni', 'con', 'and', 'or', 'with', 'et', 'ou', 'avec', 'und', 'oder', 'mit', 'ed', 'em', 'com']);
-const LIST_SEP = /^\s*(?:,|y|e|and|et|und|ed|&)\s*$/i;
-
-let reCache = null;
-function regs() {
-  const syms = tagSymbols();
-  if (reCache && reCache.syms === syms) return reCache;
-  const cls = tagSymClass();
-  const tag = `${cls}[\\p{L}_][\\p{L}\\p{N}_\\-.\\/]*[\\p{L}\\p{N}_]|${cls}[\\p{L}_]`;
-  reCache = {
-    syms,
-    // tag al principio, etiqueta, y el resto (otros tags y un comentario opcional)
-    head: new RegExp(`^\\s*(?:[-*•]\\s+)?(${tag})\\s+([^\\n]*?)\\s*(?=${cls}[\\p{L}_])`, 'u'),
-    tag: new RegExp(`^(${tag})`, 'u'),
-  };
-  return reCache;
-}
-
-/** Relación de un texto de ítem, o null. { from, label, to: [tags], note } (tags sin canonizar). */
-export function parseRelation(content) {
-  if (!content) return null;
-  const line = plain(content.split('\n')[0]).trim();
-  const r = regs();
-  const m = r.head.exec(line);
-  if (!m) return null;
-  const label = m[2].replace(/[:,;–—-]+\s*$/, '').trim();
-  const words = label.split(/\s+/).filter(Boolean);
-  if (!words.length || words.length > MAX_WORDS) return null;
-  if (words.length === 1 && NOT_LABEL.has(words[0].toLowerCase())) return null;
-  if (/[.!?()[\]]/.test(label)) return null;
-  let rest = line.slice(m[0].length);
-  const to = [];
-  for (;;) {
-    const t = r.tag.exec(rest);
-    if (!t) break;
-    to.push(t[1]);
-    rest = rest.slice(t[1].length);
-    const sep = /^(\s*(?:,|y|e|and|et|und|ed|&)\s*)(?=\S)/i.exec(rest);
-    if (sep && r.tag.test(rest.slice(sep[1].length)) && LIST_SEP.test(sep[1])) { rest = rest.slice(sep[1].length); continue; }
-    break;
-  }
-  if (!to.length) return null;
-  // después: nada, o un comentario que empieza con — : - ( ·
-  const tail = rest.trim();
-  let note = '';
-  if (tail) {
-    const c = /^(?:—|–|-|:|·|\(|,)\s*(.*?)\)?$/.exec(tail);
-    if (!c) return null;
-    note = c[1].trim();
-  }
-  return { from: m[1].toLowerCase(), label: label.toLowerCase(), to: to.map(x => x.toLowerCase()), note };
-}
 
 /** Todas las relaciones de la base: [{ from, label, to, note, doc, node }] con los tags ya canonizados. */
 export async function allRelations(app) {
   if (!app.relCache || Date.now() - app.relCache.time > 30000) {
     const rows = [];
     const seen = new Set();
-    for (const q of tagSymbols()) {
-      for (const r of await api.searchMany(q).catch(() => [])) {
-        const k = r.doc_id + '/' + r.node_id;
-        if (seen.has(k)) continue;
-        seen.add(k);
-        rows.push({ doc: r.doc_id, node: r.node_id, content: r.content });
-      }
+    for (const r of await api.searchMany('[').catch(() => [])) {
+      const k = r.doc_id + '/' + r.node_id;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      rows.push({ doc: r.doc_id, node: r.node_id, content: r.content, note: r.note });
     }
     app.relCache = { time: Date.now(), rows };
   }
   const cur = app.store && app.docs.some(d => d.id === app.store.id) ? app.store : null;
   const out = [];
-  const take = (doc, node, content) => {
-    const rel = parseRelation(content);
-    if (!rel) return;
-    const from = canonTag(app, rel.from);
-    const to = rel.to.map(t => canonTag(app, t)).filter(t => t !== from);
-    if (to.length) out.push({ from, label: rel.label, to, note: rel.note, doc, node });
+  const take = (doc, node, text) => {
+    for (const rel of parseRelations(text)) {
+      const from = canonTag(app, rel.from);
+      const to = rel.to.map(t => canonTag(app, t)).filter(t => t !== from);
+      if (to.length) out.push({ from, label: rel.label, to, note: rel.note, doc, node });
+    }
   };
-  for (const r of app.relCache.rows) if (!cur || r.doc !== cur.id) take(r.doc, r.node, r.content);
-  if (cur) for (const id of cur.walk(cur.id)) { const n = cur.get(id); if (n && n.content) take(cur.id, id, n.content); }
+  for (const r of app.relCache.rows) if (!cur || r.doc !== cur.id) { take(r.doc, r.node, r.content); take(r.doc, r.node, r.note); }
+  if (cur) for (const id of cur.walk(cur.id)) { const n = cur.get(id); if (n) { take(cur.id, id, n.content); take(cur.id, id, n.note); } }
   return out;
+}
+
+// ---------------- Nombre al revés ("hijo de" ↔ "padre de") ----------------
+
+/** Nombre al revés de una etiqueta, o '' (setting relInverses, guardado en los dos sentidos). */
+export function inverseOf(app, label) {
+  return ((app.settings.relInverses || {})[label] || '').trim();
+}
+
+/** Guarda (o quita, con '') el par etiqueta ↔ al revés. Una relación simétrica usa la misma palabra. */
+export function setInverse(app, label, inv) {
+  const map = { ...(app.settings.relInverses || {}) };
+  const old = map[label];
+  if (old && map[old] === label) delete map[old];
+  delete map[label];
+  inv = (inv || '').trim().toLowerCase();
+  if (inv) {
+    const prev = map[inv];
+    if (prev && map[prev] === inv) delete map[prev];
+    map[label] = inv; map[inv] = label;
+  }
+  app.setSetting('relInverses', map);
+}
+
+/** Los pares como texto, uno por renglón: "hijo de = padre de". */
+export function inversesText(app) {
+  const map = app.settings.relInverses || {};
+  const seen = new Set(), lines = [];
+  for (const [a, b] of Object.entries(map)) {
+    if (seen.has(a)) continue;
+    seen.add(a); seen.add(b);
+    lines.push(a + ' = ' + b);
+  }
+  return lines.sort((x, y) => x.localeCompare(y)).join('\n');
+}
+
+export function setInversesText(app, text) {
+  const map = {};
+  for (const line of String(text || '').split('\n')) {
+    const m = /^\s*(.+?)\s*(?:=|↔|<->)\s*(.+?)\s*$/.exec(line);
+    if (!m) continue;
+    const a = m[1].toLowerCase(), b = m[2].toLowerCase();
+    map[a] = b; map[b] = a;
+  }
+  app.setSetting('relInverses', map);
+}
+
+/** Pide el nombre al revés de una etiqueta. */
+export async function askInverse(app, label, after) {
+  const { promptDialog } = await import('./ui.js');
+  const v = await promptDialog(tr('Al revés de "{0}"', label), inverseOf(app, label), tr('Por ejemplo: padre de. Vacío: sin nombre al revés.'));
+  if (v === null || v === undefined) return;
+  setInverse(app, label, v);
+  after && after();
 }
 
 /** Relaciones de un tag: salientes agrupadas por etiqueta y entrantes. */
@@ -97,8 +94,15 @@ export async function relationsOf(app, tag) {
   const all = await allRelations(app);
   const out = new Map(), inc = new Map();
   for (const r of all) {
-    if (r.from === tag) for (const t of r.to) { const g = out.get(r.label) || []; if (!g.some(x => x.tag === t)) g.push({ tag: t, rel: r }); out.set(r.label, g); }
-    if (r.to.includes(tag)) { const g = inc.get(r.label) || []; if (!g.some(x => x.tag === r.from)) g.push({ tag: r.from, rel: r }); inc.set(r.label, g); }
+    if (r.from === tag) for (const t of r.to) { const g = out.get(r.label) || []; if (!g.some(x => x.tag === t)) g.push({ tag: t, rel: r, label: r.label }); out.set(r.label, g); }
+    if (r.to.includes(tag)) {
+      // con nombre al revés se lee desde este lado ("padre de @Aldric"); si no, entrante ("← hijo de")
+      const inv = inverseOf(app, r.label);
+      const map = inv ? out : inc, key = inv || r.label;
+      const g = map.get(key) || [];
+      if (!g.some(x => x.tag === r.from)) g.push({ tag: r.from, rel: r, label: r.label });
+      map.set(key, g);
+    }
   }
   return { out, inc };
 }
@@ -113,8 +117,9 @@ export async function relationsSection(app, tag, openTag) {
     return h('span', { class: 'RelChip node-tag', 'data-tag': t, style: { '--tag-c': tt ? tt.color : '' }, text: t, onclick: () => openTag(t) });
   };
   const row = (label, items, incoming) => h('div', { class: 'RelRow' },
-    h('span', { class: 'RelRow-label' + (incoming ? ' is-in' : ''), text: (incoming ? '← ' : '') + label, title: tr('Ir al ítem'),
-      onclick: () => app.goTo(items[0].rel.doc, items[0].rel.node) }),
+    h('span', { class: 'RelRow-label' + (incoming ? ' is-in' : '') + (inverseOf(app, items[0].label) === items[0].label ? ' is-sym' : ''), text: (incoming ? '← ' : '') + label, title: tr('Clic: ir al ítem. Clic derecho: nombre al revés'),
+      onclick: () => app.goTo(items[0].rel.doc, items[0].rel.node),
+      oncontextmenu: (e) => { e.preventDefault(); askInverse(app, items[0].label, () => app.openTagPage(tag)); } }),
     h('span', { class: 'RelRow-tags' }, ...items.flatMap((x, i) => [i ? ', ' : null, chip(x.tag)]).filter(Boolean),
       items.find(x => x.rel.note) ? h('small', { class: 'RelRow-note', text: ' · ' + items.find(x => x.rel.note).rel.note }) : null));
   return h('div', { class: 'TagPage-relations' },
@@ -151,15 +156,18 @@ class RelPanel {
     this.levelSel = h('select', { class: 'RelPanel-level', title: tr('Cuántos pasos de distancia se muestran') },
       [[1, tr('Nivel 1')], [2, tr('Nivel 2')]].map(([v, l]) => h('option', { value: String(v), text: l, selected: v === this.level ? 'selected' : null })));
     this.levelSel.addEventListener('change', () => { this.level = Number(this.levelSel.value); app.setSetting('relLevel', this.level); this.show(this.tag); });
+    this.labelSel = h('select', { class: 'RelPanel-label', title: tr('Mostrar solo una relación') });
+    this.labelSel.addEventListener('change', () => { this.only = this.labelSel.value; this.draw(); });
+    this.only = '';
     this.graph = h('div', { class: 'RelGraph' });
     this.el = h('aside', { class: 'PdfPanel RelPanel' },
       h('div', { class: 'PdfPanel-resizer', title: tr('Arrastrá para cambiar el ancho') }),
       h('div', { class: 'PdfPanel-header' },
         h('b', { class: 'RelPanel-kicker', text: tr('Relaciones') }), this.title,
-        h('span', { class: 'PdfPanel-tools' }, this.levelSel,
+        h('span', { class: 'PdfPanel-tools' }, this.labelSel, this.levelSel,
           h('span', { class: 'PdfPanel-close', text: '×', title: tr('Cerrar (Esc)'), onclick: () => this.close() }))),
       this.graph,
-      h('div', { class: 'RelPanel-foot', text: tr('Se arma solo con lo que escribiste: un ítem como "@Aldric hijo de @Bran" es una relación. Clic en un nodo: ir a su página.') }));
+      h('div', { class: 'RelPanel-foot', text: tr('Se arma con lo que escribís entre corchetes, en cualquier parte del texto: [@Aldric hijo de @Bran]. Clic en un nodo: ir a su página.') }));
     this.el.style.width = Math.max(320, Math.min(window.innerWidth - 360, app.settings.relWidth || Math.round(window.innerWidth * 0.42))) + 'px';
     document.getElementById('app').append(this.el);
     document.body.classList.add('has-pdf');
@@ -188,12 +196,27 @@ class RelPanel {
     this.tag = tag;
     this.title.textContent = tr('de {0}', tag);
     this.rels = await allRelations(this.app);
+    this.fillLabels();
     this.draw();
+  }
+
+  /** Lista de etiquetas para filtrar ("hijo de" y "padre de" van juntas). */
+  fillLabels() {
+    const seen = new Map();
+    for (const r of this.rels || []) {
+      const inv = inverseOf(this.app, r.label);
+      const key = inv && inv < r.label ? inv : r.label;
+      if (!seen.has(key)) seen.set(key, inv && inv !== key ? key + ' / ' + inv : key);
+    }
+    if (this.only && !seen.has(this.only)) this.only = '';
+    this.labelSel.textContent = '';
+    this.labelSel.append(h('option', { value: '', text: tr('Todas las relaciones') }),
+      ...[...seen].sort((a, b) => a[0].localeCompare(b[0])).map(([k, l]) => h('option', { value: k, text: l, selected: k === this.only ? 'selected' : null })));
   }
 
   refreshSoon() {
     clearTimeout(this.refT);
-    this.refT = setTimeout(async () => { if (!this.el.isConnected) return; this.app.relCache = null; this.rels = await allRelations(this.app); this.draw(); }, 600);
+    this.refT = setTimeout(async () => { if (!this.el.isConnected) return; this.app.relCache = null; this.rels = await allRelations(this.app); this.fillLabels(); this.draw(); }, 600);
   }
 
   goTo() { /* sin uso: el panel no tiene anotaciones */ }
@@ -210,16 +233,21 @@ class RelPanel {
     const link = (a, b, label) => {
       if (a === b) return;
       const k = a < b ? a + '|' + b : b + '|' + a;
-      if (!edges.has(k)) edges.set(k, { a, b, labels: new Set() });
-      edges.get(k).labels.add(label);
+      if (!edges.has(k)) edges.set(k, { a, b, labels: [] });
+      const L = edges.get(k).labels;
+      if (!L.some(x => x.from === a && x.label === label)) L.push({ from: a, label });
       (nb.get(a) || nb.set(a, new Set()).get(a)).add(b);
       (nb.get(b) || nb.set(b, new Set()).get(b)).add(a);
     };
-    for (const r of this.rels) for (const t of r.to) link(r.from, t, r.label);
+    const only = this.only;
+    for (const r of this.rels) {
+      if (only && r.label !== only && inverseOf(this.app, r.label) !== only) continue;
+      for (const t of r.to) link(r.from, t, r.label);
+    }
     const center = this.tag;
     const lvl1 = [...(nb.get(center) || [])].sort().slice(0, 24);
     if (!lvl1.length) {
-      g.append(h('div', { class: 'Page-empty', html: tr('{0} todavía no tiene relaciones. Escribí un ítem como <code>{0} hijo de @alguien</code> o <code>{0} vive en &amp;lugar</code>.', center.replace(/[<&]/g, '')) }));
+      g.append(h('div', { class: 'Page-empty', html: tr('{0} todavía no tiene relaciones. Escribí, en cualquier ítem, algo como <code>[{0} hijo de @alguien]</code> o <code>[{0} vive en &amp;lugar]</code>.', center.replace(/[<&]/g, '')) }));
       return;
     }
     const pos = new Map([[center, { x: W / 2, y: H / 2, lvl: 0 }]]);
@@ -247,9 +275,11 @@ class RelPanel {
       if (!pa || !pb) continue;
       const far = pa.lvl && pb.lvl;
       eg.append(svg('line', { x1: pa.x, y1: pa.y, x2: pb.x, y2: pb.y, class: 'RelEdge' + (far ? ' is-far' : '') }));
-      const label = [...e.labels].join(' · ');
       // la etiqueta más cerca del nodo de afuera, así no tapa el nombre del centro
       const [pin, pout] = pa.lvl <= pb.lvl ? [pa, pb] : [pb, pa];
+      // leída desde el nodo de adentro: "padre de" si hay nombre al revés, si no "← hijo de"
+      const inName = pin === pa ? e.a : e.b;
+      const label = [...new Set(e.labels.map(x => x.from === inName ? x.label : (inverseOf(this.app, x.label) || '← ' + x.label)))].join(' · ');
       const f = pin.lvl === pout.lvl ? 0.5 : 0.6;
       const t = svg('text', { x: pin.x + (pout.x - pin.x) * f, y: pin.y + (pout.y - pin.y) * f - 4, class: 'RelEdge-label', 'text-anchor': 'middle' });
       t.textContent = label.length > 26 ? label.slice(0, 25) + '…' : label;

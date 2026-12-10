@@ -25,6 +25,7 @@ const TOKEN_PARTS = [
   '@@TAG1@@', // 18,19 tag de 1 char
   /!!\(([^()\n]{1,40}\d[^()\n]{0,40})\)/.source,                   // 20 fecha del libro !!(T.E. 3018)
   /(?<![\\$\w])\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\d$])/.source,   // 21 fórmula en línea $x^2$ (no "$100 y $200")
+  '@@REL@@', // 22 relación [%Airu creados por @Eru]
 ];
 
 // ---------------- Tipos de tag (símbolo → tipo) ----------------
@@ -46,11 +47,21 @@ let SYMS = '#@&$%?';
 const reEsc = (c) => c.replace(/[-\\\]^]/g, '\\$&');
 let TOKEN_SRC = '';
 let TAG_RE_SRC = '';
+let REL = null;
+let REL_AT = null;
 function buildTokens() {
   const cls = '[' + [...SYMS].map(reEsc).join('') + ']';
   const tag2 = `(^|[\\s(\\[,;])(${cls}[\\p{L}_][\\p{L}\\p{N}_\\-.\\/]*[\\p{L}\\p{N}_])`;
   const tag1 = `(^|[\\s(\\[,;])(${cls}[\\p{L}_])(?![\\p{L}\\p{N}_])`;
-  TOKEN_SRC = TOKEN_PARTS.map(p => p === '@@TAG2@@' ? tag2 : p === '@@TAG1@@' ? tag1 : p).join('|');
+  const rel = `\\[(?=${cls}[\\p{L}_])([^\\[\\]\\n]+)\\](?!\\()`;
+  TOKEN_SRC = TOKEN_PARTS.map(p => p === '@@TAG2@@' ? tag2 : p === '@@TAG1@@' ? tag1 : p === '@@REL@@' ? rel : p).join('|');
+  const tag = `${cls}[\\p{L}_][\\p{L}\\p{N}_\\-.\\/]*[\\p{L}\\p{N}_]|${cls}[\\p{L}_](?![\\p{L}\\p{N}_])`;
+  REL_AT = new RegExp(`\\[(?=${cls}[\\p{L}_])([^\\[\\]\\n]+)\\](?!\\()`, 'yu');
+  REL = {
+    head: new RegExp(`^\\s*(${tag})\\s+([^\\n]*?)\\s*(?=${cls}[\\p{L}_])`, 'u'),
+    tag: new RegExp(`^(${tag})`, 'u'),
+    all: new RegExp(`\\[(?=${cls}[\\p{L}_])([^\\[\\]\\n]+)\\](?!\\()`, 'gu'),
+  };
   TAG_RE_SRC = `(^|[\\s(\\[,;])(${cls}[\\p{L}_][\\p{L}\\p{N}_\\-.\\/]*[\\p{L}\\p{N}_]|${cls}[\\p{L}_](?![\\p{L}\\p{N}_]))`;
 }
 buildTokens();
@@ -239,6 +250,16 @@ function renderInline(text, ctx = {}, depth = 0) {
     } else if (m[17] !== undefined || m[19] !== undefined) {
       const pre = m[16] ?? m[18];
       const tag = m[17] ?? m[19];
+      // "[%Airu creados por @Eru]": el tag después del corchete empieza una relación
+      if (pre === '[') {
+        REL_AT.lastIndex = start;
+        const rm = REL_AT.exec(text);
+        const rel = rm && parseRelationText(rm[1]);
+        if (rel) {
+          out += esc(text.slice(last, start)) + relHtml(rel, rm[1], ctx, depth);
+          last = REL_AT.lastIndex; TOKEN.lastIndex = last; continue;
+        }
+      }
       // "$x$" es una fórmula, no el tag $x
       if (tag[0] === '$') {
         MATH_AT.lastIndex = start + pre.length;
@@ -256,12 +277,66 @@ function renderInline(text, ctx = {}, depth = 0) {
       html = `<span class="node-bookdate" data-bd="${esc(m[20].trim())}" title="${esc(tr('Ver en la cronología'))}">⌛ ${esc(m[20].trim())}</span>`;
     } else if (m[21] !== undefined) {
       html = renderMath(m[21], false);
+    } else if (m[22] !== undefined) {
+      const rel = parseRelationText(m[22]);
+      html = rel ? relHtml(rel, m[22], ctx, depth) : esc('[') + renderInline(m[22], ctx, depth + 1) + esc(']');
     }
     if (html === null) continue;
     out += esc(text.slice(last, start)) + html;
     last = start + m[0].length;
   }
   out += esc(text.slice(last));
+  return out;
+}
+
+// ---------------- Relaciones [%Airu creados por @Eru] ----------------
+
+const REL_MAX_WORDS = 6;
+const REL_LIST_SEP = /^(\s*(?:,|y|e|and|et|und|ed|&)\s*)(?=\S)/i;
+
+/**
+ * Lo de adentro de unos corchetes como relación: un tag, unas palabras (la etiqueta) y uno o más
+ * tags ("@Bran y @Elsa"), con un comentario opcional después de — : · o (. Si no, null.
+ */
+export function parseRelationText(inner) {
+  const m = REL.head.exec(inner);
+  if (!m) return null;
+  const label = m[2].replace(/[:,;–—-]+\s*$/, '').trim();
+  const words = label.split(/\s+/).filter(Boolean);
+  if (!words.length || words.length > REL_MAX_WORDS || /[.!?()[\]]/.test(label)) return null;
+  let rest = inner.slice(m[0].length);
+  const to = [];
+  for (;;) {
+    const t = REL.tag.exec(rest);
+    if (!t) break;
+    to.push(t[1]);
+    rest = rest.slice(t[1].length);
+    const sep = REL_LIST_SEP.exec(rest);
+    if (sep && REL.tag.test(rest.slice(sep[1].length))) { rest = rest.slice(sep[1].length); continue; }
+    break;
+  }
+  if (!to.length) return null;
+  const tail = rest.trim();
+  let note = '';
+  if (tail) {
+    const c = /^(?:—|–|-|:|·|\(|,)\s*(.*?)\)?$/.exec(tail);
+    if (!c) return null;
+    note = c[1].trim();
+  }
+  return { from: m[1].toLowerCase(), label: label.toLowerCase(), to: to.map(x => x.toLowerCase()), note };
+}
+
+function relHtml(rel, inner, ctx, depth) {
+  return `<span class="node-rel" title="${esc(tr('Relación: {0} {1} {2}', rel.from, rel.label, rel.to.join(', ')))}">${renderInline(inner, ctx, depth + 1)}</span>`;
+}
+
+/** Todas las relaciones entre corchetes de un texto (en cualquier parte del ítem o la nota). */
+export function parseRelations(text) {
+  const out = [];
+  if (!text || !text.includes('[')) return out;
+  REL.all.lastIndex = 0;
+  let m;
+  while ((m = REL.all.exec(text))) { const r = parseRelationText(m[1]); if (r) out.push(r); }
   return out;
 }
 
