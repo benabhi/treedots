@@ -349,6 +349,8 @@ export async function insertTemplate(app, t, targetId) {
   }
   const kids = src.children(t.node);
   const trees = kids.length ? kids.map(k => src.cloneTree(k)) : [{ content: n.content, note: n.note, children: [] }];
+  const fix = (t) => { if (!t.checkbox && /^\[ ?\] /.test(t.content || '')) Object.assign(t, withCheckbox(t.content)); (t.children || []).forEach(fix); };
+  trees.forEach(fix);
   let first = null;
   out.op(() => {
     const parent = s.parentOf(targetId);
@@ -387,10 +389,16 @@ export async function openJournal(app, date = new Date()) {
 // ---------------- 7. Captura rápida ----------------
 
 /** Agrega un ítem al final de "Bandeja de entrada" (props: checkbox, etc.). */
+/** "[] texto" / "[ ] texto" → { content: 'texto', checkbox: true }; si no, { content }. Igual que al escribirlo en el editor. */
+export function withCheckbox(text) {
+  const m = /^\[ ?\] (.*)$/s.exec(text || '');
+  return m ? { content: m[1], checkbox: true, checked: false } : { content: text };
+}
+
 export async function addToInbox(app, text, props = {}) {
   const d = await docByTitle(app, tr('Bandeja de entrada'));
   const s = await storeOf(app, d.id);
-  const add = () => s.create(s.id, s.children(s.id).length, { content: text, ...props });
+  const add = () => s.create(s.id, s.children(s.id).length, { ...withCheckbox(text), ...props });
   if (app.store === s) app.outline.op(add); else { add(); await s.flush(); }
 }
 
@@ -403,7 +411,7 @@ export function quickCapture(app) {
     const d = await docByTitle(app, tr('Bandeja de entrada'));
     const s = await storeOf(app, d.id);
     const isOpen = app.store === s;
-    const add = () => text.split('\n').filter(l => l.trim()).forEach(l => s.create(s.id, s.children(s.id).length, { content: l.trim() }));
+    const add = () => text.split('\n').filter(l => l.trim()).forEach(l => s.create(s.id, s.children(s.id).length, withCheckbox(l.trim())));
     if (isOpen) app.outline.op(add); else { add(); await s.flush(); }
     m.close();
     toast(tr('Guardado en "Bandeja de entrada"'));
@@ -487,6 +495,7 @@ svg.icon, .node-time svg, .node-file svg, .node-embed-caption svg { width: 13px;
 .node-embed iframe { height: 480px; } .node-embed audio { width: 100%; max-width: 480px; }
 .foot { margin-top: 40px; font-size: 12px; color: #aaa; }
 .node-math { white-space: normal; } .node-math.is-display { display: block; text-align: center; margin: 4px 0; overflow-x: auto; } .node-math.is-display .katex-display { margin: 0; }
+.node-todo { display: inline-block; padding: 0 5px; border-radius: 3px; font-size: .72em; font-weight: 700; letter-spacing: .04em; color: var(--todo-c); border: 1px solid var(--todo-c); vertical-align: 1px; }
 .node-quote { margin: 2px 0; padding: 1px 0 1px 12px; border-left: 3px solid #d0d0d0; color: #555; font-style: italic; white-space: pre-wrap; }
 .node-bookdate { display: inline-block; padding: 0 6px; border-radius: 10px; background: #fef2c0; color: #6b5300; font-size: .88em; line-height: 1.35; white-space: nowrap; }
 a.node-link:not([href]) { color: inherit; cursor: default; } a.node-link:not([href]):hover { text-decoration: none; }
@@ -621,6 +630,7 @@ export async function buildExportHtml(app, docId = app.store && app.store.id, ro
   const data = new Map();
   await Promise.all([...ids].map(async id => data.set(id, await toDataUrl(api.imageUrl(id)))));
   const ctx = { imageUrl: (id) => data.get(id) || '' };
+  const tctx = { ...ctx, todo: true };
   const showChecked = app.settings.showChecked !== false;
   const inExport = new Set();
   const build = (pid) => {
@@ -634,7 +644,7 @@ export async function buildExportHtml(app, docId = app.store && app.store.id, ro
       const sub = build(id);
       const cls = ['it', n.mirror ? 'mirror' : '', sub ? 'has-kids' : '', sub && n.collapsed ? 'is-collapsed' : '', lvl ? 'h' + lvl : '', n.checked ? 'done' : '', n.color ? 'cl' + n.color : ''].filter(Boolean).join(' ');
       const cb = n.checkbox ? `<input type="checkbox" class="cb"${n.checked ? ' checked' : ''} disabled>` : '';
-      return `<li class="${cls}" data-id="${esc(id)}"><div class="row"><span class="tog" title="${tr('Colapsar / expandir')}"></span><a class="bul" href="#${esc(id)}" title="${tr('Entrar')}"></a>${cb}<div class="c">${render(text, ctx)}</div></div>${n.note ? `<div class="n">${render(n.note, ctx)}</div>` : ''}${sub}</li>`;
+      return `<li class="${cls}" data-id="${esc(id)}"><div class="row"><span class="tog" title="${tr('Colapsar / expandir')}"></span><a class="bul" href="#${esc(id)}" title="${tr('Entrar')}"></a>${cb}<div class="c">${render(text, tctx)}</div></div>${n.note ? `<div class="n">${render(n.note, ctx)}</div>` : ''}${sub}</li>`;
     }).join('') + '</ul>';
   };
   const root = rootId === s.id ? null : s.get(rootId);

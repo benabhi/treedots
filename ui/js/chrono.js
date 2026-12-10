@@ -81,7 +81,7 @@ export async function openChronology(app, at = null, { doc = '', tag = '' } = {}
     ...[...new Set(all.flatMap(e => e.tags))].sort().map(t => h('option', { value: t, text: t })));
   docSel.value = doc; tagSel.value = tag;
   const list = h('div', { class: 'Chrono-list' });
-  const ctx = app.outline ? app.outline.imageCtx() : {};
+  const ctx = { ...(app.outline ? app.outline.imageCtx() : {}), todo: true };
   const eras = eraList(app);
   const draw = () => {
     list.textContent = '';
@@ -105,7 +105,7 @@ export async function openChronology(app, at = null, { doc = '', tag = '' } = {}
       h('div', { class: 'Chrono-dot' }),
       h('div', { class: 'Chrono-body' },
         h('div', { class: 'Chrono-text', html: render(e.text, ctx) || '…' }),
-        e.note ? h('div', { class: 'TagPage-note', html: render(e.note.replace(BOOK_DATE, '$1'), ctx) }) : null,
+        e.note ? h('div', { class: 'TagPage-note', html: render(e.note.replace(BOOK_DATE, '$1'), { ...ctx, todo: false }) }) : null,
         h('small', { class: 'Chrono-doc', text: e.docTitle || tr('Sin título') }))));
     }
   };

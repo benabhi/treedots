@@ -692,7 +692,7 @@ impl Db {
             return Ok(vec![]);
         }
         let mut sql = String::from(
-            "SELECT n.doc_id, d.title, n.id, n.content, n.note, n.checkbox, n.checked, n.color, n.modified FROM nodes n JOIN docs d ON d.id = n.doc_id WHERE 1=1",
+            "SELECT n.doc_id, d.title, n.id, n.content, n.note, n.checkbox, n.checked, n.color, n.modified, n.mirror FROM nodes n JOIN docs d ON d.id = n.doc_id WHERE 1=1",
         );
         for i in 0..terms.len() {
             sql.push_str(&format!(
@@ -714,6 +714,7 @@ impl Db {
                     checked: r.get::<_, i64>(6)? != 0,
                     color: r.get(7)?,
                     modified: r.get(8)?,
+                    mirror: r.get(9)?,
                 })
             })
             .map_err(err)?;

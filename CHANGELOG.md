@@ -4,12 +4,25 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [1.6.0] - 2026-12-10
+
+### Agregado
+- Filtros de búsqueda nuevos: `TODO` / `IDEA` / `PENDIENTE` en mayúsculas y `parahacer` ("Para hacer"), `relaciones` y `rel:hijo` (también por el nombre al revés), `crono` y `crono:primera` (fechas de la cronología) y `citas` (enlaces a PDF o EPUB).
+- Página del tag: filtro "Para hacer" con los TODO, IDEA, PENDIENTE y tareas sin tildar que nombran ese tag.
+
+### Cambiado
+- Panel de Tareas: el filtro usa el mismo motor que el buscador. Entiende alias (`@melkor` encuentra `@Morgoth`) y filtros (`fecha:vencidas`, `color:rojo`, `doc:…`).
+- `[] ` al principio también pone checkbox en la captura rápida, en "+ Nueva tarea" y al insertar plantillas.
+- Panel de Tareas: un ítem con espejos aparece una sola vez.
+- Las palabras TODO, IDEA y PENDIENTE se ven con su color en la cronología, en la página del tag y en el HTML exportado o impreso.
+- Al tildar desde el panel de Tareas aparece "Deshacer" (sirve también para documentos cerrados).
+- El contador del ícono de Tareas se pone rojo si hay tareas vencidas.
+
 ## [1.5.0] - 2026-12-10
 
 ### Agregado
 - Panel **Tareas** (ícono ☑ o `Ctrl+Shift+K`) con todas las tareas y pendientes de todos los documentos. "Para hacer": ítems que empiezan con `TODO`, `IDEA` o `PENDIENTE` (la palabra se pinta; clic → "Listo" o "Convertir en tarea"; palabras y colores propios en Configuración → Tags). "Tareas": ítems con checkbox, con pestañas Pendientes / Con fecha / Hechas y las vencidas arriba. La nota del ítem se ve como descripción. Filtro por tag o palabras, "+ Nueva tarea" a la Bandeja de entrada y contador en el ícono.
 - `[] ` al principio de un ítem le pone checkbox.
-- Filtros de búsqueda nuevos: `TODO` / `IDEA` / `PENDIENTE` en mayúsculas y `parahacer` ("Para hacer"), `relaciones` y `rel:hijo` (también por el nombre al revés), `crono` y `crono:primera` (fechas de la cronología) y `citas` (enlaces a PDF o EPUB).
 - Enlazar una página entera del PDF (o un capítulo del EPUB) sin marcar texto: botón "Enlazar página" / "Enlazar capítulo" en la barra del lector o clic derecho sobre la página. Crea un ítem con el enlace, listo para escribir la nota, y aparece en Citas. Clic derecho → "Copiar enlace a la página" para pegarlo en cualquier lado.
 
 - Lectores: si dejás el cursor en un ítem vacío, la próxima cita o enlace a página se escribe en ese ítem. Así elegís de antemano dónde va.

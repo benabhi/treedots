@@ -189,7 +189,7 @@ Un tag es un **símbolo seguido de una letra**. Cada símbolo es un tipo, con su
 - **Otros nombres:** sus alias (ver [Alias](#7-alias-varios-nombres-para-lo-mismo)).
 - **Relaciones:** ver [Relaciones](#8-relaciones-entre-tags). "Ver como grafo" abre el grafo.
 - **Menciones**, agrupadas por documento, con el contexto (el ítem padre) y la página del libro si viene de una cita.
-- **Filtros:** "Todos", "Solo citas" (lo que viene de un PDF o EPUB) y "Solo mis notas".
+- **Filtros:** "Todos", "Solo citas" (lo que viene de un PDF o EPUB), "Solo mis notas" y, si hay, "Para hacer" (TODO, IDEA, PENDIENTE y tareas sin tildar que nombran el tag).
 - **Filtrar este documento:** cierra la página y filtra el documento abierto para mostrar solo los ítems con ese tag (lo mismo que `Alt+clic`). Para quitar el filtro, cerrá la barra de búsqueda o tocá `Esc`.
 - **Tags relacionados:** los que aparecen en los mismos ítems, con cuántas veces.
 
@@ -476,8 +476,13 @@ En el panel:
 - La **nota** del ítem (`Shift+Enter`) es la descripción; se ve debajo, en gris.
 - Clic en una fila va al ítem; el checkbox la tilda sin moverte.
 - Clic en una palabra (TODO, IDEA…) muestra solo esas; otro clic, todas.
-- **Filtrar**: escribí `@persona`, `#tema` o palabras para ver solo lo que las tiene.
+- **Filtrar**: escribí `@persona`, `#tema` o palabras para ver solo lo que las tiene. Entiende los alias (`@melkor` encuentra también `@Morgoth`) y los mismos filtros que el buscador: `fecha:vencidas`, `fecha:semana`, `color:rojo`, `doc:campaña`.
 - **+ Nueva tarea**: la escribís y `Enter`; va al documento "Bandeja de entrada" con checkbox.
+- Al tildar desde el panel aparece **Deshacer** por unos segundos (también si el documento está cerrado).
+- Un ítem con espejos aparece una sola vez.
+- El contador del ícono se pone **rojo** si hay tareas vencidas.
+- `[] ` al principio también funciona en la captura rápida, en "+ Nueva tarea" y en las plantillas.
+- En la **página de cada tag**, el filtro **Para hacer** muestra lo pendiente que lo nombra (por ejemplo, `PENDIENTE confirmar si @Varek…` en la página de @Varek).
 - El ícono muestra cuántas cosas quedan (Para hacer + tareas pendientes).
 
 ---

@@ -66,6 +66,9 @@ pub struct SearchHit {
     pub color: i64,
     #[serde(default)]
     pub modified: i64,
+    /// grupo de espejo ('' si no es espejo)
+    #[serde(default)]
+    pub mirror: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

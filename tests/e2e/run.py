@@ -912,6 +912,48 @@ async def tareas_y_para_hacer(t):
 
 
 @test
+async def tareas_cruces_con_otros_sistemas(t):
+    import datetime
+    ayer = (datetime.date.today() - datetime.timedelta(days=2)).isoformat()
+    data = simple_doc("PENDIENTE confirmar si @Varek sabe", "algo de @Melkor=Morgoth", "TODO hablar con @Morgoth",
+                      f"vence !({ayer})", "espejo uno", "espejo dos")
+    data["nodes"]["n3"]["checkbox"] = True
+    data["nodes"]["n4"].update(checkbox=True, mirror="g1")
+    data["nodes"]["n5"].update(content="espejo uno", checkbox=True, mirror="g1")
+    await t.open(data)
+    await t.ev("() => window.treedots.togglePane('tasks')")
+    await t.p.wait_for_selector(".Tasks-row"); await t.wait(150)
+    # espejo una sola vez
+    n = await t.ev("() => [...document.querySelectorAll('.Tasks-row .Tasks-text')].filter(e => e.textContent.includes('espejo uno')).length")
+    check(n == 1, f"espejo repetido: {n}")
+    # contador rojo con vencidas
+    check(await t.ev("() => document.querySelector('.Ribbon-badge').classList.contains('is-late')"), "contador sin rojo")
+    # filtro con alias: @melkor encuentra @Morgoth
+    await t.p.fill(".Tasks-input >> nth=0", "@melkor"); await t.wait(500)
+    rows = await t.ev("() => [...document.querySelectorAll('.Tasks-row .Tasks-text')].map(e => e.textContent).join('|')")
+    check("hablar con @Morgoth" in rows and "Varek" not in rows, f"alias en el filtro: {rows}")
+    # filtro con filtros del buscador
+    await t.p.fill(".Tasks-input >> nth=0", "fecha:vencidas"); await t.wait(500)
+    rows = await t.ev("() => [...document.querySelectorAll('.Tasks-row .Tasks-text')].map(e => e.textContent).join('|')")
+    check(rows.startswith("vence") and "espejo" not in rows, f"fecha:vencidas: {rows}")
+    await t.p.fill(".Tasks-input >> nth=0", ""); await t.wait(500)
+    # tildar desde el panel ofrece Deshacer
+    await t.ev("() => document.querySelector('.Tasks-check').click()"); await t.wait(300)
+    check(await t.ev("() => !!document.querySelector('.Toast-action')"), "falta Deshacer")
+    await t.ev("() => document.querySelector('.Toast-action').click()"); await t.wait(300)
+    check(not await t.ev("() => window.treedots.store.get('n3').checked"), "Deshacer no desmarcó")
+    # nueva tarea con "[] " → checkbox sin corchetes
+    await t.p.fill(".Tasks-input >> nth=1", "[] comprar dados"); await t.key("Enter"); await t.wait(400)
+    inbox = await t.ev("() => [...window.treedots.stores.values()].flatMap(s => [...s.nodes.values()]).filter(n => (n.content || '').includes('comprar dados')).map(n => n.content + ':' + n.checkbox)")
+    check(inbox == ["comprar dados:true"], f"[] en nueva tarea: {inbox}")
+    # página del tag: filtro Para hacer
+    await t.ev("() => window.treedots.openTagPage('@varek')")
+    await t.p.wait_for_selector(".TagPage-filter[data-f=todo]")
+    await t.p.click(".TagPage-filter[data-f=todo]"); await t.wait(100)
+    check(await t.ev("() => !!document.querySelector('.TagPage-item .node-todo')"), "la página del tag no muestra PENDIENTE")
+
+
+@test
 async def borrar_ultimo_documento_limpia_tags(t):
     await t.open(simple_doc("algo #ideas @persona"))
     await t.ev("() => window.treedots.togglePane('tags')")

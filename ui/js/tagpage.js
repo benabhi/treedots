@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { h, promptDialog, toast } from './ui.js';
 import { icons } from './icons.js';
-import { render, plain, extractTags, tagSymClass, tagTypeOf, tagSymbols } from './markup.js';
+import { render, plain, extractTags, tagSymClass, tagTypeOf, tagSymbols, todoPrefix, mdHeading } from './markup.js';
 import { citaLabel } from './reader.js';
 import { t as tr } from './i18n.js';
 import { relationsSection } from './relations.js';
@@ -131,6 +131,7 @@ export async function tagMentions(app, tag) {
     if (parent) extractTags(parent.content, tags);
     for (const t0 of new Set([...tags.keys()].map(x => canonTag(app, x)))) if (t0 !== names[0]) related.set(t0, (related.get(t0) || 0) + 1);
     return { doc: r.doc_id, docTitle: r.doc_title, node: r.node_id, content: r.content, note: r.note, cita,
+      todo: !!todoPrefix(mdHeading(r.content || '')[1]) || (r.checkbox && !r.checked),
       context: parent ? (IS_CITA.test(parent.content) ? citaLabel(parent.content) : plain(parent.content)) : '',
       pageLabel: link ? link[1] : '', pageHref: link ? link[2] : '' };
   });
@@ -176,10 +177,10 @@ export async function openTagPage(app, tag) {
     e.target.parentElement.querySelectorAll('.TagPage-filter').forEach(b => b.classList.toggle('is-active', b.dataset.f === key));
     draw();
   } });
-  const ctx = app.outline ? app.outline.imageCtx() : {};
+  const ctx = { ...(app.outline ? app.outline.imageCtx() : {}), todo: true };
   const draw = () => {
     list.textContent = '';
-    const vis = mentions.filter(m => filter === 'all' || (filter === 'citas' ? m.cita : !m.cita));
+    const vis = mentions.filter(m => filter === 'all' || (filter === 'todo' ? m.todo : filter === 'citas' ? m.cita : !m.cita));
     if (!vis.length) { list.append(h('div', { class: 'Page-empty', text: mentions.length ? tr('No hay menciones con este filtro.') : tr('Este tag ya no aparece en ningún ítem.') })); return; }
     let doc = null;
     for (const m of vis) {
@@ -209,6 +210,7 @@ export async function openTagPage(app, tag) {
     relBox,
     h('div', { class: 'TagPage-bar' },
       fbtn('all', tr('Todos ({0})', mentions.length)), fbtn('citas', tr('Solo citas ({0})', nCitas)), fbtn('notes', tr('Solo mis notas ({0})', mentions.length - nCitas)),
+      mentions.some(m => m.todo) ? fbtn('todo', tr('Para hacer ({0})', mentions.filter(m => m.todo).length)) : null,
       h('span', { class: 'FindBar-spacer' }),
       app.store ? h('button', { class: 'TagPage-filter', text: tr('Filtrar este documento'), onclick: () => { closePage(app); app.outline.openSearch(tag); } }) : null),
     list,

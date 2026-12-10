@@ -5,8 +5,10 @@
 import { api } from './api.js';
 import { h, toast } from './ui.js';
 import { t as tr, locale } from './i18n.js';
-import { plain, mdHeading, todoPrefix, getTodoWords } from './markup.js';
+import { plain, mdHeading, todoPrefix, getTodoWords, tagSymbols } from './markup.js';
 import { parseDateToken } from './dates.js';
+import { parseQuery, matches } from './search.js';
+import { tagNames } from './tagpage.js';
 import { addToInbox, storeOf } from './features.js';
 
 const DATE_RE = /(?<!!)!\(([^)]+)\)/g;
@@ -28,11 +30,14 @@ async function collect(app) {
   await Promise.all([...app.stores.values()].map(st => st.flush()));
   const hits = await api.search('', true).catch(() => []);
   const todos = [], tasks = [];
+  const mirrors = new Set();
   for (const r of hits) {
+    // un espejo aparece una sola vez (todas sus copias son el mismo ítem)
+    if (r.mirror) { if (mirrors.has(r.mirror)) continue; mirrors.add(r.mirror); }
     const [, body] = mdHeading(r.content || '');
     const t = todoPrefix(body);
     const date = firstDate(r.content);
-    const item = { doc: r.doc_id, docTitle: r.doc_title || tr('Sin título'), node: r.node_id, note: r.note || '', date, content: r.content || '' };
+    const item = { doc: r.doc_id, docTitle: r.doc_title || tr('Sin título'), node: r.node_id, note: r.note || '', date, content: r.content || '', hit: r };
     if (t) todos.push({ ...item, word: t.word, color: t.color, text: noDates(t.rest) });
     else if (r.checkbox) tasks.push({ ...item, done: !!r.checked, text: noDates(body) });
   }
@@ -54,18 +59,30 @@ export async function renderTasks(app) {
   const st = app.tasksState ||= { tab: 'todo', word: null, q: '' };
   const { todos, tasks } = await collect(app);
   if (app.settings.pane !== 'tasks' || !app.settings.paneOpen) return;
-  updateTaskBadge(app, todos.length + tasks.filter(t => !t.done).length);
+  updateTaskBadge(app, todos.length + tasks.filter(t => !t.done).length, lateCount(tasks));
   const today = day(new Date());
-  const words = st.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const match = (it) => !words.length || words.every(w => (it.content + '\n' + it.note).toLowerCase().includes(w));
+  // el filtro usa el mismo motor que el buscador: palabras, filtros (fecha:semana, color:rojo…) y alias de tags
+  const f = parseQuery(st.q);
+  if (!app.textAliases) await app.allTags().catch(() => {});
+  const syms = tagSymbols();
+  let variants = [f];
+  for (const w of f.words) if (syms.includes(w[0]) && tagNames(app, w).length > 1)
+    variants = variants.flatMap(v => tagNames(app, w).map(n => ({ ...v, words: v.words.map(x => x === w ? n.toLowerCase() : x) })));
+  const now = new Date();
+  const match = (it) => !st.q.trim() || variants.some(v => matches(it.hit, v, now));
 
   const go = (it) => app.goTo(it.doc, it.node);
   const toggle = async (it) => {
     const s = await storeOf(app, it.doc);
     if (!s || !s.get(it.node)) return;
-    const fn = () => s.update(it.node, { checked: !it.done });
-    if (app.store === s) app.outline.op(fn); else { fn(); await s.flush(); }
-    renderTasks(app);
+    const set = async (v) => {
+      const fn = () => s.update(it.node, { checked: v });
+      if (app.store === s) app.outline.op(fn); else { fn(); await s.flush(); }
+      renderTasks(app);
+    };
+    await set(!it.done);
+    // en un documento cerrado Ctrl+Z no llega: el aviso trae "Deshacer"
+    toast(it.done ? tr('Tarea desmarcada') : tr('Tarea hecha'), 4000, { run: () => set(it.done) });
   };
   const row = (it, kind) => {
     const pre = kind === 'todo'
@@ -91,7 +108,7 @@ export async function renderTasks(app) {
   };
 
   // filtro y tarea nueva
-  const filter = h('input', { class: 'Tasks-input', placeholder: tr('Filtrar: @persona, #tema, palabras…'), value: st.q });
+  const filter = h('input', { class: 'Tasks-input', placeholder: tr('Filtrar: @persona, #tema, fecha:semana…'), value: st.q });
   let ft;
   filter.addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(() => { st.q = filter.value; renderTasks(app).then(() => { const f = c.querySelector('.Tasks-input'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }); }, 200); });
   const add = h('input', { class: 'Tasks-input', placeholder: tr('+ Nueva tarea (va a Bandeja de entrada)') });
@@ -135,17 +152,21 @@ export async function renderTasks(app) {
 }
 
 /** Número de cosas por hacer en el ícono de la barra lateral. */
-export function updateTaskBadge(app, n) {
+const lateCount = (tasks) => { const t = day(new Date()); return tasks.filter(x => !x.done && x.date && x.date < t).length; };
+
+export function updateTaskBadge(app, n, late = 0) {
   const b = app.ribbonButtons && app.ribbonButtons.tasks;
   if (!b) return;
   let badge = b.querySelector('.Ribbon-badge');
   if (!n) { if (badge) badge.remove(); return; }
   if (!badge) { badge = h('span', { class: 'Ribbon-badge' }); b.append(badge); }
   badge.textContent = n > 99 ? '99+' : String(n);
+  badge.classList.toggle('is-late', late > 0);
+  badge.title = late ? tr('{0} vencidas', late) : '';
 }
 
 /** Cuenta sin dibujar el panel (al abrir la app o un documento). */
 export async function refreshTaskBadge(app) {
   const { todos, tasks } = await collect(app);
-  updateTaskBadge(app, todos.length + tasks.filter(t => !t.done).length);
+  updateTaskBadge(app, todos.length + tasks.filter(t => !t.done).length, lateCount(tasks));
 }

@@ -1455,3 +1455,4 @@ body.theme-dark .RelNode-sym { fill: color-mix(in srgb, var(--c) 70%, white); } 
 .Tasks-date { display: inline-block; margin-left: 6px; font-size: 11px; padding: 0 5px; border-radius: 3px; background: var(--item-active); color: var(--muted); }
 .Tasks-date.is-late { background: color-mix(in srgb, #c0392b 15%, transparent); color: #c0392b; }
 .Ribbon-badge { position: absolute; top: -2px; right: -3px; min-width: 14px; height: 14px; padding: 0 3px; box-sizing: border-box; border-radius: 7px; background: #e67e22; color: #fff; font-size: 9px; line-height: 14px; text-align: center; font-weight: 700; pointer-events: none; }
+.Ribbon-badge.is-late { background: #c0392b; }

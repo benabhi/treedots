@@ -106,7 +106,7 @@ const mockApi = {
     for (const d of db.docs) for (const n of Object.values(db.nodes)) {
       if (n.doc_id !== d.id) continue;
       const t = (n.content + '\n' + n.note).toLowerCase();
-      if (terms.every(x => t.includes(x))) out.push({ doc_id: d.id, doc_title: d.title, node_id: n.id, content: n.content, note: n.note, checkbox: !!n.checkbox, checked: !!n.checked, color: n.color || 0, modified: n.modified || 0 });
+      if (terms.every(x => t.includes(x))) out.push({ doc_id: d.id, doc_title: d.title, node_id: n.id, content: n.content, note: n.note, checkbox: !!n.checkbox, checked: !!n.checked, color: n.color || 0, modified: n.modified || 0, mirror: n.mirror || '' });
       if (out.length >= (all ? 20000 : 500)) return out;
     }
     return out;
