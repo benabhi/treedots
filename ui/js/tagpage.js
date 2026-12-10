@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { h, promptDialog, toast } from './ui.js';
 import { icons } from './icons.js';
-import { render, plain, extractTags } from './markup.js';
+import { render, plain, extractTags, tagSymClass, tagTypeOf, tagSymbols } from './markup.js';
 import { citaLabel } from './reader.js';
 import { t as tr } from './i18n.js';
 
@@ -75,7 +75,7 @@ export function tagNames(app, tag) {
 
 export function addAlias(app, tag, alias) {
   alias = alias.trim().toLowerCase();
-  if (!/^[#@][\p{L}\p{N}_][\p{L}\p{N}_\-.\/]*$/u.test(alias)) return tr('Un alias empieza con # o @, sin espacios.');
+  if (!new RegExp('^' + tagSymClass() + '[\\p{L}_][\\p{L}\\p{N}_\\-.\\/]*$', 'u').test(alias)) return tr('Un alias empieza con uno de estos símbolos: {0} (sin espacios).', [...tagSymbols()].join(' '));
   const c = canonTag(app, tag);
   if (alias === c) return tr('Ese es el mismo tag.');
   const al = { ...(app.settings.tagAliases || {}) };
@@ -182,7 +182,7 @@ export async function openTagPage(app, tag) {
   };
   const nCitas = mentions.filter(m => m.cita).length;
   const page = h('div', { class: 'Page TagPage', 'data-tag': tag },
-    pageHeader(app, person ? tr('Persona') : tr('Tema o lugar'), tag,
+    pageHeader(app, tagTypeOf(tag) ? tr(tagTypeOf(tag).name) : tr('Tag'), tag,
       h('div', { class: 'Page-sub', text: mentions.length === 1 ? tr('1 mención en 1 documento') : tr('{0} menciones en {1} documentos', mentions.length, docs.size) })),
     desc,
     aliasRow(app, tag),
@@ -204,7 +204,7 @@ function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<':
 function aliasRow(app, tag) {
   const names = tagNames(app, tag).slice(1);
   const add = h('button', { class: 'TagPage-addAlias', text: tr('+ Otro nombre'), title: tr('Por ejemplo @trancos para @aragorn: sus menciones se juntan acá'), onclick: async () => {
-    const v = await promptDialog(tr('Otro nombre para {0}', tag), tag[0], tag[0] === '@' ? '@trancos' : '#imladris');
+    const v = await promptDialog(tr('Otro nombre para {0}', tag), tag[0], tag[0] + (tag[0] === '@' ? 'trancos' : 'otro_nombre'));
     if (!v) return;
     const err = addAlias(app, tag, v);
     if (err) { toast(err); return; }

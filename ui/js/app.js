@@ -3,7 +3,7 @@ import { api, isTauri } from './api.js';
 import { icons } from './icons.js';
 import { DocStore, uid } from './store.js';
 import { Outline } from './outline.js';
-import { plain, extractTags, mdHeading, render, renderMath } from './markup.js';
+import { plain, extractTags, mdHeading, render, renderMath, setTagTypes, getTagTypes, tagSymbols, tagTypeOf, setTagNoteLookup, DEFAULT_TAG_TYPES, RESERVED_SYMS } from './markup.js';
 import { drawMermaidIn } from './mermaid.js';
 import { openPalette, runBackup, startAutoBackup, backupSettingsRows, toggleFocus, openJournal, quickCapture, exportHtml, printPdf, openWelcome, templateSettingsRows, useTemplate, removeTemplate, checkForUpdates, startUpdateChecks } from './features.js';
 import { openPdf, openPdfLink } from './pdf.js';
@@ -17,7 +17,7 @@ import { openEpubLink } from './epub.js';
 import { Scratch } from './scratch.js';
 import { ensureUnlocked, securityRows } from './security.js';
 import { parseQuery, hasFilters, baseQuery, matches, FILTER_HELP, FILTER_HELP_EN } from './search.js';
-import { h, showMenu, isMenuOpen, modal, confirmDialog, toast, tooltip, lightbox } from './ui.js';
+import { h, showMenu, isMenuOpen, modal, confirmDialog, promptDialog, toast, tooltip, lightbox } from './ui.js';
 import { t as tr, locale, lang, LANGS, setLang, translateDom } from './i18n.js';
 
 const isMac = navigator.platform.includes('Mac');
@@ -49,6 +49,8 @@ const FONT_LIST = [
   ['serif', 'Georgia', 'Georgia, ' + SERIF, 'Serif'],
 ];
 const FONTS = Object.fromEntries(FONT_LIST.map(([k, , css]) => [k, css]));
+// Nombres de los tipos de tag de fábrica (para que entren en las traducciones).
+const TAG_TYPE_NAMES = () => [tr('Personas'), tr('Temas'), tr('Lugares'), tr('Objetos y dinero'), tr('Grupos y facciones'), tr('Misterios y preguntas')];
 FONTS.source = SANS; // valor guardado por versiones anteriores
 
 class App {
@@ -116,8 +118,15 @@ class App {
 
   // ---------------- Apariencia ----------------
 
+  /** Tipos de tag (símbolo, nombre, color) y descripción al pasar el mouse. */
+  applyTagTypes() {
+    setTagTypes(this.settings.tagTypes);
+    setTagNoteLookup((k) => { const n = this.settings.tagNotes || {}; return n[canonTag(this, k)] || n[k] || ''; });
+  }
+
   applyAppearance() {
     const s = this.settings;
+    this.applyTagTypes();
     document.body.classList.toggle('theme-dark', s.theme === 'dark');
     document.body.classList.toggle('theme-light', s.theme !== 'dark');
     document.body.classList.toggle('has-threading', s.threading !== false);
@@ -538,7 +547,7 @@ class App {
       try {
         // un ítem con # y @ aparece en las dos búsquedas: contarlo una sola vez
         const seen = new Set();
-        for (const q of ['#', '@']) for (const r of await api.search(q)) {
+        for (const q of tagSymbols()) for (const r of await api.search(q)) {
           const key = r.doc_id + '/' + r.node_id;
           if (seen.has(key)) continue;
           seen.add(key);
@@ -570,19 +579,99 @@ class App {
       if (c !== t) also.set(c, [...(also.get(c) || []), t]);
     }
     const list = [...tags.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es'));
-    if (!list.length) { c.append(h('div', { class: 'PaneEmpty', text: tr('Todavía no hay tags. Escribí #algo o @alguien en un ítem.') })); return; }
-    // @personas por un lado, #temas y lugares por otro
-    for (const [title, pre] of [[tr('Personas'), '@'], [tr('Temas y lugares'), '#']]) {
-      const part = list.filter(([t]) => t[0] === pre);
+    if (!list.length) { c.append(h('div', { class: 'PaneEmpty', text: tr('Todavía no hay tags. Escribí @alguien, #tema o &lugar en un ítem (los tipos están en Configuración → Tags).') })); return; }
+    // una sección por tipo de tag, en el orden de Configuración → Tags
+    const notes = this.settings.tagNotes || {};
+    const closed = new Set(this.settings.tagGroupsClosed || []);
+    for (const tt of getTagTypes()) {
+      const part = list.filter(([t]) => t[0] === tt.sym);
       if (!part.length) continue;
-      c.append(h('div', { class: 'TagGroup', text: title }));
+      const isClosed = closed.has(tt.sym);
+      const head = h('div', { class: 'TagGroup' + (isClosed ? ' is-closed' : ''), role: 'button', tabindex: '0', 'aria-expanded': String(!isClosed), style: { '--tag-c': tt.color || '' } },
+        h('span', { class: 'TagGroup-arrow', html: icons.arrowDown }),
+        h('span', { class: 'TagGroup-sym', text: tt.sym }),
+        h('span', { class: 'TagGroup-name', text: tr(tt.name) }),
+        h('span', { class: 'TagGroup-count', text: part.length }));
+      head.addEventListener('click', () => {
+        const cl = new Set(this.settings.tagGroupsClosed || []);
+        if (cl.has(tt.sym)) cl.delete(tt.sym); else cl.add(tt.sym);
+        this.setSetting('tagGroupsClosed', [...cl]);
+        this.renderTags();
+      });
+      c.append(head);
+      if (isClosed) continue;
       for (const [t, n] of part) {
-        const row = h('div', { class: 'TagItem', 'data-tag': t, title: also.has(t) ? tr('También: {0}', also.get(t).join(', ')) : tr('Abrir la página del tag') },
-          h('span', {}, h('span', { text: t }), also.has(t) ? h('small', { class: 'TagItem-alias', text: ' = ' + also.get(t).join(', ') }) : null), h('span', { class: 'TagItem-count', text: n }));
+        const note = notes[t] || '';
+        const row = h('div', { class: 'TagItem' + (note ? ' has-note' : ''), 'data-tag': t, title: note || (also.has(t) ? tr('También: {0}', also.get(t).join(', ')) : tr('Abrir la página del tag')), style: { '--tag-c': tt.color || '' } },
+          h('span', { class: 'TagItem-main' },
+            h('span', { class: 'TagItem-name' }, h('span', { class: 'TagItem-tag', text: t }), also.has(t) ? h('small', { class: 'TagItem-alias', text: ' = ' + also.get(t).join(', ') }) : null),
+            note ? h('span', { class: 'TagItem-note', text: note.split('\n')[0] }) : null),
+          h('span', { class: 'TagItem-count', text: n }));
         row.addEventListener('click', () => this.openTagPage(t));
+        row.addEventListener('contextmenu', (e) => { e.preventDefault(); this.tagMenu(t, { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }); });
         c.append(row);
       }
     }
+  }
+
+  /** Menú de un tag (clic derecho en el texto o en el panel). */
+  tagMenu(tag, rect) {
+    const t = canonTag(this, tag);
+    showMenu([
+      { label: tr('Abrir la página del tag'), icon: 'tag', action: () => this.openTagPage(t) },
+      { label: (this.settings.tagNotes || {})[t] ? tr('Editar descripción…') : tr('Agregar descripción…'), icon: 'note', action: () => this.editTagNote(t) },
+      this.store ? { label: tr('Filtrar este documento'), icon: 'search', action: () => { closePage(this); this.outline.openSearch(t); } } : null,
+    ], rect);
+  }
+
+  async editTagNote(tag) {
+    const notes = { ...(this.settings.tagNotes || {}) };
+    const v = await promptDialog(tr('Descripción de {0}', tag), notes[tag] || '', tr('¿Qué o quién es? Se ve al pasar el mouse sobre el tag.'));
+    if (v === null || v === undefined) return;
+    if (v.trim()) notes[tag] = v.trim(); else delete notes[tag];
+    this.setSetting('tagNotes', notes);
+    this.applyTagTypes();
+    if (this.outline && this.store) this.outline.renderAll();
+    if (this.settings.paneOpen && this.settings.pane === 'tags') this.renderTags();
+  }
+
+  /** Configuración → Tags: un renglón por tipo (símbolo, nombre, color). */
+  tagTypeRows(row) {
+    const list = () => (this.settings.tagTypes && this.settings.tagTypes.length ? this.settings.tagTypes : DEFAULT_TAG_TYPES).map(t => ({ ...t }));
+    const save = (l) => {
+      this.setSetting('tagTypes', l);
+      this.applyTagTypes();
+      this.tagCache = null;
+      if (this.outline && this.store) this.outline.renderAll();
+      if (this.settings.paneOpen && this.settings.pane === 'tags') this.renderTags();
+    };
+    const rows = list().map((t, i) => {
+      const sym = h('input', { class: 'TagType-sym', value: t.sym, maxlength: '2', 'aria-label': tr('Símbolo'), spellcheck: 'false' });
+      const name = h('input', { class: 'TagType-name', value: tr(t.name), 'aria-label': tr('Nombre del tipo') });
+      const color = h('input', { class: 'TagType-color', type: 'color', value: t.color || '#7a7a7a', 'aria-label': tr('Color') });
+      const del = h('button', { class: 'Btn TagType-del', text: '×', title: tr('Quitar este tipo'), 'aria-label': tr('Quitar este tipo') });
+      sym.addEventListener('change', () => {
+        const v = [...sym.value.trim()].pop() || '';
+        const l = list();
+        if (!v || /[\p{L}\p{N}\s]/u.test(v) || RESERVED_SYMS.includes(v)) { toast(tr('Ese símbolo no sirve: usá uno como @ # & $ % ? + ^')); sym.value = l[i].sym; return; }
+        if (l.some((x, j) => j !== i && x.sym === v)) { toast(tr('Ese símbolo ya lo usa "{0}".', tr(l.find(x => x.sym === v).name))); sym.value = l[i].sym; return; }
+        l[i].sym = v; save(l);
+      });
+      name.addEventListener('change', () => { const l = list(); l[i].name = name.value.trim() || l[i].name; save(l); });
+      color.addEventListener('change', () => { const l = list(); l[i].color = color.value; save(l); });
+      del.addEventListener('click', () => { const l = list(); if (l.length <= 1) return; l.splice(i, 1); save(l); this.openSettingsAgain(); });
+      return row(h('span', { class: 'TagType' }, sym, name), h('span', { class: 'TagType-tools' }, color, del));
+    });
+    const add = h('button', { class: 'Btn', text: tr('+ Agregar tipo'), onclick: () => {
+      const l = list();
+      const free = [...'+^~!€£§°'].find(c => !RESERVED_SYMS.includes(c) && !l.some(x => x.sym === c));
+      if (!free) return;
+      l.push({ sym: free, name: tr('Nuevo tipo'), color: '#5a8fa8' });
+      save(l); this.openSettingsAgain();
+    } });
+    const reset = h('button', { class: 'Btn', text: tr('Volver a los de fábrica'), onclick: () => { save(null); this.setSetting('tagTypes', null); this.applyTagTypes(); this.openSettingsAgain(); } });
+    rows.push(row(tr('Tipos de tag'), h('span', { class: 'TagType-tools' }, add, reset), tr('Un tag es el símbolo seguido de una letra: @Gandalf, &Rivendel, $Anillo. "50%" o "$100" siguen siendo texto.')));
+    return rows;
   }
 
   openTagPage(tag) { return openTagPage(this, tag); }
@@ -1301,6 +1390,9 @@ class App {
       ]],
       ['shortcuts', tr('Atajos'), [
         ...shortcutRows(this, row, isMac),
+      ]],
+      ['tags', tr('Tags'), [
+        ...this.tagTypeRows(row),
       ]],
       ['books', tr('Cronología'), [
         row(tr('Eras de la cronología'), h('button', { class: 'Btn', text: this.settings.bookEras ? tr('Cambiar…') : tr('Definir…'), onclick: async () => { if (await editEras(this)) this.openSettingsAgain(); } }),

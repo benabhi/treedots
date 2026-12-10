@@ -8,7 +8,7 @@ export function esc(s) {
 }
 
 // Regex maestra: cada alternativa es un tipo de token. El orden define la prioridad.
-const TOKEN_SRC = [
+const TOKEN_PARTS = [
   /```([^\n`]*)\n?([\s\S]*?)```/.source,                         // 1,2 bloque de código
   /`([^`\n]+)`/.source,                                          // 3 código inline
   /\$\$([^$]+)\$\$/.source,                                      // 4 fórmula
@@ -21,11 +21,58 @@ const TOKEN_SRC = [
   /(?<![\w-])--(?=[^\s-])([^\n]*?[^\s-])--(?![\w-])/.source,     // 13 tachado (estilo Dynalist)
   /==(?=\S)([\s\S]*?\S)==/.source,                               // 14 resaltado
   /\b((?:https?:\/\/|www\.)[^\s<>()]*[^\s<>().,;:!?'"])/.source, // 15 URL suelta
-  /(^|[\s(\[,;])([#@][\p{L}\p{N}_][\p{L}\p{N}_\-.\/]*[\p{L}\p{N}_])/.source, // 16,17 tag (2+ chars)
-  /(^|[\s(\[,;])([#@][\p{L}\p{N}_])(?![\p{L}\p{N}_])/.source,    // 18,19 tag de 1 char
+  '@@TAG2@@', // 16,17 tag (2+ chars)
+  '@@TAG1@@', // 18,19 tag de 1 char
   /!!\(([^()\n]{1,40}\d[^()\n]{0,40})\)/.source,                   // 20 fecha del libro !!(T.E. 3018)
   /(?<![\\$\w])\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\d$])/.source,   // 21 fórmula en línea $x^2$ (no "$100 y $200")
-].join('|');
+];
+
+// ---------------- Tipos de tag (símbolo → tipo) ----------------
+
+/** Tipos de tag de fábrica. Se cambian en Configuración → Tags (setting tagTypes). */
+export const DEFAULT_TAG_TYPES = [
+  { sym: '@', name: 'Personas', color: '#3b7dd8' },
+  { sym: '#', name: 'Temas', color: '#7a7a7a' },
+  { sym: '&', name: 'Lugares', color: '#2e9a5b' },
+  { sym: '$', name: 'Objetos y dinero', color: '#c4880f' },
+  { sym: '%', name: 'Grupos y facciones', color: '#8e5bd0' },
+  { sym: '?', name: 'Misterios y preguntas', color: '#d0523f' },
+];
+/** Símbolos que no pueden ser de tag (ya significan otra cosa en el texto). */
+export const RESERVED_SYMS = '!*_~=`[]()>-/\\"\'<.,;:|{}';
+
+let tagTypes = DEFAULT_TAG_TYPES;
+let SYMS = '#@&$%?';
+const reEsc = (c) => c.replace(/[-\\\]^]/g, '\\$&');
+let TOKEN_SRC = '';
+let TAG_RE_SRC = '';
+function buildTokens() {
+  const cls = '[' + [...SYMS].map(reEsc).join('') + ']';
+  const tag2 = `(^|[\\s(\\[,;])(${cls}[\\p{L}_][\\p{L}\\p{N}_\\-.\\/]*[\\p{L}\\p{N}_])`;
+  const tag1 = `(^|[\\s(\\[,;])(${cls}[\\p{L}_])(?![\\p{L}\\p{N}_])`;
+  TOKEN_SRC = TOKEN_PARTS.map(p => p === '@@TAG2@@' ? tag2 : p === '@@TAG1@@' ? tag1 : p).join('|');
+  TAG_RE_SRC = `(^|[\\s(\\[,;])(${cls}[\\p{L}_][\\p{L}\\p{N}_\\-.\\/]*[\\p{L}\\p{N}_]|${cls}[\\p{L}_](?![\\p{L}\\p{N}_]))`;
+}
+buildTokens();
+
+/** Cambia los tipos de tag (lista de { sym, name, color }). */
+export function setTagTypes(list) {
+  const ok = (list && list.length ? list : DEFAULT_TAG_TYPES).filter(t => t && t.sym && [...t.sym].length === 1 && !/[\p{L}\p{N}\s]/u.test(t.sym) && !RESERVED_SYMS.includes(t.sym));
+  tagTypes = ok.length ? ok : DEFAULT_TAG_TYPES;
+  SYMS = tagTypes.map(t => t.sym).join('');
+  buildTokens();
+}
+export const getTagTypes = () => tagTypes;
+export const tagSymbols = () => SYMS;
+export const tagTypeOf = (tag) => tagTypes.find(t => t.sym === (tag || '')[0]) || null;
+/** Clase de caracteres con los símbolos de tag, para armar otras expresiones. */
+export const tagSymClass = () => '[' + [...SYMS].map(reEsc).join('') + ']';
+
+let tagNoteOf = () => '';
+/** Para mostrar la descripción del tag al pasar el mouse. */
+export function setTagNoteLookup(fn) { tagNoteOf = fn || (() => ''); }
+
+const MATH_AT = /\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\d$])/y;
 
 // ---------------- Fórmulas (KaTeX, en ui/vendor/katex) ----------------
 
@@ -192,7 +239,19 @@ function renderInline(text, ctx = {}, depth = 0) {
     } else if (m[17] !== undefined || m[19] !== undefined) {
       const pre = m[16] ?? m[18];
       const tag = m[17] ?? m[19];
-      html = esc(pre) + `<span class="node-tag" data-tag="${esc(tag.toLowerCase())}">${esc(tag)}</span>`;
+      // "$x$" es una fórmula, no el tag $x
+      if (tag[0] === '$') {
+        MATH_AT.lastIndex = start + pre.length;
+        const mm = MATH_AT.exec(text);
+        if (mm) {
+          out += esc(text.slice(last, start)) + esc(pre) + renderMath(mm[1], false);
+          last = MATH_AT.lastIndex; TOKEN.lastIndex = last; continue;
+        }
+      }
+      const tt = tagTypeOf(tag);
+      const key = tag.toLowerCase();
+      const note = tagNoteOf(key);
+      html = esc(pre) + `<span class="node-tag" data-tag="${esc(key)}"${tt && tt.color ? ` style="--tag-c:${esc(tt.color)}"` : ''}${note ? ` title="${esc(note.length > 300 ? note.slice(0, 300) + '…' : note)}"` : ''}>${esc(tag)}</span>`;
     } else if (m[20] !== undefined) {
       html = `<span class="node-bookdate" data-bd="${esc(m[20].trim())}" title="${esc(tr('Ver en la cronología'))}">⌛ ${esc(m[20].trim())}</span>`;
     } else if (m[21] !== undefined) {
@@ -214,7 +273,9 @@ export function mdHeading(text) {
 
 /** Extrae los tags de un texto. */
 export function extractTags(text, into) {
-  const re = /(^|[\s(\[,;])([#@][\p{L}\p{N}_][\p{L}\p{N}_\-.\/]*[\p{L}\p{N}_]|[#@][\p{L}\p{N}_](?![\p{L}\p{N}_]))/gu;
+  const re = new RegExp(TAG_RE_SRC, 'gu');
+  // las fórmulas $…$ y el código no tienen tags
+  text = (text || '').replace(/```[\s\S]*?```|`[^`\n]+`|\$\$[^$]+\$\$|(?<![\\$\w])\$[^\s$](?:[^$\n]*?[^\s$\\])?\$(?![\d$])/g, ' ');
   let m;
   while ((m = re.exec(text))) {
     const t = m[2].toLowerCase();

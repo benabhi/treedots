@@ -1,7 +1,7 @@
 // Editor del outline: dibuja el documento, maneja edición, teclado, zoom, selección y arrastre.
 import { api } from './api.js';
 import { icons } from './icons.js';
-import { render, mdHeading, plain, extractTags, esc, fileKind } from './markup.js';
+import { render, mdHeading, plain, extractTags, esc, fileKind, tagSymClass } from './markup.js';
 import { watchMermaid } from './mermaid.js';
 import { h, place, showMenu, closeMenus, toast, lightbox, modal, promptDialog } from './ui.js';
 import { openDatePicker, closeDatePicker, isDatePickerOpen } from './datepicker.js';
@@ -1494,7 +1494,7 @@ export class Outline {
       if (items.length) this.renderAutocomplete('template', items, 0); else this.closeAutocomplete();
     } else if ((m = /\[\[([^\]\n]*)$/.exec(before))) {
       this.showAutocomplete('link', m[1], start - m[0].length, start);
-    } else if ((m = /(^|[\s(\[,;])([#@][\p{L}\p{N}_\-.\/]*)$/u.exec(before))) {
+    } else if ((m = new RegExp('(^|[\\s(\\[,;])(' + tagSymClass() + '[\\p{L}\\p{N}_\\-.\\/]*)$', 'u').exec(before))) {
       this.showAutocomplete('tag', m[2], start - m[2].length, start);
     } else if (/(^|\s)!$/.test(before) && this.lastKey === '!') {
       this.closeAutocomplete();
@@ -1663,7 +1663,7 @@ export class Outline {
       const n = s.get(id);
       const t = (n.content + '\n' + n.note).toLowerCase();
       const ok = terms.every(term => {
-        if (/^[#@]/.test(term)) return new RegExp('(^|[\\s(\\[,;])' + term.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&') + '(?![\\p{L}\\p{N}_])', 'u').test(t);
+        if (new RegExp('^' + tagSymClass(), 'u').test(term)) return new RegExp('(^|[\\s(\\[,;])' + term.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&') + '(?![\\p{L}\\p{N}_])', 'u').test(t);
         return t.includes(term);
       });
       if (ok) {
@@ -1678,7 +1678,7 @@ export class Outline {
   }
 
   markHits(el) {
-    const terms = this.filter.toLowerCase().split(/\s+/).filter(t => t && !/^[#@]/.test(t));
+    const terms = this.filter.toLowerCase().split(/\s+/).filter(t => t && !new RegExp('^' + tagSymClass(), 'u').test(t));
     if (!terms.length) return;
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const nodes = [];
@@ -1938,6 +1938,12 @@ export class Outline {
 
     // Clic derecho sobre una imagen, un medio o un adjunto: sus opciones
     doc.addEventListener('contextmenu', (e) => {
+      const tagEl = e.target.closest('.node-tag');
+      if (tagEl && tagEl.dataset.tag && !tagEl.closest('[contenteditable="true"], [contenteditable="plaintext-only"]')) {
+        e.preventDefault();
+        this.app.tagMenu(tagEl.dataset.tag, { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0, height: 0 });
+        return;
+      }
       const el = e.target.closest('.node-image, .node-embed, .node-file');
       if (!el || el.closest('[contenteditable="true"], [contenteditable="plaintext-only"]')) return;
       e.preventDefault();
