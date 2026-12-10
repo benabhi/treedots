@@ -7,7 +7,7 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 ## [1.4.0] - sin publicar
 
 ### Agregado
-- Tipos de tag por símbolo: `@` Personas, `#` Temas, `&` Lugares, `$` Objetos y dinero, `%` Grupos y facciones, `?` Misterios y preguntas. Cada tipo tiene su color en el texto y su sección plegable en el panel. Se configuran en Configuración → Tags (símbolo, nombre, color; agregar, quitar y volver a los de fábrica). Un tag es el símbolo seguido de una letra: "50%", "$100" y `$x$` no cambian.
+- Tipos de tag por símbolo: `@` Personas, `#` Temas, `&` Lugares, `$` Objetos y dinero, `%` Grupos y facciones, `?` Misterios y preguntas. Cada tipo tiene su color en el texto y su sección plegable en el panel. Se configuran en Configuración → Tags (símbolo, nombre, color; agregar, quitar y volver a los por defecto). Un tag es el símbolo seguido de una letra: "50%", "$100" y `$x$` no cambian.
 - Descripción de los tags: clic derecho sobre un tag (en el texto o en el panel) → "Agregar descripción…". Se ve al pasar el mouse y debajo del nombre en el panel.
 - La barra de estado muestra el zoom de la ventana cuando no es 100%; clic para volver a 100%.
 
@@ -40,7 +40,7 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 - "+ nota" en la pestaña Citas del lector de PDF y EPUB: la nota queda como hijo del ítem de la cita y se ve debajo de ella.
 - Exportar las citas de un libro (las que se ven, con tus notas) a Markdown o HTML.
 - "Actualizar ahora" en el aviso de versión nueva (Windows): baja el instalador desde las Releases de GitHub, cierra la app y lo abre.
-- Atajos configurables en Configuración → Atajos, con aviso de choques y "↺" para volver al de fábrica.
+- Atajos configurables en Configuración → Atajos, con aviso de choques y "↺" para volver al por defecto.
 - Aviso al abrir la base si otra PC la tiene abierta (archivo `<base>.abierta` que se renueva cada minuto y se borra al cerrar).
 
 ### Cambiado

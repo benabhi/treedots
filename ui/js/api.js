@@ -93,6 +93,7 @@ const mockApi = {
   async pickFolder() { return null; },
   async openFolder() {},
   onQuickCapture(cb) { window.addEventListener('td-quick-capture', cb); },
+  async searchMany(query) { return this.search(query); },
   async search(query, all = false) {
     const db = mockDb(); const terms = query.toLowerCase().split(/\s+/).filter(Boolean); const out = [];
     if (!terms.length && !all) return out;
@@ -185,6 +186,7 @@ const tauriApi = {
   copyDatabase: () => invoke('copy_database'),
   openDatabase: (create) => invoke('open_database', { create }),
   nodeHistory: (nodeId) => invoke('node_history', { nodeId }),
+  searchMany: (query) => invoke('search_many', { query }),
   pdfAnnotations: (fileId) => invoke('pdf_annotations', { fileId }),
   savePdfAnnotation: (annotation) => invoke('save_pdf_annotation', { annotation }),
   deletePdfAnnotation: (id) => invoke('delete_pdf_annotation', { id }),

@@ -99,7 +99,7 @@
 - Cifrado opcional de toda la base con contraseña (SQLCipher), apagado por defecto. Si se olvida la contraseña, los datos no se pueden recuperar.
 
 **Atajos**
-- Las acciones generales (paneles, comandos, diario, cronología, anotador, foco, tema, buscar…) se pueden cambiar en Configuración → Atajos. Si elegís una combinación que ya usa otra cosa, avisa. "↺" vuelve al de fábrica.
+- Las acciones generales (paneles, comandos, diario, cronología, anotador, foco, tema, buscar…) se pueden cambiar en Configuración → Atajos. Si elegís una combinación que ya usa otra cosa, avisa. "↺" vuelve al por defecto.
 
 **Accesibilidad**
 - Todo con teclado: `F6` pasa entre la barra lateral, el panel, el documento y el panel derecho; en los paneles se usan las flechas, Enter, F2 y `Shift+F10`; `Shift+F10` abre el menú del ítem y los menús se recorren con flechas.

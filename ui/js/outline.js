@@ -240,6 +240,8 @@ export class Outline {
     this.initFormatBar();
     watchMermaid(this.docEl);
     watchAnnotations(this.docEl, this.app);
+    new MutationObserver((recs) => { if (recs.some(r => [...r.addedNodes].some(n => n.nodeType === 1 && !n.classList.contains('Backlinks')))) this.backlinksSoon(); })
+      .observe(this.docEl, { childList: true, subtree: true });
     window.addEventListener('resize', fitBottom);
     this.store = null;
     this.zoomId = null;
@@ -1547,11 +1549,15 @@ export class Outline {
             .map(r => ({ id: r.node_id, doc: r.doc_id, label: plain(r.content), sub: r.doc_title }));
         } catch { /* nada */ }
       }
-      items = [...local, ...remote].map(it => ({
+      // documentos primero: [[ enlaza también a un documento entero
+      const docs = this.app.docs.filter(d => d.kind === 'doc' && (!q || (d.title || '').toLowerCase().includes(q)))
+        .sort((a, b) => ((b.title || '').toLowerCase().startsWith(q) ? 1 : 0) - ((a.title || '').toLowerCase().startsWith(q) ? 1 : 0)).slice(0, 5)
+        .map(d => ({ label: '📄 ' + (d.title || tr('Sin título')), sub: tr('documento'), insert: `[${(d.title || tr('Sin título')).replace(/[\[\]]/g, '').slice(0, 120)}](treedots://doc/${d.id})` }));
+      items = [...docs, ...[...local, ...remote].map(it => ({
         label: it.label.length > 80 ? it.label.slice(0, 80) + '…' : it.label,
         sub: it.sub,
         insert: `[${it.label.replace(/[\[\]]/g, '').slice(0, 120)}](treedots://node/${it.id}?doc=${it.doc})`,
-      }));
+      }))];
     }
     if (!this.editing) return;
     // ¿sigue siendo válido el contexto?
@@ -2286,6 +2292,36 @@ export class Outline {
     if (media.tagName === 'IMG') media.addEventListener('load', place);
     if (media.tagName === 'VIDEO') media.addEventListener('loadedmetadata', place);
     this.preview = { chip, box };
+  }
+
+  backlinksSoon() {
+    clearTimeout(this.blTimer);
+    this.blTimer = setTimeout(() => this.drawBacklinks(), 200);
+  }
+
+  /** Contador "↩ n" al final de los ítems (y del título) que otros enlazan. Clic: quién los enlaza. */
+  async drawBacklinks() {
+    if (!this.store) return;
+    const map = await this.app.backlinks();
+    const seen = new Set();
+    for (const [id, from] of map) {
+      const node = this.docEl.querySelector(`.Node[data-id="${CSS.escape(id)}"]`);
+      const self = node && node.querySelector(':scope > .Node-self');
+      if (!self) continue;
+      seen.add(self);
+      let b = self.querySelector(':scope > .Backlinks');
+      const txt = '↩ ' + from.length;
+      if (!b) {
+        b = h('span', { class: 'Backlinks', role: 'button', tabindex: '-1' });
+        b.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
+        b.addEventListener('click', (e) => { e.stopPropagation(); this.app.showBacklinks(b.dataset.target); });
+        self.append(b);
+      }
+      if (b.textContent !== txt) b.textContent = txt;
+      b.dataset.target = id;
+      b.title = from.length === 1 ? tr('1 lugar enlaza acá. Clic: ver cuál') : tr('{0} lugares enlazan acá. Clic: ver cuáles', from.length);
+    }
+    this.docEl.querySelectorAll('.Backlinks').forEach(b => { if (!seen.has(b.parentElement)) b.remove(); });
   }
 
   /** Lista de lenguajes del bloque de código: se abre desde el chip, hacia adentro del bloque. */

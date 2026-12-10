@@ -49,7 +49,7 @@ const FONT_LIST = [
   ['serif', 'Georgia', 'Georgia, ' + SERIF, 'Serif'],
 ];
 const FONTS = Object.fromEntries(FONT_LIST.map(([k, , css]) => [k, css]));
-// Nombres de los tipos de tag de fábrica (para que entren en las traducciones).
+// Nombres de los tipos de tag por defecto (para que entren en las traducciones).
 const TAG_TYPE_NAMES = () => [tr('Personas'), tr('Temas'), tr('Lugares'), tr('Objetos y dinero'), tr('Grupos y facciones'), tr('Misterios y preguntas')];
 FONTS.source = SANS; // valor guardado por versiones anteriores
 
@@ -195,17 +195,26 @@ class App {
     };
     this.ribbonButtons = {};
     // sin logo: ya está en la barra de la ventana. La guía se crea sola en el primer inicio (y sigue en Comandos)
-    top.append(
-      btn('files', tr('Archivos (Ctrl+Shift+F)'), () => this.togglePane('files'), 'files'),
-      btn('star', tr('Marcadores (Ctrl+Shift+B)'), () => this.togglePane('bookmarks'), 'bookmarks'),
-      btn('tag', tr('Tags'), () => this.togglePane('tags'), 'tags'),
-      btn('headings', tr('Índice del documento (Ctrl+Shift+I)'), () => this.togglePane('index'), 'index'),
-      btn('template', tr('Plantillas'), () => this.togglePane('templates'), 'templates'),
-      btn('search', tr('Buscar en todos los documentos (Ctrl+Shift+O)'), () => this.itemFinder(''), null),
-      btn('journal', tr('Diario: hoy (Ctrl+Shift+J)'), () => openJournal(this), null),
-      btn('hourglass', tr('Cronología (Ctrl+Shift+T)'), () => openChronology(this), null),
-      btn('command', tr('Comandos (Ctrl+Shift+P)'), () => openPalette(this), null),
-    );
+    // Los de arriba se ordenan arrastrando y se ocultan con clic derecho (settings ribbonOrder / ribbonHidden).
+    this.ribbonDefs = [
+      ['files', 'files', tr('Archivos (Ctrl+Shift+F)'), () => this.togglePane('files'), 'files'],
+      ['bookmarks', 'star', tr('Marcadores (Ctrl+Shift+B)'), () => this.togglePane('bookmarks'), 'bookmarks'],
+      ['tags', 'tag', tr('Tags'), () => this.togglePane('tags'), 'tags'],
+      ['index', 'headings', tr('Índice del documento (Ctrl+Shift+I)'), () => this.togglePane('index'), 'index'],
+      ['templates', 'template', tr('Plantillas'), () => this.togglePane('templates'), 'templates'],
+      ['search', 'search', tr('Buscar en todos los documentos (Ctrl+Shift+O)'), () => this.itemFinder(''), null],
+      ['journal', 'journal', tr('Diario: hoy (Ctrl+Shift+J)'), () => openJournal(this), null],
+      ['chrono', 'hourglass', tr('Cronología (Ctrl+Shift+T)'), () => openChronology(this), null],
+      ['command', 'command', tr('Comandos (Ctrl+Shift+P)'), () => openPalette(this), null],
+    ];
+    this.ribbonTopEls = new Map(this.ribbonDefs.map(([id, icon, title, action, key]) => {
+      const b = btn(icon, title, action, key);
+      b.dataset.rib = id;
+      return [id, b];
+    }));
+    this.layoutRibbon();
+    this.ribbon.addEventListener('contextmenu', (e) => { e.preventDefault(); this.ribbonMenu(e); });
+    this.bindRibbonDrag(top);
     bottom.append(
       btn('help', tr('Atajos y formato (Ctrl+/)'), () => this.toggleHelp(), 'help'),
       btn('database', tr('Datos: exportar, importar, copia de seguridad'), (e, b) => this.dataMenu(b.getBoundingClientRect()), null),
@@ -213,6 +222,79 @@ class App {
       btn('gear', tr('Configuración (Ctrl+,)'), () => this.openSettings(), null),
     );
     this.updateRibbon();
+  }
+
+  /** Nombres para el menú de la barra lateral. */
+  ribbonLabel(id) {
+    return { files: tr('Documentos'), bookmarks: tr('Marcadores'), tags: tr('Tags'), index: tr('Índice'), templates: tr('Plantillas'), search: tr('Buscar en todo'),
+      journal: tr('Diario'), chrono: tr('Cronología'), command: tr('Comandos'), relations: tr('Relaciones') }[id] || id;
+  }
+
+  ribbonOrder() {
+    const ids = this.ribbonDefs.map(d => d[0]);
+    const saved = (this.settings.ribbonOrder || []).filter(id => ids.includes(id));
+    return [...saved, ...ids.filter(id => !saved.includes(id))];
+  }
+
+  /** Pone los íconos de arriba en el orden guardado, sin los ocultos. */
+  layoutRibbon() {
+    const top = this.ribbon.querySelector('.Ribbon-top');
+    const hidden = new Set(this.settings.ribbonHidden || []);
+    top.textContent = '';
+    for (const id of this.ribbonOrder()) if (!hidden.has(id)) top.append(this.ribbonTopEls.get(id));
+  }
+
+  ribbonMenu(e) {
+    const hidden = new Set(this.settings.ribbonHidden || []);
+    const items = this.ribbonOrder().map(id => ({ label: this.ribbonLabel(id), icon: hidden.has(id) ? null : 'check', action: () => {
+      hidden.has(id) ? hidden.delete(id) : hidden.add(id);
+      this.setSetting('ribbonHidden', [...hidden]);
+      this.layoutRibbon();
+    } }));
+    items.push('-', { label: tr('Orden por defecto'), action: () => { this.setSetting('ribbonOrder', null); this.setSetting('ribbonHidden', null); this.layoutRibbon(); } });
+    showMenu(items, { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0, height: 0 });
+  }
+
+  /** Arrastrar un ícono de arriba para cambiarlo de lugar. */
+  bindRibbonDrag(top) {
+    let drag = null;
+    const line = h('div', { class: 'RibbonDrop' });
+    top.addEventListener('mousedown', (e) => {
+      const b = e.target.closest('.RibbonButton');
+      if (!b || e.button !== 0) return;
+      drag = { b, y: e.clientY, on: false };
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!drag) return;
+      if (!drag.on) {
+        if (Math.abs(e.clientY - drag.y) < 5) return;
+        drag.on = true;
+        drag.b.classList.add('is-dragging');
+        document.body.classList.add('is-ribbonDrag');
+      }
+      const btns = [...top.querySelectorAll('.RibbonButton')].filter(x => x !== drag.b);
+      let before = null;
+      for (const x of btns) { const r = x.getBoundingClientRect(); if (e.clientY < r.top + r.height / 2) { before = x; break; } }
+      drag.before = before;
+      if (before) top.insertBefore(line, before); else top.append(line);
+    });
+    window.addEventListener('mouseup', () => {
+      if (!drag) return;
+      const d = drag; drag = null;
+      line.remove();
+      if (!d.on) return;
+      d.b.classList.remove('is-dragging');
+      document.body.classList.remove('is-ribbonDrag');
+      // que el clic de soltar no active el botón
+      const stop = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      d.b.addEventListener('click', stop, { capture: true, once: true });
+      setTimeout(() => d.b.removeEventListener('click', stop, { capture: true }), 50);
+      const order = this.ribbonOrder().filter(id => id !== d.b.dataset.rib);
+      const at = d.before ? order.indexOf(d.before.dataset.rib) : order.length;
+      order.splice(at < 0 ? order.length : at, 0, d.b.dataset.rib);
+      this.setSetting('ribbonOrder', order);
+      this.layoutRibbon();
+    });
   }
 
   updateRibbon() {
@@ -551,13 +633,40 @@ class App {
     if (this.settings.paneOpen && this.settings.pane === 'bookmarks') this.renderBookmarks();
   }
 
+  /** Enlaces entrantes: id del ítem (o del documento) → lugares que lo enlazan. */
+  async backlinks() {
+    const LINK = /treedots:\/\/(node|doc)\/([^?#\s)\]]+)/g;
+    const add = (map, text, from) => {
+      if (!text || !text.includes('treedots://')) return;
+      for (const m of text.matchAll(LINK)) {
+        const k = m[2];
+        if (k === from.node) continue;
+        const arr = map.get(k) || [];
+        if (!arr.some(x => x.node === from.node)) arr.push(from);
+        map.set(k, arr);
+      }
+    };
+    if (!this.linkCache || Date.now() - this.linkCache.time > 60000) {
+      const rows = await api.searchMany('treedots://').catch(() => []);
+      this.linkCache = { time: Date.now(), rows };
+    }
+    const cur = this.store && this.docs.some(d => d.id === this.store.id) ? this.store : null;
+    const map = new Map();
+    for (const r of this.linkCache.rows) {
+      if (cur && r.doc_id === cur.id) continue; // el documento abierto se toma de lo que hay en pantalla
+      add(map, r.content, { doc: r.doc_id, node: r.node_id }); add(map, r.note, { doc: r.doc_id, node: r.node_id });
+    }
+    if (cur) for (const id of cur.walk(cur.id)) { const n = cur.get(id); if (n) { add(map, n.content, { doc: cur.id, node: id }); add(map, n.note, { doc: cur.id, node: id }); } }
+    return map;
+  }
+
   async allTags(force = false) {
     if (!this.tagCache || force || Date.now() - this.tagCache.time > 30000) {
       const map = new Map();
       try {
         // un ítem con # y @ aparece en las dos búsquedas: contarlo una sola vez
         const seen = new Set();
-        for (const q of tagSymbols()) for (const r of await api.search(q)) {
+        for (const q of tagSymbols()) for (const r of await api.searchMany(q)) {
           const key = r.doc_id + '/' + r.node_id;
           if (seen.has(key)) continue;
           seen.add(key);
@@ -679,7 +788,7 @@ class App {
       l.push({ sym: free, name: tr('Nuevo tipo'), color: '#5a8fa8' });
       save(l); this.openSettingsAgain();
     } });
-    const reset = h('button', { class: 'Btn', text: tr('Volver a los de fábrica'), onclick: () => { save(null); this.setSetting('tagTypes', null); this.applyTagTypes(); this.openSettingsAgain(); } });
+    const reset = h('button', { class: 'Btn', text: tr('Volver a los por defecto'), onclick: () => { save(null); this.setSetting('tagTypes', null); this.applyTagTypes(); this.openSettingsAgain(); } });
     rows.push(row(tr('Tipos de tag'), h('span', { class: 'TagType-tools' }, add, reset), tr('Un tag es el símbolo seguido de una letra: @Gandalf, &Rivendel, $Anillo. "50%" o "$100" siguen siendo texto.')));
     return rows;
   }
@@ -966,7 +1075,7 @@ class App {
     const txt = { saved: tr('Guardado'), pending: tr('Guardando…'), saving: tr('Guardando…'), error: tr('Error al guardar: ') + (err || '') }[s] || '';
     this.statusSaved.textContent = txt;
     this.statusSaved.style.color = s === 'error' ? '#c0392b' : '';
-    if (s === 'saved') this.tagCache = null;
+    if (s === 'saved') { this.tagCache = null; this.linkCache = null; this.outline && this.outline.backlinksSoon(); }
   }
 
   updateStatsSoon() {
@@ -1132,6 +1241,11 @@ class App {
     });
     run();
     setTimeout(() => { input.focus(); input.select(); }, 0);
+  }
+
+  showBacklinks(id) {
+    const isDoc = this.docs.some(d => d.id === id);
+    this.itemFinder(`treedots://${isDoc ? 'doc' : 'node'}/${id}`, { title: isDoc ? tr('Referencias a este documento') : tr('Referencias a este ítem') });
   }
 
   showReferences(docId, nodeId) {

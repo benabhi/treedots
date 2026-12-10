@@ -29,7 +29,7 @@ const TOKEN_PARTS = [
 
 // ---------------- Tipos de tag (símbolo → tipo) ----------------
 
-/** Tipos de tag de fábrica. Se cambian en Configuración → Tags (setting tagTypes). */
+/** Tipos de tag por defecto. Se cambian en Configuración → Tags (setting tagTypes). */
 export const DEFAULT_TAG_TYPES = [
   { sym: '@', name: 'Personas', color: '#3b7dd8' },
   { sym: '#', name: 'Temas', color: '#7a7a7a' },
@@ -219,7 +219,7 @@ function renderInline(text, ctx = {}, depth = 0) {
       const url = m[8];
       if (url.startsWith('tdimg:')) { html = renderAttachment(m[7], url); out += esc(text.slice(last, start)) + html; last = start + m[0].length; continue; }
       const internal = url.startsWith('treedots://');
-      html = `<a class="node-link${internal ? ' is-internal' : ''}" data-href="${esc(url)}">${depth < 3 ? render(internal ? m[7].replace(/^#{1,3}\s+/, '') : m[7], ctx, depth + 1) : esc(m[7])}</a>`;
+      html = `<a class="node-link${internal ? ' is-internal' : ''}${url.startsWith('treedots://doc/') ? ' is-doclink' : ''}" data-href="${esc(url)}">${depth < 3 ? render(internal ? m[7].replace(/^#{1,3}\s+/, '') : m[7], ctx, depth + 1) : esc(m[7])}</a>`;
     } else if (m[9] !== undefined) {
       const d = parseDateToken(m[9]);
       html = `<span class="node-time" data-date="${esc(m[9])}">${icons.calendar}${esc(d ? formatDate(d) : m[9])}</span>`;

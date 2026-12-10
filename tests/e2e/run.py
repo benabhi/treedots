@@ -393,6 +393,34 @@ async def bloque_de_codigo_lenguaje_y_salir(t):
 
 
 @test
+async def enlace_a_documento_y_enlaces_entrantes(t):
+    data = simple_doc("La profecía del faro", "ver [faro](treedots://node/n0?doc=d1)", "base")
+    data["docs"].append(doc("d2", "Sesión 3", 2))
+    data["nodes"]["x0"] = node("x0", "d2", "d2", 1, "otra vez [profecía](treedots://node/n0?doc=d1)")
+    await t.open(data)
+    await t.p.wait_for_selector('.Node[data-id="n0"] > .Node-self > .Backlinks', timeout=3000)
+    check(await t.ev("() => document.querySelector('.Node[data-id=\"n0\"] > .Node-self > .Backlinks').textContent") == "↩ 2", "contador de enlaces entrantes")
+    # [[ ofrece documentos
+    await t.edit("base")
+    await t.key("End")
+    await t.type(" [[Sesi")
+    await t.p.wait_for_selector(".Autocomplete-item", timeout=3000)
+    first = await t.ev("() => document.querySelector('.Autocomplete-item').textContent")
+    check(first.startswith("📄 Sesión 3"), f"primer resultado: {first}")
+    await t.key("Enter")
+    await t.exit()
+    s = await t.store()
+    check("(treedots://doc/d2)" in s[2]["content"], f"enlace al documento: {s[2]['content']}")
+    check(await t.ev("() => !!document.querySelector('.Node[data-id=\"n2\"] .node-link.is-doclink')"), "sin ícono de documento")
+    # el documento enlazado muestra su contador en el título
+    await t.ev("() => window.treedots.openDoc('d2')")
+    await t.p.wait_for_selector('.Node.is-title > .Node-self > .Backlinks', timeout=4000)
+    await t.p.click('.Node.is-title > .Node-self > .Backlinks')
+    await t.p.wait_for_selector(".Finder-item", timeout=3000)
+    check(await t.ev("() => document.querySelectorAll('.Finder-item').length") == 1, "lista de quién enlaza al documento")
+
+
+@test
 async def editor_de_codigo(t):
     await t.open(simple_doc("base"))
     await t.edit("base")
@@ -543,6 +571,34 @@ async def tipos_de_tag_por_simbolo(t):
     await t.wait(100)
     tags = await t.ev("() => [...document.querySelectorAll('.Node[data-id=\"n1\"] .node-tag')].map(e => e.dataset.tag)")
     check(tags == ["+bola_de_fuego"], f"tipo nuevo: {tags}")
+
+
+@test
+async def barra_lateral_ordenar_y_ocultar(t):
+    await t.open(simple_doc("uno"))
+    order = "() => [...document.querySelectorAll('.Ribbon-top .RibbonButton')].map(b => b.dataset.rib)"
+    first = await t.ev(order)
+    check(first[:3] == ["files", "bookmarks", "tags"], f"orden inicial: {first}")
+    # arrastrar Tags arriba de todo
+    tb = await t.p.locator('.RibbonButton[data-rib="tags"]').bounding_box()
+    fb = await t.p.locator('.RibbonButton[data-rib="files"]').bounding_box()
+    await t.p.mouse.move(tb["x"] + tb["width"] / 2, tb["y"] + tb["height"] / 2)
+    await t.p.mouse.down()
+    await t.p.mouse.move(fb["x"] + fb["width"] / 2, fb["y"] + 10, steps=6)
+    await t.p.mouse.move(fb["x"] + fb["width"] / 2, fb["y"] + 3, steps=2)
+    await t.p.mouse.up()
+    await t.wait(100)
+    now = await t.ev(order)
+    check(now[:3] == ["tags", "files", "bookmarks"], f"después de arrastrar: {now}")
+    # ocultar Índice con clic derecho
+    await t.p.click(".Ribbon", button="right", position={"x": 10, "y": 400})
+    await t.p.click(".Menu-item:has-text('Índice')")
+    await t.wait(100)
+    check("index" not in await t.ev(order), "no se ocultó el Índice")
+    await t.p.click(".Ribbon", button="right", position={"x": 10, "y": 400})
+    await t.p.click(".Menu-item:has-text('Orden por defecto')")
+    await t.wait(100)
+    check(await t.ev(order) == first, "no volvió al orden de fábrica")
 
 
 @test

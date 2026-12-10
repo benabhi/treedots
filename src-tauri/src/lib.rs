@@ -127,6 +127,12 @@ fn search(state: State<'_, AppState>, query: String, all: Option<bool>) -> CmdRe
     lock(&state).search_with(&query, if all { 20000 } else { 500 }, all)
 }
 
+/// Como `search` pero sin el tope de 500: para índices (tags, enlaces) en bases grandes.
+#[tauri::command]
+fn search_many(state: State<'_, AppState>, query: String) -> CmdResult<Vec<SearchHit>> {
+    lock(&state).search_with(&query, 50000, false)
+}
+
 #[tauri::command]
 fn get_settings(state: State<'_, AppState>) -> CmdResult<Vec<(String, String)>> {
     lock(&state).settings()
@@ -764,6 +770,7 @@ pub fn run() {
             save_nodes,
             mirror_places,
             search,
+            search_many,
             get_settings,
             set_setting,
             save_image,
