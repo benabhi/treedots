@@ -23,7 +23,7 @@ const TOKEN_PARTS = [
   /\b((?:https?:\/\/|www\.)[^\s<>()]*[^\s<>().,;:!?'"])/.source, // 15 URL suelta
   '@@TAG2@@', // 16,17 tag (2+ chars)
   '@@TAG1@@', // 18,19 tag de 1 char
-  /!!\(([^()\n]{1,40}\d[^()\n]{0,40})\)/.source,                   // 20 fecha del libro !!(T.E. 3018)
+  /!!\(([^()\n]{0,40}[0-9A-Za-zÀ-ÿ][^()\n]{0,40})\)/.source,           // 20 fecha de la cronología !!(T.E. 3018), !!(Primera Edad)
   /(?<![\\$\w])\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\d$])/.source,   // 21 fórmula en línea $x^2$ (no "$100 y $200")
   '@@REL@@', // 22 relación [%Airu creados por @Eru]
 ];
@@ -409,7 +409,7 @@ export function plain(text) {
     .replace(/```[^\n`]*\n?([\s\S]*?)```/g, '$1')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/!!\(([^()\n]*\d[^()\n]*)\)/g, '$1')
+    .replace(/!!\(([^()\n]*[0-9A-Za-zÀ-ÿ][^()\n]*)\)/g, '$1')
     .replace(/\*\*|__|~~|==|`/g, '')
     .replace(/!\((\d{4}-\d{2}-\d{2}[^)]*)\)/g, (_, d) => { const p = parseDateToken(d); return p ? formatDate(p) : d; });
 }

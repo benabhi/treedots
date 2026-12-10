@@ -906,6 +906,7 @@ async def cronologia(t):
     data = simple_doc("Bilbo cumple 111 !!(T.E. 3001) #comarca", "Caída de Sauron !!(T.E. 3019-03-25)", "Forja de los anillos !!(S.E. 1600)", "Concilio !!(T.E. 3018-10-25) @elrond", title="Tolkien")
     data["docs"].append(doc("d2", "Silmarillion"))
     data["nodes"]["x0"] = node("x0", "d2", "d2", 1, "Despertar de los elfos !!(E.A. 1050)")
+    data["nodes"]["x1"] = node("x1", "d2", "d2", 2, "Comienza la edad !!(S.E.)")
     data["settings"] = {"bookEras": "E.A., S.E., T.E., C.E."}
     await t.open(data)
     chip = await t.ev("() => document.querySelector('.Node[data-id=\"n1\"] .node-bookdate').textContent")
@@ -913,10 +914,10 @@ async def cronologia(t):
     await t.key("Control+Shift+t")
     await t.p.wait_for_selector(".Chrono", timeout=3000)
     rows = await t.ev("() => [...document.querySelectorAll('.Chrono-era, .Chrono-date')].map(e => e.textContent)")
-    check(rows == ["E.A.", "E.A. 1050", "S.E.", "S.E. 1600", "T.E.", "T.E. 3001", "T.E. 3018-10-25", "T.E. 3019-03-25"], f"orden: {rows}")
+    check(rows == ["E.A.", "E.A. 1050", "S.E.", "S.E.", "S.E. 1600", "T.E.", "T.E. 3001", "T.E. 3018-10-25", "T.E. 3019-03-25"], f"orden: {rows}")
     # filtros por documento y por tag
     await t.p.select_option(".Chrono-sel >> nth=0", "d2")
-    check(await t.ev("() => document.querySelectorAll('.Chrono-item').length") == 1, "filtro por documento")
+    check(await t.ev("() => document.querySelectorAll('.Chrono-item').length") == 2, "filtro por documento")
     await t.p.select_option(".Chrono-sel >> nth=0", "")
     await t.p.select_option(".Chrono-sel >> nth=1", "@elrond")
     check(await t.ev("() => [...document.querySelectorAll('.Chrono-date')].map(e => e.textContent)") == ["T.E. 3018-10-25"], "filtro por tag")
@@ -943,8 +944,8 @@ async def cronologia(t):
     err = await t.ev("async () => { try { await window.treedots.openChronology(); return ''; } catch (e) { return String(e.stack); } }")
     check(not err, err)
     rows = await t.ev("() => [...document.querySelectorAll('.Chrono-date')].map(e => e.textContent)")
-    check(len(rows) == 5, f"sin eras: {rows}")
-    check(rows[0] == "E.A. 1050" and rows[1] == "S.E. 1697" and rows[-1] == "T.E. 3019-03-25" and not await t.ev("() => document.querySelector('.Chrono-era')"), f"sin eras: {rows}")
+    check(len(rows) == 6, f"sin eras: {rows}")
+    check(rows[0] == "S.E." and rows[1] == "E.A. 1050" and rows[2] == "S.E. 1697" and rows[-1] == "T.E. 3019-03-25" and not await t.ev("() => document.querySelector('.Chrono-era')"), f"sin eras: {rows}")
 
 
 @test

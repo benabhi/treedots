@@ -6,7 +6,7 @@ import { render, extractTags } from './markup.js';
 import { showPage, pageHeader, canonTag } from './tagpage.js';
 import { t as tr } from './i18n.js';
 
-export const BOOK_DATE = /!!\(([^()\n]*\d[^()\n]*)\)/g;
+export const BOOK_DATE = /!!\(([^()\n]*[0-9A-Za-zÀ-ÿ][^()\n]*)\)/g;
 
 /** Eras configuradas, en orden (setting bookEras: "E.A., S.E., T.E., C.E."). */
 export function eraList(app) {
@@ -18,7 +18,8 @@ const normEra = (s) => s.toLowerCase().replace(/[\s.]/g, '');
 /** Separa "T.E. 3018-03-25" en { era: 'T.E.', year: 3018, rest: [3, 25] }. */
 export function parseBookDate(s) {
   const m = /^(.*?)(-?\d+)(.*)$/.exec(s.trim());
-  if (!m) return null;
+  // solo una era o un período: "Primera Edad" va al principio de esa era
+  if (!m) return s.trim() ? { era: s.trim(), year: null, rest: [] } : null;
   let era = m[1].trim(), rest = m[3];
   // la era también puede ir al final: "3018 T.E."
   const tail = /^\s*([^\d\-/.:\s][^\d]*)$/.exec(rest);
@@ -37,7 +38,8 @@ export function dateKey(app, d) {
   const back = isBackward(d.era);
   // sin eras configuradas, "a.C." igual va antes que cualquier año normal
   const slot = eras.length ? (i >= 0 ? i : (d.era && !back ? eras.length : -1)) : 0;
-  return [slot, back ? -d.year : d.year, ...(back ? d.rest.map(x => -x) : d.rest)];
+  const year = d.year == null ? -Infinity : (back ? -d.year : d.year);
+  return [slot, year, ...(back ? d.rest.map(x => -x) : d.rest)];
 }
 
 function cmp(a, b) {

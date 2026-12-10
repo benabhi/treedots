@@ -331,6 +331,7 @@ Se abre con el ícono de relaciones de la barra lateral, desde la página de un 
 
 ### Fechas de la cronología (historia, libros, campañas)
 - `!!(1810)`, `!!(2024-03-15)`, `!!(300 a.C.)` o `!!(T.E. 3018)` se ven como un chip ⌛.
+- También vale una era o un período sin número: `!!(Primera Edad)`. Va al principio de esa era, antes que sus años (si definiste las eras en la configuración). Sin eras configuradas, las fechas sin número van primero.
 - También desde el menú del bullet → "Fecha en la cronología…".
 - **Cronología** (`Ctrl+Shift+T`, el reloj de arena, o clic en un chip): todas las fechas de todos los documentos en una línea de tiempo, con filtros por documento y por tag.
 - Los años antes de Cristo (`a.C.`, `BC`, `v. Chr.`, `av. J.-C.`) cuentan hacia atrás.
