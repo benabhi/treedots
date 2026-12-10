@@ -6,6 +6,7 @@ import { icons } from './icons.js';
 import { render, plain, extractTags, tagSymClass, tagTypeOf, tagSymbols } from './markup.js';
 import { citaLabel } from './reader.js';
 import { t as tr } from './i18n.js';
+import { relationsSection } from './relations.js';
 
 /** Muestra `el` en el área principal (oculta el documento). */
 export function showPage(app, el) {
@@ -102,7 +103,7 @@ export async function tagMentions(app, tag) {
   const seen = new Set();
   const hits = [];
   for (const nm of names) {
-    for (const r of await api.search(nm)) {
+    for (const r of await api.searchMany(nm)) {
       const k = r.doc_id + '/' + r.node_id;
       if (seen.has(k)) continue;
       const m = new Map(); extractTags(r.content, m); extractTags(r.note, m);
@@ -181,11 +182,14 @@ export async function openTagPage(app, tag) {
     }
   };
   const nCitas = mentions.filter(m => m.cita).length;
+  const relBox = h('div', { class: 'TagPage-relBox' });
+  relationsSection(app, tag, (t) => openTagPage(app, t)).then(sec => { if (sec) relBox.append(sec); }).catch(e => console.error(e));
   const page = h('div', { class: 'Page TagPage', 'data-tag': tag },
     pageHeader(app, tagTypeOf(tag) ? tr(tagTypeOf(tag).name) : tr('Tag'), tag,
-      h('div', { class: 'Page-sub', text: mentions.length === 1 ? tr('1 mención en 1 documento') : tr('{0} menciones en {1} documentos', mentions.length, docs.size) })),
+      h('div', { class: 'Page-sub', text: mentions.length === 1 ? tr('1 mención en 1 documento') : docs.size === 1 ? tr('{0} menciones en 1 documento', mentions.length) : tr('{0} menciones en {1} documentos', mentions.length, docs.size) })),
     desc,
     aliasRow(app, tag),
+    relBox,
     h('div', { class: 'TagPage-bar' },
       fbtn('all', tr('Todos ({0})', mentions.length)), fbtn('citas', tr('Solo citas ({0})', nCitas)), fbtn('notes', tr('Solo mis notas ({0})', mentions.length - nCitas)),
       h('span', { class: 'FindBar-spacer' }),

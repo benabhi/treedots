@@ -656,6 +656,35 @@ async def zoom_de_ventana_en_barra_de_estado(t):
 
 
 @test
+async def relaciones_desde_el_texto(t):
+    await t.open(simple_doc(
+        "@Aldric hijo de @Bran y @Elsa — adoptado",
+        "@Aldric vive en &Puerto_Gris",
+        "@Mira hermana de @Aldric",
+        "@Aldric y @Mira llegan a &Puerto_Gris",
+        "@Aldric habla con @Varek sobre el mapa",
+        "@Bran casado con @Elsa"))
+    rels = await t.ev("""async () => { const m = await import('./js/relations.js'); return (await m.allRelations(window.treedots)).map(r => r.from + '|' + r.label + '|' + r.to.join(',') + '|' + r.note); }""")
+    check(sorted(rels) == sorted(["@aldric|hijo de|@bran,@elsa|adoptado", "@aldric|vive en|&puerto_gris|", "@mira|hermana de|@aldric|", "@bran|casado con|@elsa|"]), f"relaciones: {rels}")
+    await t.ev("() => window.treedots.openTagPage('@aldric')")
+    await t.p.wait_for_selector(".RelRow", timeout=3000)
+    rows = await t.ev("() => [...document.querySelectorAll('.RelRow')].map(r => r.innerText.replace(/\\s+/g, ' ').trim())")
+    check(any(r.startswith("hijo de @bran, @elsa") for r in rows) and any(r.startswith("← hermana de @mira") for r in rows), f"filas: {rows}")
+    await t.p.click(".TagPage-relHead button")
+    await t.p.wait_for_selector(".RelPanel .RelNode", timeout=3000)
+    n = await t.ev("() => document.querySelectorAll('.RelPanel .RelNode').length")
+    check(n == 5, f"nodos en el grafo (nivel 1): {n}")
+    await t.p.select_option(".RelPanel-level", "2")
+    await t.wait(150)
+    check(await t.ev("() => document.querySelectorAll('.RelPanel .RelEdge').length") == 5, "aristas con nivel 2 (Bran–Elsa incluida)")
+    # clic en un nodo: su página y el grafo centrado en él
+    await t.p.click(".RelPanel .RelNode[aria-label='@bran']")
+    await t.wait(300)
+    check(await t.ev("() => document.querySelector('.TagPage').dataset.tag") == "@bran", "no abrió la página del nodo")
+    check(await t.ev("() => document.querySelector('.RelNode.is-center').getAttribute('aria-label')") == "@bran", "no centró el grafo")
+
+
+@test
 async def borrar_ultimo_documento_limpia_tags(t):
     await t.open(simple_doc("algo #ideas @persona"))
     await t.ev("() => window.treedots.togglePane('tags')")

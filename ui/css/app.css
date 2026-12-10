@@ -1353,3 +1353,35 @@ body.theme-dark .DbRow.is-current { background: #1f3349; }
 .DbFooter-hint { margin-left: auto; color: var(--muted); font-size: 12px; }
 .DbEdit { display: flex; flex-direction: column; gap: 8px; }
 .DbDesc { resize: vertical; font: inherit; font-size: 14px; }
+/* Relaciones: sección en la página del tag y panel con el grafo */
+.TagPage-relations { margin: 14px 0 4px; }
+.TagPage-relHead { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.TagPage-relHead .TagPage-relTitle { flex: 1; }
+.RelRow { display: flex; gap: 10px; align-items: baseline; padding: 3px 8px; border-radius: 4px; font-size: 15px; }
+.RelRow:hover { background: var(--item-hover); }
+.RelRow-label { width: 130px; flex: none; color: var(--muted); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.RelRow-label:hover { color: var(--text); text-decoration: underline; }
+.RelRow-tags { min-width: 0; }
+.RelRow-note { color: var(--muted); }
+.RelChip { cursor: pointer; }
+.RelPanel .PdfPanel-header { gap: 8px; }
+.RelPanel-kicker { white-space: nowrap; }
+.RelPanel .PdfPanel-title { color: var(--muted); }
+.RelPanel-level { font: inherit; font-size: 13px; padding: 1px 4px; border: 1px solid var(--popup-border); border-radius: 3px; background: var(--bg); color: var(--text); }
+.RelGraph { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--bg-2, var(--bg)); }
+.RelGraph .Page-empty { padding: 20px; }
+.RelGraph-svg { display: block; font-family: var(--font); }
+.RelEdge { stroke: #c8c8c8; stroke-width: 1.5; }
+.RelEdge.is-far { stroke-dasharray: 4 3; }
+.RelEdge-label { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+.RelNode { cursor: pointer; outline: none; }
+.RelNode circle { fill: color-mix(in srgb, var(--c) 14%, var(--bg)); stroke: var(--c); stroke-width: 1.6; }
+.RelNode.is-center circle { fill: var(--c); }
+.RelNode:hover circle, .RelNode:focus-visible circle { stroke-width: 3; }
+.RelNode-sym { font-size: 14px; font-weight: 600; fill: var(--c, #555); pointer-events: none; }
+.RelNode.is-center .RelNode-sym { fill: #fff; }
+.RelNode-label { font-size: 12.5px; fill: var(--c); font-weight: 600; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+body.theme-dark .RelNode-label { fill: color-mix(in srgb, var(--c) 70%, white); }
+body.theme-dark .RelEdge { stroke: #4a4b50; }
+.RelPanel-foot { font-size: 12.5px; color: var(--muted); padding: 8px 12px; border-top: 1px solid var(--border); }
+body.theme-dark .RelNode-sym { fill: color-mix(in srgb, var(--c) 70%, white); } body.theme-dark .RelNode.is-center .RelNode-sym { fill: #fff; }

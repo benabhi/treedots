@@ -8,6 +8,7 @@ import { drawMermaidIn } from './mermaid.js';
 import { openPalette, runBackup, startAutoBackup, backupSettingsRows, toggleFocus, openJournal, quickCapture, exportHtml, printPdf, openWelcome, templateSettingsRows, useTemplate, removeTemplate, checkForUpdates, startUpdateChecks } from './features.js';
 import { openPdf, openPdfLink } from './pdf.js';
 import { openTagPage, closePage, canonTag, showPage, pageHeader } from './tagpage.js';
+import { openRelations } from './relations.js';
 import { openChronology, editEras } from './chrono.js';
 import { runShortcut, shortcutRows, shownKey } from './keys.js';
 import { installMirrors } from './mirror.js';
@@ -740,6 +741,7 @@ class App {
     showMenu([
       { label: tr('Abrir la página del tag'), icon: 'tag', action: () => this.openTagPage(t) },
       { label: (this.settings.tagNotes || {})[t] ? tr('Editar descripción…') : tr('Agregar descripción…'), icon: 'note', action: () => this.editTagNote(t) },
+      { label: tr('Ver relaciones'), icon: 'share', action: () => openRelations(this, t) },
       this.store ? { label: tr('Filtrar este documento'), icon: 'search', action: () => { closePage(this); this.outline.openSearch(t); } } : null,
     ], rect);
   }
@@ -1076,7 +1078,7 @@ class App {
     const txt = { saved: tr('Guardado'), pending: tr('Guardando…'), saving: tr('Guardando…'), error: tr('Error al guardar: ') + (err || '') }[s] || '';
     this.statusSaved.textContent = txt;
     this.statusSaved.style.color = s === 'error' ? '#c0392b' : '';
-    if (s === 'saved') { this.tagCache = null; this.linkCache = null; this.outline && this.outline.backlinksSoon(); }
+    if (s === 'saved') { this.tagCache = null; this.linkCache = null; this.relCache = null; this.outline && this.outline.backlinksSoon(); }
   }
 
   updateStatsSoon() {
