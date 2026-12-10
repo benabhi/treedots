@@ -20,6 +20,7 @@ export const ACTIONS = [
   { id: 'findDoc', label: tr('Buscar en el documento'), def: 'Ctrl+F', run: (a) => { if (!a.store) return false; a.outline.openSearch(); } },
   { id: 'help', label: tr('Mostrar ayuda'), def: 'Ctrl+/', run: (a) => a.toggleHelp() },
   { id: 'settings', label: tr('Configuración'), def: 'Ctrl+,', run: (a) => a.openSettings() },
+  { id: 'databases', label: tr('Bases de datos'), def: 'Ctrl+Alt+O', run: (a) => a.openDatabases() },
   { id: 'mirrorCopy', label: tr('Copiar ítem como espejo'), def: 'Ctrl+Alt+C', run: (a) => copyMirror(a, currentItem(a)) },
   { id: 'mirrorPaste', label: tr('Pegar espejo aquí'), def: 'Ctrl+Alt+V', run: (a) => (currentItem(a) || a.store ? pasteMirror(a, currentItem(a)) : false) },
 ];

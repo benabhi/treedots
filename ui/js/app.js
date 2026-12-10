@@ -50,6 +50,7 @@ const FONT_LIST = [
 ];
 const FONTS = Object.fromEntries(FONT_LIST.map(([k, , css]) => [k, css]));
 // Nombres de los tipos de tag por defecto (para que entren en las traducciones).
+const DEFAULT_SETTINGS = { theme: 'light', fontSize: 'normal', font: 'default', showChecked: true, paneWidth: 230, pane: 'files', paneOpen: true, lastDoc: null, zooms: {}, bookmarks: [], threading: true, spellcheck: true };
 const TAG_TYPE_NAMES = () => [tr('Personas'), tr('Temas'), tr('Lugares'), tr('Objetos y dinero'), tr('Grupos y facciones'), tr('Misterios y preguntas')];
 FONTS.source = SANS; // valor guardado por versiones anteriores
 
@@ -58,7 +59,7 @@ class App {
     this.docs = [];
     this.store = null;
     this.stores = new Map();
-    this.settings = { theme: 'light', fontSize: 'normal', font: 'default', showChecked: true, paneWidth: 230, pane: 'files', paneOpen: true, lastDoc: null, zooms: {}, bookmarks: [], threading: true, spellcheck: true };
+    this.settings = { ...DEFAULT_SETTINGS, zooms: {}, bookmarks: [] };
     this.paneEl = document.getElementById('pane');
     this.paneContent = this.paneEl.querySelector('.Pane-content');
     this.ribbon = document.getElementById('ribbon');
@@ -1148,7 +1149,8 @@ class App {
 
   updateTitle() {
     const t = this.store ? (this.store.doc.title || tr('Sin título')) : '';
-    document.title = t ? `${t} - treedots` : 'treedots';
+    const db = this.settings.dbName ? this.settings.dbName + ' - ' : '';
+    document.title = t ? `${t} - ${db}treedots` : `${db}treedots`;
   }
 
   // ---------------- Buscadores ----------------
@@ -1318,6 +1320,8 @@ class App {
 
   dataMenu(rect) {
     showMenu([
+      { label: tr('Bases de datos…'), icon: 'database', shortcut: 'Ctrl+Alt+O', action: () => this.openDatabases() },
+      '-',
       { label: tr('Exportar documento actual…'), icon: 'export', disabled: !this.store, action: () => this.exportDialog(this.store.doc, this.outline.rootId) },
       { label: tr('Importar OPML / Markdown / texto…'), icon: 'upload', action: () => this.importFile() },
       '-',
@@ -1325,11 +1329,130 @@ class App {
       { label: tr('Restaurar copia de seguridad…'), icon: 'upload', action: () => this.restore() },
       '-',
       { label: tr('Guardar copia de la base de datos…'), icon: 'database', action: () => this.copyDb() },
-      { label: tr('Abrir otra base de datos…'), icon: 'folderOpen', action: () => this.openDb(false) },
-      { label: tr('Crear base de datos nueva…'), icon: 'plus', action: () => this.openDb(true) },
       '-',
       { label: tr('Borrar todos los datos…'), icon: 'trash', action: () => this.resetAll() },
     ], rect, { side: 'right' });
+  }
+
+  // ---------------- Varias bases de datos ----------------
+
+  /** Preferencias de la app (no del contenido): pasan a la base a la que cambiás. */
+  appPrefs() {
+    const keys = ['theme', 'uiZoom', 'font', 'lang', 'shortcuts', 'ribbonOrder', 'ribbonHidden', 'statusHidden', 'spellcheck', 'threading', 'formatBar',
+      'checkUpdates', 'skipVersion', 'lastUpdateCheck', 'welcomed', 'paneWidth', 'pdfWidth', 'autoBackup', 'backupKeep', 'showChecked'];
+    const out = {};
+    for (const k of keys) if (this.settings[k] !== undefined) out[k] = this.settings[k];
+    for (const k of Object.keys(this.settings)) if (/^(fontSize|lineHeight|size)/i.test(k)) out[k] = this.settings[k];
+    return out;
+  }
+
+  async switchDb(fn) {
+    try {
+      if (this.store) await this.store.flush();
+      const prefs = this.appPrefs();
+      prefs.welcomed = true; // la guía de bienvenida no se repite en cada base nueva
+      const p = await fn();
+      if (!p) return null;
+      await ensureUnlocked();
+      // limpiar lo que era de la base anterior y llevar las preferencias de la app
+      for (const k of Object.keys(this.settings)) delete this.settings[k];
+      Object.assign(this.settings, DEFAULT_SETTINGS, { zooms: {}, bookmarks: [] });
+      const rows = await api.getSettings();
+      const have = new Set(rows.map(r => r[0]));
+      for (const [k, v] of Object.entries(prefs)) if (!have.has(k)) await api.setSetting(k, JSON.stringify(v));
+      await this.reloadAll();
+      return p;
+    } catch (e) { toast(tr('Error: ') + e, 4000); return null; }
+  }
+
+  /** Ventana "Bases de datos": cambiar, crear, renombrar, mostrar, quitar o borrar. */
+  async openDatabases() {
+    const list = h('div', { class: 'DbList' });
+    const fmtSize = (b) => b >= 1048576 ? (b / 1048576).toLocaleString(locale, { maximumFractionDigits: 1 }) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+    const fileName = (p) => p.split(/[\\/]/).pop().replace(/\.db$/i, '');
+    let m = null;
+    const draw = async () => {
+      const dbs = await api.listDatabases().catch(() => []);
+      list.textContent = '';
+      for (const d of dbs) {
+        const name = d.name || fileName(d.path);
+        const meta = [d.desc, d.encrypted && !d.current ? tr('cifrada') : null, d.exists ? (d.encrypted && !d.current ? null : (d.items === 1 ? tr('1 ítem') : tr('{0} ítems', d.items.toLocaleString(locale)))) : tr('no se encontró el archivo'), d.exists && d.bytes ? fmtSize(d.bytes) : null].filter(Boolean).join(' · ');
+        const more = h('button', { class: 'DbRow-more', html: icons.more, title: tr('Opciones'), 'aria-label': tr('Opciones') });
+        const row = h('div', { class: 'DbRow' + (d.current ? ' is-current' : '') + (d.exists ? '' : ' is-missing'), tabindex: '0', title: d.path },
+          h('span', { class: 'DbRow-icon', html: d.encrypted ? (icons.lock || icons.database) : icons.database }),
+          h('div', { class: 'DbRow-main' },
+            h('div', { class: 'DbRow-name' }, h('b', { text: name }), d.current ? h('span', { class: 'DbRow-open', text: ' · ' + tr('abierta') }) : null),
+            h('div', { class: 'DbRow-meta', text: meta })),
+          more);
+        const open = async () => { if (d.current || !d.exists) return; m.close(); await this.switchDb(() => api.switchDatabase(d.path)); };
+        row.addEventListener('click', (e) => { if (!e.target.closest('.DbRow-more')) open(); });
+        row.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
+        more.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const items = d.current ? [
+            { label: tr('Renombrar y descripción…'), icon: 'edit', action: async () => { if (await this.editDbInfo()) draw(); } },
+            { label: tr('Mostrar el archivo'), icon: 'folderOpen', action: () => api.revealDatabase(d.path).catch(err => toast(String(err))) },
+            '-',
+            { label: tr('Exportar documento actual…'), icon: 'export', disabled: !this.store, action: () => { m.close(); this.exportDialog(this.store.doc, this.outline.rootId); } },
+            { label: tr('Copia de seguridad completa (JSON)…'), icon: 'download', action: () => { m.close(); this.backup(); } },
+            { label: tr('Guardar copia de la base de datos…'), icon: 'database', action: () => { m.close(); this.copyDb(); } },
+            '-',
+            { label: tr('Vaciar…'), icon: 'trash', action: () => { m.close(); this.resetAll(); } },
+          ] : [
+            { label: tr('Abrir'), icon: 'folderOpen', disabled: !d.exists, action: open },
+            { label: tr('Mostrar el archivo'), icon: 'folderOpen', disabled: !d.exists, action: () => api.revealDatabase(d.path).catch(err => toast(String(err))) },
+            '-',
+            { label: tr('Quitar de la lista'), icon: 'close', action: async () => { await api.forgetDatabase(d.path); draw(); } },
+            { label: tr('Borrar el archivo…'), icon: 'trash', disabled: !d.exists, action: async () => {
+              if (!(await confirmDialog(tr('¿Borrar la base "{0}"? El archivo se mueve a la carpeta de copias de seguridad; si te arrepentís, lo abrís desde ahí con "Abrir un archivo .db…".', name), { okLabel: tr('Borrar'), danger: true }))) return;
+              try { await api.deleteDatabase(d.path); toast(tr('Base borrada (quedó en la carpeta de copias)')); } catch (err) { toast(tr('Error: ') + err, 4000); }
+              draw();
+            } },
+          ];
+          showMenu(items, more.getBoundingClientRect(), { align: 'right' });
+        });
+        list.append(row);
+      }
+    };
+    const footer = h('div', { class: 'DbFooter' },
+      h('button', { class: 'Btn', text: tr('+ Nueva base'), onclick: async () => {
+        const name = ((await promptDialog(tr('Nombre de la base nueva'), '', tr('Por ejemplo: Campañas de rol'))) || '').trim();
+        if (!name) return;
+        m.close();
+        const p = await this.switchDb(() => api.createDatabase(name));
+        if (p) { this.setSetting('dbName', name); this.updateTitle && this.updateTitle(); toast(tr('Base "{0}" creada', name)); }
+      } }),
+      h('button', { class: 'Btn', text: tr('Abrir un archivo .db…'), onclick: async () => { m.close(); await this.switchDb(() => api.openDatabase(false)); } }),
+      h('span', { class: 'DbFooter-hint', text: 'Ctrl+Alt+O' }));
+    m = modal({ title: tr('Bases de datos'), body: h('div', {}, list, footer), width: 560 });
+    await draw();
+    const first = list.querySelector('.DbRow'); first && first.focus();
+  }
+
+  /** Nombre y descripción de la base abierta (viajan dentro del archivo). */
+  async editDbInfo() {
+    const name = h('input', { class: 'Finder-input', value: this.settings.dbName || '', placeholder: tr('Nombre') });
+    const desc = h('textarea', { class: 'Finder-input DbDesc', rows: '3', placeholder: tr('Descripción (opcional)') });
+    desc.value = this.settings.dbDesc || '';
+    return new Promise((resolve) => {
+      let done = false;
+      modal({
+        title: tr('Renombrar y descripción'), width: 460,
+        body: h('div', { class: 'DbEdit' }, name, desc),
+        buttons: [
+          { label: tr('Cancelar'), action: () => {} },
+          { label: tr('Guardar'), primary: true, action: () => {
+            done = true;
+            this.setSetting('dbName', name.value.trim() || null);
+            this.setSetting('dbDesc', desc.value.trim() || null);
+            this.updateTitle && this.updateTitle();
+            resolve(true);
+          } },
+        ],
+        onClose: () => { if (!done) resolve(false); },
+      });
+      setTimeout(() => name.focus(), 0);
+    });
   }
 
   /** Borra todo, con aviso y escribiendo una palabra para confirmar. Antes guarda una copia. */
@@ -1398,8 +1521,7 @@ class App {
   async openDb(create) {
     try {
       if (this.store) await this.store.flush();
-      const p = await api.openDatabase(create);
-      if (p) { await ensureUnlocked(); await this.reloadAll(tr('Usando ') + p); }
+      await this.switchDb(() => api.openDatabase(create));
     } catch (e) { toast(tr('Error: ') + e, 4000); }
   }
 

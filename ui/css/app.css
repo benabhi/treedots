@@ -1333,3 +1333,23 @@ body.theme-dark .Backlinks { color: #8cc4f5; background: #23405c; }
 .PinCard .node-image { max-height: 90px; }
 .PinCard-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
 .PinCard > .PdfBar { position: static; box-shadow: none; border: 0; padding: 0; flex-wrap: wrap; }
+/* Bases de datos */
+.DbList { margin: -4px -8px 0; max-height: 380px; overflow-y: auto; }
+.DbRow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 4px; cursor: pointer; }
+.DbRow:hover, .DbRow:focus-visible { background: var(--item-hover); outline: none; }
+.DbRow.is-current { background: #eef6fd; cursor: default; }
+body.theme-dark .DbRow.is-current { background: #1f3349; }
+.DbRow.is-missing { opacity: 0.55; }
+.DbRow-icon { display: flex; color: var(--muted); }
+.DbRow-icon svg { width: 18px; height: 18px; }
+.DbRow-main { flex: 1; min-width: 0; }
+.DbRow-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.DbRow-open { color: #0a74da; font-size: 13px; }
+.DbRow-meta { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.DbRow-more { border: 0; background: none; color: var(--muted); padding: 2px 4px; border-radius: 3px; cursor: pointer; display: flex; }
+.DbRow-more:hover { background: var(--item-active); color: var(--text); }
+.DbRow-more svg { width: 16px; height: 16px; }
+.DbFooter { display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--border); margin: 10px -16px -4px; padding: 10px 16px 0; }
+.DbFooter-hint { margin-left: auto; color: var(--muted); font-size: 12px; }
+.DbEdit { display: flex; flex-direction: column; gap: 8px; }
+.DbDesc { resize: vertical; font: inherit; font-size: 14px; }

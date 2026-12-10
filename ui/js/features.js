@@ -68,6 +68,7 @@ function commands(app) {
     { label: tr('Panel de archivos'), key: 'Ctrl+Shift+F', run: () => app.togglePane('files') },
     { label: tr('Panel de marcadores'), key: 'Ctrl+Shift+B', run: () => app.togglePane('bookmarks') },
     { label: tr('Panel de tags'), run: () => app.togglePane('tags') },
+    { label: tr('Bases de datos…'), run: () => app.openDatabases() },
     { label: tr('Índice del documento'), key: 'Ctrl+Shift+I', run: () => app.togglePane('index') },
     { label: tr('Atajos y formato'), key: 'Ctrl+/', run: () => app.toggleHelp() },
     { label: tr('Configuración'), key: 'Ctrl+,', run: () => app.openSettings() },

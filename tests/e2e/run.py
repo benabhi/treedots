@@ -602,6 +602,47 @@ async def barra_lateral_ordenar_y_ocultar(t):
 
 
 @test
+async def varias_bases_de_datos(t):
+    await t.open(simple_doc("de la campaña"))
+    await t.p.evaluate("() => { localStorage.removeItem('treedots-mock-recent'); localStorage.removeItem('treedots-mock-cur'); }")
+    await t.ev("() => window.treedots.setSetting('theme', 'dark')")
+    await t.key("Control+Alt+O")
+    await t.p.wait_for_selector(".DbRow", timeout=2000)
+    check(await t.ev("() => document.querySelectorAll('.DbRow').length") == 1, "una sola base al empezar")
+    # renombrar la abierta
+    await t.p.click(".DbRow.is-current .DbRow-more")
+    await t.p.click(".Menu-item:has-text('Renombrar y descripción')")
+    await t.p.fill(".DbEdit input", "Campañas de rol")
+    await t.p.fill(".DbEdit textarea", "Las Tierras Grises")
+    await t.p.click(".Modal button:has-text('Guardar')")
+    await t.wait(200)
+    check("Campañas de rol" in await t.ev("() => document.title"), "el título no muestra la base")
+    # nueva base
+    await t.p.click(".DbFooter button:has-text('Nueva base')")
+    await t.p.fill(".Finder-input", "Libros")
+    await t.key("Enter")
+    await t.p.wait_for_function("() => document.title.includes('Libros')", timeout=3000)
+    check(await t.ev("() => window.treedots.docs.length") == 0, "la base nueva no está vacía: " + str(await t.ev("() => window.treedots.docs.map(d => d.title)")) + str(await t.ev("() => localStorage.getItem('treedots-mock-cur')")))
+    check(await t.ev("() => window.treedots.settings.theme") == "dark", "no pasó el tema a la base nueva")
+    # volver a la primera
+    await t.key("Control+Alt+O")
+    await t.p.wait_for_selector(".DbRow:not(.is-current)", timeout=2000)
+    meta = await t.ev("() => document.querySelector('.DbRow:not(.is-current) .DbRow-meta').textContent")
+    check("Las Tierras Grises" in meta and "1 ítem" in meta, f"datos de la otra base: {meta}")
+    await t.p.click(".DbRow:not(.is-current)")
+    await t.p.wait_for_function("() => document.title.includes('Campañas de rol')", timeout=3000)
+    check(await t.ev("() => window.treedots.docs.length") == 1, "no volvió a la base con datos")
+    # borrar la otra (no la abierta)
+    await t.key("Control+Alt+O")
+    await t.p.wait_for_selector(".DbRow:not(.is-current)", timeout=2000)
+    await t.p.click(".DbRow:not(.is-current) .DbRow-more")
+    await t.p.click(".Menu-item:has-text('Borrar el archivo')")
+    await t.p.click(".Modal .Btn.is-danger, .Modal button:has-text('Borrar')")
+    await t.wait(300)
+    check(await t.ev("() => document.querySelectorAll('.DbRow').length") == 1, "no se borró")
+
+
+@test
 async def zoom_de_ventana_en_barra_de_estado(t):
     await t.open(simple_doc("uno"))
     vis = "() => !document.querySelector('.st-zoom').classList.contains('u-hidden')"

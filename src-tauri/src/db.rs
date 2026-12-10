@@ -126,6 +126,16 @@ impl Db {
 
     pub fn is_encrypted(&self) -> bool { self.key.is_some() }
 
+    /// Nombre, descripción (settings dbName / dbDesc) y cantidad de ítems.
+    pub fn meta(&self) -> Result<(String, String, i64)> {
+        let get = |k: &str| -> String {
+            self.conn.query_row("SELECT value FROM settings WHERE key = ?1", [k], |r| r.get::<_, String>(0)).ok()
+                .map(|s| serde_json::from_str::<String>(&s).unwrap_or(s)).unwrap_or_default()
+        };
+        let items = self.conn.query_row("SELECT count(*) FROM nodes", [], |r| r.get::<_, i64>(0)).map_err(err)?;
+        Ok((get("dbName"), get("dbDesc"), items))
+    }
+
     pub fn password_matches(&self, pw: &str) -> bool { self.key.as_deref() == Some(pw) }
 
     /// ¿El archivo es una base cifrada? (sin contraseña no se puede leer)

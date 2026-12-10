@@ -11,8 +11,14 @@ function invoke(cmd, args = {}, options) {
 
 // ---------------- Backend simulado (solo para pruebas en navegador) ----------------
 const LS = 'treedots-mock';
+// varias bases simuladas: la principal en 'treedots-mock', las demás en 'treedots-mock:<ruta>'
+const MOCK_MAIN = 'treedots.db';
+const mockCur = () => localStorage.getItem('treedots-mock-cur') || MOCK_MAIN;
+const mockKey = (p = mockCur()) => p === MOCK_MAIN ? LS : LS + ':' + p;
+const mockRecent = () => { try { return JSON.parse(localStorage.getItem('treedots-mock-recent')) || [MOCK_MAIN]; } catch { return [MOCK_MAIN]; } };
+const mockRemember = (p) => { const r = mockRecent().filter(x => x !== p); r.unshift(p); localStorage.setItem('treedots-mock-recent', JSON.stringify(r)); localStorage.setItem('treedots-mock-cur', p); };
 function mockLoad() {
-  try { return JSON.parse(localStorage.getItem(LS)) || null; } catch { return null; }
+  try { return JSON.parse(localStorage.getItem(mockKey())) || null; } catch { return null; }
 }
 let mock = null;
 function mockDb() {
@@ -21,7 +27,7 @@ function mockDb() {
   if (!mock) mock = { docs: [], nodes: {}, images: {}, settings: {} };
   return mock;
 }
-function mockSave() { try { localStorage.setItem(LS, JSON.stringify(mock)); } catch (e) { console.warn(e); } }
+function mockSave() { try { localStorage.setItem(mockKey(), JSON.stringify(mock)); } catch (e) { console.warn(e); } }
 
 function download(name, text) {
   const a = document.createElement('a');
@@ -148,6 +154,26 @@ const mockApi = {
   async importFile() { alert('Disponible en la app de escritorio'); return null; },
   async copyDatabase() { alert('Disponible en la app de escritorio'); return null; },
   async openDatabase() { alert('Disponible en la app de escritorio'); return null; },
+  async listDatabases() {
+    const cur = mockCur();
+    return mockRecent().concat(mockRecent().includes(cur) ? [] : [cur]).map(p => {
+      let d = null; try { d = p === cur ? mockDb() : JSON.parse(localStorage.getItem(mockKey(p))); } catch { /* nada */ }
+      const st = (d && d.settings) || {};
+      const txt = (v) => { try { return v == null ? '' : (typeof v === 'string' && v.startsWith('"') ? JSON.parse(v) : v); } catch { return v; } };
+      return { path: p, name: txt(st.dbName) || '', desc: txt(st.dbDesc) || '', items: d ? Object.keys(d.nodes || {}).length : 0, bytes: d ? JSON.stringify(d).length : 0, encrypted: false, current: p === cur, exists: p === cur || !!d };
+    });
+  },
+  async switchDatabase(path) { mockSave(); mockRemember(path); mock = null; return path; },
+  async createDatabase(name) {
+    const base = (name || 'base').toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || 'base';
+    let p = `bases/${base}.db`, i = 2;
+    while (localStorage.getItem(mockKey(p))) p = `bases/${base}-${i++}.db`;
+    mockSave(); mockRemember(p); mock = { docs: [], nodes: {}, images: {}, settings: {} }; mockSave();
+    return p;
+  },
+  async forgetDatabase(path) { localStorage.setItem('treedots-mock-recent', JSON.stringify(mockRecent().filter(x => x !== path))); },
+  async deleteDatabase(path) { localStorage.removeItem(mockKey(path)); await this.forgetDatabase(path); return 'copias/borrada.db'; },
+  async revealDatabase() { return null; },
   async openUrl(url) { window.open(url, '_blank'); },
   async installUpdate(url, name) { window.__tdInstall = { url, name }; },
   async quit() { window.__tdQuit = true; },
@@ -185,6 +211,12 @@ const tauriApi = {
   importFile: () => invoke('import_file'),
   copyDatabase: () => invoke('copy_database'),
   openDatabase: (create) => invoke('open_database', { create }),
+  listDatabases: () => invoke('list_databases'),
+  switchDatabase: (path) => invoke('switch_database', { path }),
+  createDatabase: (name) => invoke('create_database', { name }),
+  forgetDatabase: (path) => invoke('forget_database', { path }),
+  deleteDatabase: (path) => invoke('delete_database', { path }),
+  revealDatabase: (path) => invoke('reveal_database', { path }),
   nodeHistory: (nodeId) => invoke('node_history', { nodeId }),
   searchMany: (query) => invoke('search_many', { query }),
   pdfAnnotations: (fileId) => invoke('pdf_annotations', { fileId }),

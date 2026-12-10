@@ -28,6 +28,9 @@ type CmdResult<T> = Result<T, String>;
 struct Config {
     /// Ruta personalizada de la base de datos (si el usuario eligió otra).
     db_path: Option<PathBuf>,
+    /// Bases usadas hace poco (para la lista de "Bases de datos").
+    #[serde(default)]
+    recent: Vec<PathBuf>,
 }
 
 /// Carpeta de datos. Una versión de prueba puede usar otra ("treedots-dev") para no mezclar datos.
@@ -463,16 +466,139 @@ async fn open_database(app: AppHandle, state: State<'_, AppState>, create: bool)
     };
     let Some(fp) = picked else { return Ok(None) };
     let path = fp.into_path().map_err(|e| e.to_string())?;
-    let new_db = match Db::open(&path) {
-        Err(e) if e == db::LOCKED => Db::locked_placeholder(&path),
+    use_database(&state, &path)?;
+    Ok(Some(path.to_string_lossy().into()))
+}
+
+/// Cambia a otra base y la recuerda como la última usada.
+fn use_database(state: &State<'_, AppState>, path: &PathBuf) -> CmdResult<()> {
+    let new_db = match Db::open(path) {
+        Err(e) if e == db::LOCKED => Db::locked_placeholder(path),
         other => other?,
     };
-    *lock(&state) = new_db;
+    *lock(state) = new_db;
     if let Ok(mut e) = state.elsewhere.lock() {
-        *e = openlock::open(&path);
+        *e = openlock::open(path);
     }
-    save_config(&state.data_dir, &Config { db_path: Some(path.clone()) })?;
-    Ok(Some(path.to_string_lossy().into()))
+    remember_database(&state.data_dir, path)
+}
+
+fn remember_database(dir: &PathBuf, path: &PathBuf) -> CmdResult<()> {
+    let mut c = load_config(dir);
+    c.db_path = Some(path.clone());
+    c.recent.retain(|p| p != path);
+    c.recent.insert(0, path.clone());
+    c.recent.truncate(30);
+    save_config(dir, &c)
+}
+
+// ---------------- Bases de datos (varias) ----------------
+
+#[derive(Serialize)]
+struct DbInfo {
+    path: String,
+    name: String,
+    desc: String,
+    items: i64,
+    bytes: u64,
+    encrypted: bool,
+    current: bool,
+    exists: bool,
+}
+
+fn setting_text(v: Option<String>) -> String {
+    v.map(|s| serde_json::from_str::<String>(&s).unwrap_or(s)).unwrap_or_default()
+}
+
+/// Nombre, descripción y cantidad de ítems de una base, sin abrirla para escribir.
+fn peek_database(path: &PathBuf) -> (String, String, i64, bool) {
+    use rusqlite::{Connection, OpenFlags};
+    let Ok(c) = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX) else {
+        return (String::new(), String::new(), 0, false);
+    };
+    if c.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)).is_err() {
+        return (String::new(), String::new(), 0, true);
+    }
+    let get = |k: &str| c.query_row("SELECT value FROM settings WHERE key = ?1", [k], |r| r.get::<_, String>(0)).ok();
+    let items = c.query_row("SELECT count(*) FROM nodes", [], |r| r.get::<_, i64>(0)).unwrap_or(0);
+    (setting_text(get("dbName")), setting_text(get("dbDesc")), items, false)
+}
+
+#[tauri::command]
+fn list_databases(state: State<'_, AppState>) -> CmdResult<Vec<DbInfo>> {
+    let cur = lock(&state).path.clone();
+    let mut paths = load_config(&state.data_dir).recent;
+    if !paths.contains(&cur) { paths.insert(0, cur.clone()); }
+    let mut out = vec![];
+    for p in paths {
+        let exists = p.exists();
+        let current = p == cur;
+        let (mut name, mut desc, mut items, mut encrypted) = if exists { peek_database(&p) } else { (String::new(), String::new(), 0, false) };
+        if current {
+            let db = lock(&state);
+            encrypted = db.is_encrypted() || encrypted;
+            if let Ok((n, d, i)) = db.meta() { name = n; desc = d; items = i; }
+        }
+        let bytes = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0)
+            + std::fs::metadata(p.with_extension("db-wal")).map(|m| m.len()).unwrap_or(0);
+        out.push(DbInfo { path: p.to_string_lossy().into(), name, desc, items, bytes, encrypted, current, exists });
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+fn switch_database(state: State<'_, AppState>, path: String) -> CmdResult<String> {
+    let p = PathBuf::from(&path);
+    if !p.exists() { return Err("no se encontró el archivo".into()); }
+    use_database(&state, &p)?;
+    Ok(path)
+}
+
+/// Base nueva en la carpeta de datos (bases/<nombre>.db).
+#[tauri::command]
+fn create_database(state: State<'_, AppState>, name: String) -> CmdResult<String> {
+    let slug: String = name.trim().chars()
+        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+        .collect::<String>().trim_matches('-').to_lowercase();
+    let slug = if slug.is_empty() { "base".to_string() } else { slug };
+    let dir = state.data_dir.join("bases");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let mut p = dir.join(format!("{slug}.db"));
+    let mut i = 2;
+    while p.exists() { p = dir.join(format!("{slug}-{i}.db")); i += 1; }
+    use_database(&state, &p)?;
+    Ok(p.to_string_lossy().into())
+}
+
+#[tauri::command]
+fn forget_database(state: State<'_, AppState>, path: String) -> CmdResult<()> {
+    let mut c = load_config(&state.data_dir);
+    c.recent.retain(|p| p != &PathBuf::from(&path));
+    save_config(&state.data_dir, &c)
+}
+
+/// "Borrar" una base que no está abierta: se mueve a la carpeta de copias (se puede recuperar).
+#[tauri::command]
+fn delete_database(state: State<'_, AppState>, path: String) -> CmdResult<String> {
+    let p = PathBuf::from(&path);
+    if p == lock(&state).path { return Err("no se puede borrar la base abierta".into()); }
+    let dir = state.data_dir.join("copias");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "base".into());
+    let dest = dir.join(format!("borrada-{stem}-{}.db", now_ms()));
+    if std::fs::rename(&p, &dest).is_err() {
+        std::fs::copy(&p, &dest).map_err(|e| e.to_string())?;
+        std::fs::remove_file(&p).map_err(|e| e.to_string())?;
+    }
+    for ext in ["db-wal", "db-shm"] { let _ = std::fs::remove_file(p.with_extension(ext)); }
+    forget_database(state, path)?;
+    Ok(dest.to_string_lossy().into())
+}
+
+#[tauri::command]
+fn reveal_database(app: AppHandle, path: String) -> CmdResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().reveal_item_in_dir(PathBuf::from(path)).map_err(|e| e.to_string())
 }
 
 // ---------------- Historial, copias automáticas y carpetas ----------------
@@ -771,6 +897,12 @@ pub fn run() {
             mirror_places,
             search,
             search_many,
+            list_databases,
+            switch_database,
+            create_database,
+            forget_database,
+            delete_database,
+            reveal_database,
             get_settings,
             set_setting,
             save_image,
