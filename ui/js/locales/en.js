@@ -777,6 +777,7 @@ export default {
   "Un alias empieza con uno de estos símbolos: {0} (sin espacios).": "An alias starts with one of these symbols: {0} (no spaces).",
   "Un tag es el símbolo seguido de una letra: @Gandalf, &Rivendel, $Anillo. \"50%\" o \"$100\" siguen siendo texto.": "A tag is the symbol followed by a letter: @Gandalf, &Rivendell, $Ring. \"50%\" or \"$100\" stay plain text.",
   "Una relación se escribe entre corchetes en cualquier parte del texto: [@Aldric hijo de @Bran]. Con \"hijo de = padre de\", la página de @Bran dice \"padre de @Aldric\". Si las dos palabras son iguales, la relación es simétrica (↔).": "A relation is written in brackets anywhere in the text: [@Aldric son of @Bran]. With \"son of = parent of\", @Bran's page says \"parent of @Aldric\". If both words are the same, the relation is symmetric (↔).",
+  "Una relación se escribe entre corchetes en cualquier parte del texto: [@Aldric hijo de @Bran]. El nombre al revés va en el texto con / ([@Aldric hijo de/padre de @Bran]) o acá, uno por renglón: \"hijo de = padre de\". Así la página de @Bran dice \"padre de @Aldric\". Si las dos palabras son iguales, la relación es simétrica (↔).": "A relation is written in brackets anywhere in the text: [@Aldric son of @Bran]. The reverse name goes in the text after a / ([@Aldric son of/parent of @Bran]) or here, one per line: \"son of = parent of\". Then @Bran's page says \"parent of @Aldric\". If both words are the same, the relation is symmetric (↔).",
   "Unir": "Merge",
   "Usando ": "Using ",
   "Usar como escala": "Use as scale",

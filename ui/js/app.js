@@ -826,7 +826,7 @@ class App {
     const inv = h('textarea', { class: 'RelInverses', rows: '4', spellcheck: 'false', placeholder: tr('hijo de = padre de') });
     inv.value = inversesText(this);
     inv.addEventListener('change', () => { setInversesText(this, inv.value); inv.value = inversesText(this); });
-    rows.push(row(tr('Relaciones al revés'), inv, tr('Una relación se escribe entre corchetes en cualquier parte del texto: [@Aldric hijo de @Bran]. Con "hijo de = padre de", la página de @Bran dice "padre de @Aldric". Si las dos palabras son iguales, la relación es simétrica (↔).')));
+    rows.push(row(tr('Relaciones al revés'), inv, tr('Una relación se escribe entre corchetes en cualquier parte del texto: [@Aldric hijo de @Bran]. El nombre al revés va en el texto con / ([@Aldric hijo de/padre de @Bran]) o acá, uno por renglón: "hijo de = padre de". Así la página de @Bran dice "padre de @Aldric". Si las dos palabras son iguales, la relación es simétrica (↔).')));
     return rows;
   }
 
