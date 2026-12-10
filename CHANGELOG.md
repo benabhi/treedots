@@ -4,13 +4,21 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [1.4.1] - 2026-12-10
+
+### Cambiado
+- Grafo de relaciones: ⤢ hace que el grafo ocupe todo el lugar del documento (antes dejaba una franja angosta). Al abrir un documento vuelve a su ancho.
+
+### Corregido
+- La página del tag no mostraba en "Otros nombres" los alias escritos en el texto (`@Eru=Ilúvatar`). Ahora aparecen; se quitan borrándolos del ítem.
+
 ## [1.4.0] - 2026-12-10
 
 ### Agregado
 - Tipos de tag por símbolo: `@` Personas, `#` Temas, `&` Lugares, `$` Objetos y dinero, `%` Grupos y facciones, `?` Misterios y preguntas. Cada tipo tiene su color en el texto y su sección plegable en el panel. Se configuran en Configuración → Tags (símbolo, nombre, color; agregar, quitar y volver a los por defecto). Un tag es el símbolo seguido de una letra: "50%", "$100" y `$x$` no cambian.
 - Descripción de los tags: clic derecho sobre un tag (en el texto o en el panel) → "Agregar descripción…". Se ve al pasar el mouse y debajo del nombre en el panel.
 - La barra de estado muestra el zoom de la ventana cuando no es 100%; clic para volver a 100%.
-- Relaciones entre corchetes, en cualquier parte del texto: `[@Aldric hijo de @Bran y @Elsa — adoptado]`, `[%Airu creados por @Eru]`. Se ven sin corchetes y con fondo suave; aparecen en la página de cada tag y en el panel **Relaciones**, un grafo con flechas, nivel 1 o 2 y filtro por relación. Sin límite de nodos: zoom con la rueda o con − / +, arrastrar el fondo, "Ajustar" y ⤢ para que el grafo ocupe todo el lugar del documento. También desde el menú del tag → "Ver relaciones". Al escribir `[@Aldric hi…` sugiere las relaciones ya usadas.
+- Relaciones entre corchetes, en cualquier parte del texto: `[@Aldric hijo de @Bran y @Elsa — adoptado]`, `[%Airu creados por @Eru]`. Se ven sin corchetes y con fondo suave; aparecen en la página de cada tag y en el panel **Relaciones**, un grafo con flechas, nivel 1 o 2 y filtro por relación. Sin límite de nodos: zoom con la rueda o con − / +, arrastrar el fondo, "Ajustar" y ⤢ para ampliar el panel. También desde el menú del tag → "Ver relaciones". Al escribir `[@Aldric hi…` sugiere las relaciones ya usadas.
 - Nombre al revés de una relación ("hijo de" ↔ "padre de"): clic derecho sobre la relación en la página del tag, o en Configuración → Tags. Con el mismo nombre de los dos lados es simétrica (↔).
 - Sintaxis extendida: varios tags a la izquierda (`[@Melkor y @Ulmo son %Ainur]`), nombre al revés en el texto (`[@Aldric hijo de/padre de @Bran]`, `[@Bran casado con/= @Elsa]` simétrica) y alias rápido `@Eru=Ilúvatar=Único` (empieza con mayúscula; se ve al pasar el mouse). Los alias aparecen en el autocompletado y la búsqueda de un alias encuentra también los ítems del tag principal.
 - Renombrar un tag en toda la base (clic derecho → "Renombrar en toda la base…"): menciones en todos los documentos, descripción y alias; si ya existe, se unen.
