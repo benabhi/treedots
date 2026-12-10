@@ -252,12 +252,16 @@ class RelPanel {
     }
     const pos = new Map([[center, { x: W / 2, y: H / 2, lvl: 0 }]]);
     // elipse que aprovecha el panel (suele ser más alto que ancho)
-    const m = 60;
-    const k1 = this.level === 2 ? 0.6 : 1;
-    const R1x = (W / 2 - m) * k1, R1y = (H / 2 - m) * k1;
+    // margen: arriba y abajo, el nombre; a los costados, el nombre va al lado del nodo
+    const m = 60, mxg = Math.min(130, W * 0.2);
+    const two = this.level === 2;
+    const k1 = two ? 0.66 : 1;
+    // con nivel 2 los círculos son más chicos, así las líneas (y sus etiquetas) tienen lugar
+    const nodeR = (p) => two ? (p.lvl === 0 ? 24 : p.lvl === 1 ? 18 : 14) : (p.lvl === 0 ? 28 : p.lvl === 1 ? 22 : 17);
+    const R1x = (W / 2 - mxg) * k1, R1y = (H / 2 - m) * k1;
     lvl1.forEach((t, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / lvl1.length; pos.set(t, { x: W / 2 + R1x * Math.cos(a), y: H / 2 + R1y * Math.sin(a), lvl: 1, a }); });
     if (this.level === 2) {
-      const R2x = W / 2 - m, R2y = H / 2 - m;
+      const R2x = W / 2 - mxg, R2y = H / 2 - m;
       for (const t of lvl1) {
         const outer = [...(nb.get(t) || [])].filter(x => !pos.has(x)).sort().slice(0, 6);
         const base = pos.get(t).a, spread = Math.min(0.9, (2 * Math.PI / lvl1.length) * 0.8);
@@ -270,28 +274,79 @@ class RelPanel {
     }
     const s = svg('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, class: 'RelGraph-svg' });
     const eg = svg('g', { class: 'RelEdges' }), lg = svg('g', { class: 'RelLabels' }), ng = svg('g', { class: 'RelNodes' });
+    const defs = svg('defs');
+    const mk = svg('marker', { id: 'relArrow', viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' });
+    mk.append(svg('path', { d: 'M0,1 L9,5 L0,9 z', class: 'RelArrow' }));
+    defs.append(mk);
+    s.append(defs);
+    const fits = []; // etiquetas para recortar cuando ya se pueden medir
+    const radius = (p) => nodeR(p) + 3;
     for (const e of edges.values()) {
       const pa = pos.get(e.a), pb = pos.get(e.b);
       if (!pa || !pb) continue;
       const far = pa.lvl && pb.lvl;
-      eg.append(svg('line', { x1: pa.x, y1: pa.y, x2: pb.x, y2: pb.y, class: 'RelEdge' + (far ? ' is-far' : '') }));
-      // la etiqueta más cerca del nodo de afuera, así no tapa el nombre del centro
+      // se lee desde el nodo de adentro: "padre de" si hay nombre al revés; si no, la flecha entra
       const [pin, pout] = pa.lvl <= pb.lvl ? [pa, pb] : [pb, pa];
-      // leída desde el nodo de adentro: "padre de" si hay nombre al revés, si no "← hijo de"
       const inName = pin === pa ? e.a : e.b;
-      const label = [...new Set(e.labels.map(x => x.from === inName ? x.label : (inverseOf(this.app, x.label) || '← ' + x.label)))].join(' · ');
-      const f = pin.lvl === pout.lvl ? 0.5 : 0.6;
-      const t = svg('text', { x: pin.x + (pout.x - pin.x) * f, y: pin.y + (pout.y - pin.y) * f - 4, class: 'RelEdge-label', 'text-anchor': 'middle' });
-      t.textContent = label.length > 26 ? label.slice(0, 25) + '…' : label;
+      let fwd = false, back = false;
+      const names = [];
+      for (const x of e.labels) {
+        const inv = inverseOf(this.app, x.label);
+        if (inv === x.label) { names.push(x.label); continue; } // simétrica: sin punta
+        if (x.from === inName) { names.push(x.label); fwd = true; }
+        else if (inv) { names.push(inv); fwd = true; }
+        else { names.push(x.label); back = true; }
+      }
+      // la línea va de borde a borde de los círculos, así las puntas se ven
+      const dx = pout.x - pin.x, dy = pout.y - pin.y, len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      const x1 = pin.x + ux * radius(pin), y1 = pin.y + uy * radius(pin);
+      const x2 = pout.x - ux * radius(pout), y2 = pout.y - uy * radius(pout);
+      // una cuerda que pasa cerca del centro se curva, así no tapa el nodo del medio
+      const cx0 = W / 2, cy0 = H / 2, clear = Math.max(72, Math.min(R1x, R1y) * 0.55);
+      let mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      let d = null;
+      if (pin.lvl > 0 && Math.hypot(mx - cx0, my - cy0) < clear) {
+        let nx = mx - cx0, ny = my - cy0, nl = Math.hypot(nx, ny);
+        if (nl < 1) { nx = -uy; ny = ux; if (ny < 0) { nx = -nx; ny = -ny; } nl = 1; }
+        nx /= nl; ny /= nl;
+        const tx = cx0 + nx * clear, ty = cy0 + ny * clear;
+        const qx = 2 * tx - mx, qy = 2 * ty - my;
+        // los extremos salen hacia el punto de control (para que la punta quede en el borde)
+        const a1 = Math.atan2(qy - pin.y, qx - pin.x), a2 = Math.atan2(qy - pout.y, qx - pout.x);
+        const sx = pin.x + Math.cos(a1) * radius(pin), sy = pin.y + Math.sin(a1) * radius(pin);
+        const ex = pout.x + Math.cos(a2) * radius(pout), ey = pout.y + Math.sin(a2) * radius(pout);
+        d = `M${sx.toFixed(1)},${sy.toFixed(1)} Q${qx.toFixed(1)},${qy.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}`;
+        mx = tx; my = ty;
+      }
+      const attrs = { class: 'RelEdge' + (far ? ' is-far' : ''), fill: 'none', 'marker-end': fwd ? 'url(#relArrow)' : null, 'marker-start': back ? 'url(#relArrow)' : null };
+      eg.append(d ? svg('path', { d, ...attrs }) : svg('line', { x1, y1, x2, y2, ...attrs }));
+      // etiqueta a lo largo de la línea (siempre legible, de izquierda a derecha)
+      const label = [...new Set(names)].join(' · ');
+      let ang = Math.atan2(dy, dx) * 180 / Math.PI;
+      if (ang > 90) ang -= 180; else if (ang < -90) ang += 180;
+      const t = svg('text', { x: mx, y: my, dy: '-4', class: 'RelEdge-label', 'text-anchor': 'middle', transform: `rotate(${ang.toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)})` });
+      t.textContent = label.length > 30 ? label.slice(0, 29) + '…' : label;
+      fits.push({ t, label, w: d ? 2 * clear : Math.hypot(x2 - x1, y2 - y1) - 4 });
       lg.append(t);
     }
     for (const [t, p] of pos) {
       const tt = tagTypeOf(t);
       const color = (tt && tt.color) || '#7a7a7a';
-      const r = p.lvl === 0 ? 28 : p.lvl === 1 ? 22 : 17;
+      const r = nodeR(p);
       const node = svg('g', { class: 'RelNode' + (p.lvl === 0 ? ' is-center' : ''), transform: `translate(${p.x},${p.y})`, tabindex: '0', role: 'button', 'aria-label': t, style: `--c:${color}` });
       node.append(svg('circle', { r }));
-      const label = svg('text', { y: r + 13, 'text-anchor': 'middle', class: 'RelNode-label' });
+      // el nombre va del lado de afuera del nodo, donde no llegan las líneas que vienen del centro
+      let lx = 0, ly = r + 14, anchor = 'middle';
+      if (p.lvl > 0) {
+        const vx = p.x - W / 2, vy = p.y - H / 2, vl = Math.hypot(vx, vy) || 1;
+        const ux2 = vx / vl, uy2 = vy / vl;
+        // con nodos más afuera (nivel 2), al costado: arriba o abajo lo cruzan sus líneas
+        const side = p.lvl === 1 && this.level === 2 && [...(nb.get(t) || [])].some(x => pos.get(x) && pos.get(x).lvl === 2);
+        if (!side && uy2 < -0.5) { ly = -r - 7; }
+        else if (side || uy2 <= 0.5) { lx = (ux2 > 0 ? 1 : -1) * (r + 6); ly = 4; anchor = ux2 > 0 ? 'start' : 'end'; }
+      }
+      const label = svg('text', { x: lx, y: ly, 'text-anchor': anchor, class: 'RelNode-label' });
       label.textContent = t.length > 22 ? t.slice(0, 21) + '…' : t;
       const sym = svg('text', { y: 5, 'text-anchor': 'middle', class: 'RelNode-sym' });
       sym.textContent = t[0];
@@ -304,6 +359,13 @@ class RelPanel {
     }
     s.append(eg, lg, ng);
     g.append(s);
+    // cada etiqueta entra en su línea: se recorta midiendo el texto real
+    for (const f of fits) {
+      let txt = f.t.textContent;
+      if (f.t.getComputedTextLength() <= f.w) continue;
+      while (txt.length > 4 && f.t.getComputedTextLength() > f.w) { txt = txt.slice(0, -2); f.t.textContent = txt + '…'; }
+      const tl = svg('title'); tl.textContent = f.label; f.t.append(tl);
+    }
   }
 
   close() {

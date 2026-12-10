@@ -1376,6 +1376,8 @@ body.theme-dark .DbRow.is-current { background: #1f3349; }
 .RelGraph .Page-empty { padding: 20px; }
 .RelGraph-svg { display: block; font-family: var(--font); }
 .RelEdge { stroke: #c8c8c8; stroke-width: 1.5; }
+.RelArrow { fill: #a8a8a8; }
+body.theme-dark .RelArrow { fill: #6a6b70; }
 .RelEdge.is-far { stroke-dasharray: 4 3; }
 .RelEdge-label { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
 .RelNode { cursor: pointer; outline: none; }
