@@ -208,7 +208,7 @@ function renderInline(text, ctx = {}, depth = 0) {
       }
       html = `<div class="node-codeblock" data-lang="${esc(lang)}"><code class="hljs">${highlightCode(code, lang)}</code>` +
         `<button class="node-codeblock-copy" data-copy="1">${tr('Copiar')}</button>` +
-        (lang ? `<span class="node-codeblock-lang">${esc(lang)}</span>` : '') + `</div>`;
+        `<span class="node-codeblock-lang" title="${tr('Cambiar el lenguaje del bloque')}">${esc(lang || tr('Texto plano'))}</span>` + `</div>`;
     } else if (m[3] !== undefined) {
       html = `<span class="node-inline-code">${esc(m[3])}</span>`;
     } else if (m[4] !== undefined) {

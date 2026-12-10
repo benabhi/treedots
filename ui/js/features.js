@@ -7,6 +7,7 @@ import { DocStore, uid } from './store.js';
 import { render, plain, mdHeading, esc } from './markup.js';
 import { MONTHS, toToken } from './dates.js';
 import { drawMermaidNow } from './mermaid.js';
+import { drawAnnotationsNow } from './annoverlay.js';
 import { h, modal, toast, confirmDialog } from './ui.js';
 import { t as tr, lang, locale } from './i18n.js';
 import { shownKey } from './keys.js';
@@ -455,6 +456,8 @@ b, strong { font-weight: 700; } .node-tag { color: #7a7a7a; }
 .node-codeblock-copy { display: none; } .node-codeblock-lang { position: absolute; right: 8px; bottom: 4px; font-size: 11px; color: #aaa; }
 .node-highlight, mark { background: #fff3a3; }
 .node-image { max-width: 100%; border-radius: 3px; display: block; margin: 4px 0; cursor: zoom-in; }
+.node-annwrap { position: relative; display: inline-block; max-width: 100%; }
+.node-annwrap > .node-ann { position: absolute; left: 0; right: 0; top: 4px; bottom: 4px; width: 100%; height: calc(100% - 8px); pointer-events: none; }
 .node-mermaid svg { max-width: 100%; height: auto; }
 .node-time { border: 1px solid #ddd; border-radius: 3px; padding: 0 4px; font-size: .9em; white-space: nowrap; }
 svg.icon, .node-time svg, .node-file svg, .node-embed-caption svg { width: 13px; height: 13px; vertical-align: -2px; margin-right: 3px; }
@@ -623,7 +626,7 @@ export async function buildExportHtml(app, docId = app.store && app.store.id, ro
   wrap.style.cssText = 'position:absolute;left:-99999px;top:0;width:800px';
   wrap.innerHTML = build(rootId);
   document.body.append(wrap);
-  try { await drawMermaidNow(wrap); } finally { wrap.remove(); }
+  try { await drawMermaidNow(wrap); await drawAnnotationsNow(wrap); } finally { wrap.remove(); }
   // enlaces: web hacia afuera, a ítems del mismo documento por zoom, el resto sin destino
   wrap.querySelectorAll('.node-link').forEach(a => {
     const href = a.dataset.href || '';

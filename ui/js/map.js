@@ -11,7 +11,7 @@ import { installDrawing } from './draw.js';
 import { t as tr } from './i18n.js';
 
 // Mismos colores que los resaltados de PDF; el color sale de la etiqueta de color del ítem.
-const PIN_COLORS = { 0: '#ff6478', 1: '#ff6478', 2: '#f08c00', 3: '#ffd600', 4: '#50c864', 5: '#4696ff', 6: '#9664ff' };
+export const PIN_COLORS = { 0: '#ff6478', 1: '#ff6478', 2: '#f08c00', 3: '#ffd600', 4: '#50c864', 5: '#4696ff', 6: '#9664ff' };
 
 export function mapLink(fileId, ann) { return `treedots://map/${fileId}${ann ? '?ann=' + ann : ''}`; }
 

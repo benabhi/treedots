@@ -623,7 +623,7 @@ const drawingMethods = {
 };
 
 /** Marcador dibujado en la copia PNG: gota del color del ítem y su nombre al lado. */
-function drawPin(parent, { x, y, color, label }, W, H, withLabel) {
+export function drawPin(parent, { x, y, color, label }, W, H, withLabel) {
   const size = Math.max(W, H) / 28, px = x * W, py = y * H, r = size * 0.36;
   const g = svg('g');
   g.append(svg('path', { d: `M${px} ${py} C${px - r * 0.4} ${py - size * 0.45} ${px - r} ${py - size * 0.55} ${px - r} ${py - size + r} A${r} ${r} 0 1 1 ${px + r} ${py - size + r} C${px + r} ${py - size * 0.55} ${px + r * 0.4} ${py - size * 0.45} ${px} ${py}Z`,

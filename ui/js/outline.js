@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { icons } from './icons.js';
 import { render, mdHeading, plain, extractTags, esc, fileKind, tagSymClass } from './markup.js';
 import { watchMermaid } from './mermaid.js';
+import { watchAnnotations } from './annoverlay.js';
 import { h, place, showMenu, closeMenus, toast, lightbox, modal, promptDialog } from './ui.js';
 import { openDatePicker, closeDatePicker, isDatePickerOpen } from './datepicker.js';
 import { uid } from './store.js';
@@ -238,6 +239,7 @@ export class Outline {
     new ResizeObserver(() => { fitBottom(); this.scheduleThread(); }).observe(this.docEl);
     this.initFormatBar();
     watchMermaid(this.docEl);
+    watchAnnotations(this.docEl, this.app);
     window.addEventListener('resize', fitBottom);
     this.store = null;
     this.zoomId = null;
@@ -558,7 +560,23 @@ export class Outline {
     if (fence) {
       value = fence.code;
       self.classList.add('is-codeEditing');
-      self.querySelector('.Node-contentContainer').dataset.lang = fence.lang || tr('código');
+      const cc = self.querySelector('.Node-contentContainer');
+      cc.dataset.lang = fence.lang || tr('código');
+      const chip = h('button', { class: 'CodeLang', type: 'button', title: tr('Cambiar el lenguaje del bloque'), text: (fence.lang || tr('Texto plano')) + ' ▾' });
+      chip.addEventListener('mousedown', (e) => e.preventDefault());
+      chip.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        this.openCodeLangMenu(chip, this.editing && this.editing.code ? this.editing.code.lang : '', (l) => {
+          const ed = this.editing;
+          if (!ed || !ed.code) return;
+          ed.code.lang = l;
+          chip.textContent = (l || tr('Texto plano')) + ' ▾';
+          cc.dataset.lang = l || tr('código');
+          this.onInput();
+          ed.el.focus({ preventScroll: true });
+        });
+      });
+      cc.append(chip);
       if (typeof caret === 'number') { caret = Math.min(caret, value.length); if (caretEnd != null) caretEnd = Math.min(caretEnd, value.length); }
     }
     this.setEditorText(el, value);
@@ -681,6 +699,8 @@ export class Outline {
     ed.el.contentEditable = 'false';
     ed.el.removeAttribute('contenteditable');
     ed.self.classList.remove('is-editing', 'is-editingNote', 'is-codeEditing');
+    ed.self.querySelectorAll('.CodeLang').forEach(c => c.remove());
+    this.closeCodeLangMenu();
     this.scheduleThread();
     if (silent) return;
     this.saveVersion(ed.id);
@@ -1915,7 +1935,7 @@ export class Outline {
         return;
       }
       if (t.closest('.node-embed')) { e.preventDefault(); return; }
-      if (t.closest('.node-codeblock-copy')) { e.preventDefault(); return; }
+      if (t.closest('.node-codeblock-copy, .node-codeblock-lang')) { e.preventDefault(); return; }
       if (e.shiftKey && this.editing) {
         // Shift+clic: seleccionar rango de ítems
         e.preventDefault();
@@ -1982,6 +2002,19 @@ export class Outline {
       if (time) { this.editDateToken(id, t.closest('.Node-renderedNote') ? 'note' : 'content', time.dataset.date); return; }
       const img = t.closest('.node-image');
       if (img) { lightbox(img.src); return; }
+      const langEl = t.closest('.node-codeblock-lang');
+      if (langEl) {
+        const f = parseFence(this.value(id, 'content'));
+        if (f) {
+          this.openCodeLangMenu(langEl, f.lang, (l) => {
+            const cur = parseFence(this.value(id, 'content'));
+            if (!cur) return;
+            this.op(() => this.setValue(id, 'content', fenceText(l, cur.code)), { render: false });
+            this.refreshRendered(id);
+          });
+          return;
+        }
+      }
       const copy = t.closest('.node-codeblock-copy');
       if (copy) {
         const code = copy.parentElement.querySelector('code').textContent;
@@ -2255,6 +2288,62 @@ export class Outline {
     this.preview = { chip, box };
   }
 
+  /** Lista de lenguajes del bloque de código: se abre desde el chip, hacia adentro del bloque. */
+  openCodeLangMenu(anchor, current, onPick) {
+    this.closeCodeLangMenu();
+    const common = ['python', 'javascript', 'typescript', 'rust', 'json', 'bash', 'html', 'css', 'sql', 'markdown', 'yaml', 'c', 'cpp', 'csharp', 'java', 'go', 'lua', 'php', 'ruby', 'xml'];
+    const all = (window.hljs && window.hljs.listLanguages ? window.hljs.listLanguages() : []).slice().sort();
+    const langs = ['', 'mermaid', ...common.filter(l => all.includes(l)), ...all.filter(l => !common.includes(l))];
+    const input = h('input', { class: 'CodeLangMenu-input', placeholder: tr('Buscar lenguaje…'), spellcheck: 'false' });
+    const list = h('div', { class: 'CodeLangMenu-list', role: 'listbox' });
+    const el = h('div', { class: 'Popup CodeLangMenu' }, h('div', { class: 'CodeLangMenu-search' }, input), list);
+    let items = [], active = 0;
+    const pick = (l) => { this.closeCodeLangMenu(); onPick(l); };
+    const draw = () => {
+      const q = input.value.trim().toLowerCase();
+      items = langs.filter(l => !q || (l || tr('Texto plano')).toLowerCase().includes(q));
+      if (q && !items.includes(q) && /^[\w+#.-]+$/.test(q)) items.push(q);
+      active = Math.max(0, items.indexOf(current));
+      if (q) active = 0;
+      list.textContent = '';
+      items.slice(0, 200).forEach((l, i) => {
+        const row = h('div', { class: 'CodeLangMenu-item' + (i === active ? ' is-active' : '') + (l === current ? ' is-current' : ''), role: 'option', text: l || tr('Texto plano') });
+        row.addEventListener('mousedown', (e) => e.preventDefault());
+        row.addEventListener('click', () => pick(l));
+        list.append(row);
+      });
+      const a = list.children[active]; if (a) a.scrollIntoView({ block: 'nearest' });
+    };
+    const move = (d) => {
+      const rows = list.children; if (!rows.length) return;
+      rows[active] && rows[active].classList.remove('is-active');
+      active = (active + d + rows.length) % rows.length;
+      rows[active].classList.add('is-active'); rows[active].scrollIntoView({ block: 'nearest' });
+    };
+    input.addEventListener('input', draw);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (items[active] !== undefined) pick(items[active]); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeCodeLangMenu(); if (this.editing) this.editing.el.focus({ preventScroll: true }); }
+    });
+    draw();
+    place(el, anchor.getBoundingClientRect(), { align: 'right' });
+    this.codeLangMenu = el;
+    const away = (e) => { if (!el.contains(e.target) && e.target !== anchor) this.closeCodeLangMenu(); };
+    setTimeout(() => document.addEventListener('mousedown', away, true), 0);
+    el._away = away;
+    input.focus();
+  }
+
+  closeCodeLangMenu() {
+    const el = this.codeLangMenu;
+    if (!el) return;
+    document.removeEventListener('mousedown', el._away, true);
+    el.remove();
+    this.codeLangMenu = null;
+  }
+
   hideFilePreview() {
     if (!this.preview) return;
     this.preview.box.remove();
@@ -2269,6 +2358,22 @@ export class Outline {
     const text = getText(ed.el);
     const c = getCaret(ed.el);
     const lineStart = text.lastIndexOf('\n', c.start - 1) + 1;
+    // ↓ en la última línea: al ítem siguiente (si no hay, uno nuevo). ↑ en la primera: al anterior.
+    if ((k === 'ArrowDown' || k === 'ArrowUp') && !ctrl && !e.shiftKey && !e.altKey && c.collapsed) {
+      const down = k === 'ArrowDown';
+      if (down ? text.indexOf('\n', c.start) === -1 : text.lastIndexOf('\n', c.start - 1) === -1) {
+        e.preventDefault();
+        const id = ed.id;
+        const target = down ? this.nextVisible(id) : this.prevVisible(id);
+        if (target && target !== this.rootId) { this.edit(target, 'content', down ? 0 : 'end'); return true; }
+        if (!down) return true;
+        const s = this.store, n = s.get(id);
+        const parent = n.parent_id;
+        const nn = this.op(() => s.create(parent, s.children(parent).indexOf(id) + 1, {}));
+        this.edit(nn.id, 'content', 0);
+        return true;
+      }
+    }
     if (k === 'Enter' && !ctrl && !e.shiftKey && !e.altKey) {
       e.preventDefault();
       const indent = /^[ \t]*/.exec(text.slice(lineStart))[0];

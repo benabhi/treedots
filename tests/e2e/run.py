@@ -358,6 +358,41 @@ async def pegar_con_el_cursor_fuera_de_un_bloque_vacio(t):
 
 
 @test
+async def bloque_de_codigo_lenguaje_y_salir(t):
+    await t.open(simple_doc("base", "```python\nx = 1\ny = 2\n```"))
+    await t.edit("x = 1")
+    check(await t.ev("() => document.querySelector('.CodeLang').textContent") == "python ▾", "sin chip de lenguaje")
+    await t.p.click(".CodeLang")
+    await t.wait(100)
+    await t.type("rus")
+    await t.key("Enter")
+    await t.wait(100)
+    check(await t.ev("() => !!document.activeElement.closest('.is-codeEditing')"), "se salió del editor al elegir el lenguaje")
+    await t.key("Control+End")
+    await t.key("ArrowDown")
+    await t.wait(100)
+    s = await t.store()
+    check(len(s) == 3 and s[1]["content"] == "```rust\nx = 1\ny = 2\n```" and s[2]["content"] == "", f"↓ al final: {[x['content'] for x in s]}")
+    # ↑ desde el ítem nuevo vuelve al bloque; ↑ en su primera línea va al anterior
+    await t.key("ArrowUp")
+    await t.wait(100)
+    check(await t.ev("() => !!document.activeElement.closest('.is-codeEditing')"), "↑ no volvió al bloque")
+    await t.key("Control+Home")
+    await t.key("ArrowUp")
+    await t.wait(100)
+    check(await t.ev("() => document.activeElement.textContent") == "base", "↑ en la primera línea no fue al anterior")
+    # fuera de edición: clic en el lenguaje
+    await t.exit()
+    await t.p.click(".node-codeblock-lang")
+    await t.wait(100)
+    await t.type("json")
+    await t.key("Enter")
+    await t.wait(150)
+    s = await t.store()
+    check(s[1]["content"].startswith("```json\n"), f"cambio desde la vista: {s[1]['content']!r}")
+
+
+@test
 async def editor_de_codigo(t):
     await t.open(simple_doc("base"))
     await t.edit("base")
@@ -1452,6 +1487,26 @@ async def anotar_mapa(t):
     await t.ev("() => window.treedots.outline.undo()")
     await t.wait(150)
     check(await t.ev("() => document.querySelectorAll('.MapPin').length") == 1, "Ctrl+Z no trajo el marcador")
+
+
+@test
+async def anotaciones_sobre_la_imagen_del_item(t):
+    import json as _json
+    nodes = {
+        "m": node("m", "d1", "d1", 1, "Mundo ![mapa.png](tdimg:map1)"),
+        "p1": node("p1", "d1", "m", 1, "Ciudad [📍](treedots://map/map1?ann=a1)", color=5),
+    }
+    anns = [{"id": "a1", "file_id": "map1", "page": 0, "kind": "pin", "rects": _json.dumps([[0.3, 0.5, 0, 0]]), "text": "", "color": "", "node_id": "p1", "doc_id": "d1", "created": 1},
+            {"id": "s1", "file_id": "map1", "page": 0, "kind": "shape", "rects": _json.dumps({"t": "rect", "pts": [[0.1, 0.1], [0.4, 0.4]], "color": "#c0392b", "w": 2}), "text": "", "color": "#c0392b", "node_id": "m", "doc_id": "d1", "created": 1}]
+    data = {"docs": [doc("d1", "Campaña")], "nodes": nodes, "images": {"map1": mapa_de_prueba()}, "settings": {}, "pdfAnn": anns}
+    await t.open(data)
+    await t.p.wait_for_selector(".Node[data-id='m'] svg.node-ann", timeout=4000)
+    n = await t.ev("() => { const s = document.querySelector('.Node[data-id=\"m\"] svg.node-ann'); return [s.querySelectorAll('.DrawShape').length, s.querySelectorAll('circle').length]; }")
+    check(n[0] == 1 and n[1] >= 1, f"dibujos y pines en la imagen: {n}")
+    # al borrar el dibujo desde el anotador, la imagen del ítem se actualiza
+    await t.ev("async () => { const { api } = await import('./js/api.js'); await api.deletePdfAnnotation('s1'); }")
+    await t.wait(400)
+    check(await t.ev("() => document.querySelectorAll('.Node[data-id=\"m\"] svg.node-ann .DrawShape').length") == 0, "no se actualizó al borrar el dibujo")
 
 
 @test
