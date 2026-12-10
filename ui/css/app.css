@@ -1248,9 +1248,9 @@ body.theme-dark .KeyBtn.is-capturing { background: #4a3f12; }
 .SettingsPage .Page-kicker:empty { display: none; }
 .SettingsPage-layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 28px; margin-top: 16px; align-items: start; }
 .SettingsNav { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 1px; }
-.SettingsNav-item { padding: 5px 10px; border-radius: 4px; cursor: pointer; color: var(--text); font-size: 14px; border-left: 3px solid transparent; }
+.SettingsNav-item { padding: 5px 10px; border-radius: 4px; cursor: pointer; color: var(--text); font-size: 14px; }
 .SettingsNav-item:hover { background: var(--item-hover); }
-.SettingsNav-item.is-active { background: var(--item-hover); border-left-color: #4696ff; font-weight: 600; }
+.SettingsNav-item.is-active { background: var(--item-hover); font-weight: 600; }
 .SettingsNav-item.is-dim { opacity: 0.35; }
 .SettingsSearch { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); margin-bottom: 6px; }
 .SettingsSearch:focus { outline: none; border-color: #4696ff; }
