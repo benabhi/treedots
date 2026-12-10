@@ -39,6 +39,7 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 - "1 documentos" en la página del tag.
 - Al cambiar a una base vacía, el título de la ventana seguía mostrando la anterior.
 - Las copias automáticas de cada base adicional van a su propia subcarpeta, así la rotación de una no borra las copias de otra.
+- La búsqueda no distinguía mayúsculas solo en letras sin acento: "ángel" no encontraba "Ángel" ni "úrsula" a "ÚRSULA". Ahora sí, también en las páginas de tag, los enlaces entrantes y el renombrado de tags.
 
 ## [1.3.0] - 2026-12-10
 

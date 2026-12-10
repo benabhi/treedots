@@ -27,7 +27,7 @@ for (const k of ['savePdfAnnotation', 'deletePdfAnnotation']) {
 }
 
 let roots = new Set(), app = null, timer = null;
-function refreshSoon() { clearTimeout(timer); timer = setTimeout(() => roots.forEach(r => scan(r, true)), 80); }
+function refreshSoon() { clearTimeout(timer); timer = setTimeout(() => roots.forEach(r => { if (r.isConnected) scan(r, true); }), 80); }
 
 const fileIdOf = (img) => {
   const src = img.dataset.src || '';

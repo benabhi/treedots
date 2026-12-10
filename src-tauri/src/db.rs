@@ -161,6 +161,10 @@ impl Db {
         if conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)).is_err() {
             return Err(LOCKED.into());
         }
+        // minúsculas de verdad (SQLite solo baja A-Z): la búsqueda encuentra "Ángel" escribiendo "ángel"
+        conn.create_scalar_function("td_lower", 1, rusqlite::functions::FunctionFlags::SQLITE_UTF8 | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC, |ctx| {
+            Ok(ctx.get::<Option<String>>(0)?.map(|s| s.to_lowercase()))
+        }).map_err(err)?;
         let db = Db { conn, path: path.to_path_buf(), key, locked: false };
         db.migrate()?;
         let _ = db.conn.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()));
@@ -682,7 +686,7 @@ impl Db {
     pub fn search_with(&self, query: &str, limit: i64, all: bool) -> Result<Vec<SearchHit>> {
         let terms: Vec<String> = query
             .split_whitespace()
-            .map(|t| format!("%{}%", t.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")))
+            .map(|t| format!("%{}%", t.to_lowercase().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")))
             .collect();
         if terms.is_empty() && !all {
             return Ok(vec![]);
@@ -692,7 +696,7 @@ impl Db {
         );
         for i in 0..terms.len() {
             sql.push_str(&format!(
-                " AND (n.content LIKE ?{0} ESCAPE '\\' OR n.note LIKE ?{0} ESCAPE '\\')",
+                " AND (td_lower(n.content) LIKE ?{0} ESCAPE '\\' OR td_lower(n.note) LIKE ?{0} ESCAPE '\\')",
                 i + 1
             ));
         }
@@ -927,6 +931,22 @@ mod tests {
         assert!(db.node_history("h1").unwrap().is_empty());
         drop(db);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn search_ignores_case_with_accents() {
+        let dir = std::env::temp_dir().join(format!("td-busca-{}", now_ms()));
+        let mut db = Db::open(&dir.join("t.db")).unwrap();
+        db.upsert_doc(&Doc { id: "b1".into(), parent_id: None, kind: "doc".into(), title: "B".into(), position: 1.0, collapsed: false, created: 0, modified: 0 }).unwrap();
+        let n: Node = serde_json::from_value(serde_json::json!({
+            "id": "s1", "doc_id": "b1", "parent_id": "b1", "position": 1.0, "content": "habló @Ángel con ÚRSULA"
+        }))
+        .unwrap();
+        db.save_nodes("b1", &[n], &[]).unwrap();
+        assert_eq!(db.search_with("@ángel", 10, false).unwrap().len(), 1);
+        assert_eq!(db.search_with("úrsula @ÁNGEL", 10, false).unwrap().len(), 1);
+        assert_eq!(db.search_with("ángela", 10, false).unwrap().len(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
