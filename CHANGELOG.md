@@ -4,7 +4,7 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
-## [1.1.0] - sin publicar (prueba: treedots dev)
+## [1.1.0] - 2026-12-09
 
 ### Agregado
 - Buscar dentro del PDF (`Ctrl+F` con el PDF enfocado): contador, anterior/siguiente, distinguir mayúsculas y palabra entera; la coincidencia actual en naranja.
