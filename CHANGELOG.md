@@ -14,6 +14,7 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 - Manual de usuario completo en `docs/manual.md`, con enlace desde la ayuda (`Ctrl+/`) y el README.
 
 ### Cambiado
+- Página del tag: una descripción larga se ve recortada en unas 5 líneas, con "Ver más". Al hacer clic para editarla se ve entera.
 - Lectores de PDF y EPUB: con zoom en otra rama, las citas y notas nuevas se crean dentro del zoom (antes iban debajo del ítem del libro, fuera de la vista).
 - La ayuda de Configuración → Tags → Relaciones al revés explica también el `/` en el texto (`[@Aldric hijo de/padre de @Bran]`).
 

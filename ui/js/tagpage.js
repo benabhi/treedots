@@ -148,8 +148,22 @@ export async function openTagPage(app, tag) {
   const desc = h('textarea', { class: 'TagPage-desc', rows: 1, spellcheck: 'true',
     placeholder: person ? tr('¿Quién es? Escribí una descripción…') : tr('¿Qué es? Escribí una descripción…') });
   desc.value = notes[tag] || '';
-  const grow = () => { desc.style.height = 'auto'; desc.style.height = desc.scrollHeight + 'px'; };
+  // una descripción larga se ve recortada (unas 5 líneas) con "Ver más"; al editarla se ve entera
+  const CAP = 5 * 21 + 14;
+  let open = false;
+  const more = h('button', { class: 'TagPage-more u-hidden', onclick: () => { open = !open; grow(); } });
+  const grow = () => {
+    desc.style.height = 'auto';
+    const full = desc.scrollHeight, long = full > CAP + 6;
+    const clamp = long && !open && document.activeElement !== desc;
+    desc.style.height = (clamp ? CAP : full) + 'px';
+    desc.classList.toggle('is-clamped', clamp);
+    more.classList.toggle('u-hidden', !long || document.activeElement === desc);
+    more.textContent = open ? tr('Ver menos') : tr('Ver más');
+  };
   desc.addEventListener('input', grow);
+  desc.addEventListener('focus', grow);
+  desc.addEventListener('blur', () => setTimeout(grow, 0));
   desc.addEventListener('change', () => {
     const all = { ...(app.settings.tagNotes || {}) };
     if (desc.value.trim()) all[tag] = desc.value.trim(); else delete all[tag];
@@ -190,7 +204,7 @@ export async function openTagPage(app, tag) {
   const page = h('div', { class: 'Page TagPage', 'data-tag': tag },
     pageHeader(app, tagTypeOf(tag) ? tr(tagTypeOf(tag).name) : tr('Tag'), tag,
       h('div', { class: 'Page-sub', text: mentions.length === 1 ? tr('1 mención en 1 documento') : docs.size === 1 ? tr('{0} menciones en 1 documento', mentions.length) : tr('{0} menciones en {1} documentos', mentions.length, docs.size) })),
-    desc,
+    desc, more,
     aliasRow(app, tag),
     relBox,
     h('div', { class: 'TagPage-bar' },

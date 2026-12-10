@@ -1213,6 +1213,9 @@ body.theme-dark .Cipher-warn { background: #3a2c14; border-color: #7a5a20; color
   color: var(--text); background: var(--item-hover);
 }
 .TagPage-desc:focus { outline: none; border-color: #99c9ef; background: var(--bg); }
+.TagPage-desc.is-clamped { -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+.TagPage-more { display: block; margin: -4px 0 6px auto; padding: 0 2px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.TagPage-more:hover { color: var(--text); text-decoration: underline; }
 .TagPage-bar { display: flex; align-items: center; gap: 6px; margin: 14px 0 6px; flex-wrap: wrap; }
 .TagPage-filter { border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 12px; cursor: pointer; }
 .TagPage-filter:hover { background: var(--item-hover); }

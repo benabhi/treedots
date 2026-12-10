@@ -804,6 +804,8 @@ export default {
   "Ver": "Ver",
   "Ver como grafo": "Ver como grafo",
   "Ver en la cronología": "Ver na cronologia",
+  "Ver menos": "Ver menos",
+  "Ver más": "Ver mais",
   "Ver referencias": "Ver referências",
   "Ver referencias del ítem": "Ver referências do item",
   "Ver relaciones": "Ver relações",

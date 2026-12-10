@@ -804,6 +804,8 @@ export default {
   "Ver": "Show",
   "Ver como grafo": "View as graph",
   "Ver en la cronología": "Show in the timeline",
+  "Ver menos": "Show less",
+  "Ver más": "Show more",
   "Ver referencias": "Show references",
   "Ver referencias del ítem": "Show item references",
   "Ver relaciones": "View relations",

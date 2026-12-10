@@ -833,6 +833,25 @@ async def relaciones_multiples_al_reves_y_alias(t):
 
 
 @test
+async def descripcion_larga_del_tag_se_recorta(t):
+    data = simple_doc("habla @eru")
+    data["settings"]["tagNotes"] = {"@eru": " ".join(["Ilúvatar es el creador del mundo en el legendarium."] * 30)}
+    await t.open(data)
+    await t.ev("() => window.treedots.openTagPage('@eru')")
+    await t.p.wait_for_selector(".TagPage-desc")
+    await t.wait(100)
+    h1 = await t.ev("() => document.querySelector('.TagPage-desc').offsetHeight")
+    check(h1 < 140 and await t.ev("() => !document.querySelector('.TagPage-more').classList.contains('u-hidden')"), f"no se recortó: {h1}")
+    await t.p.click(".TagPage-more")
+    h2 = await t.ev("() => document.querySelector('.TagPage-desc').offsetHeight")
+    check(h2 > 200, f"Ver más no la abrió: {h2}")
+    await t.p.click(".TagPage-more")
+    check(await t.ev("() => document.querySelector('.TagPage-desc').offsetHeight") < 140, "Ver menos no la cerró")
+    await t.p.click(".TagPage-desc")
+    check(await t.ev("() => document.querySelector('.TagPage-desc').offsetHeight") > 200, "al editar no se ve entera")
+
+
+@test
 async def borrar_ultimo_documento_limpia_tags(t):
     await t.open(simple_doc("algo #ideas @persona"))
     await t.ev("() => window.treedots.togglePane('tags')")

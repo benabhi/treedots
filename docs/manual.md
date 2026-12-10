@@ -185,7 +185,7 @@ Un tag es un **símbolo seguido de una letra**. Cada símbolo es un tipo, con su
 
 ### La página del tag
 **Clic** sobre un tag abre su página (con `Alt+clic` en cambio se filtra el documento). La página tiene:
-- **Descripción** ("¿Quién es?" / "¿Qué es?"): la escribís vos. Se ve al pasar el mouse sobre el tag en cualquier parte y debajo del nombre en el panel.
+- **Descripción** ("¿Quién es?" / "¿Qué es?"): la escribís vos. Se ve al pasar el mouse sobre el tag en cualquier parte y debajo del nombre en el panel. Si es larga, la página muestra unas 5 líneas y "Ver más"; al hacer clic para editarla se ve entera.
 - **Otros nombres:** sus alias (ver [Alias](#7-alias-varios-nombres-para-lo-mismo)).
 - **Relaciones:** ver [Relaciones](#8-relaciones-entre-tags). "Ver como grafo" abre el grafo.
 - **Menciones**, agrupadas por documento, con el contexto (el ítem padre) y la página del libro si viene de una cita.

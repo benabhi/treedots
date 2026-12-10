@@ -804,6 +804,8 @@ export default {
   "Ver": "Sichtbar",
   "Ver como grafo": "Als Graph anzeigen",
   "Ver en la cronología": "In der Zeitleiste anzeigen",
+  "Ver menos": "Weniger anzeigen",
+  "Ver más": "Mehr anzeigen",
   "Ver referencias": "Verweise anzeigen",
   "Ver referencias del ítem": "Verweise auf den Eintrag anzeigen",
   "Ver relaciones": "Beziehungen anzeigen",
