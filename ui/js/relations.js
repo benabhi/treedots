@@ -266,39 +266,39 @@ class RelPanel {
         outerOf.set(t, o);
       }
     }
-    // cada vecino recibe un sector proporcional a cuántos tiene afuera
-    const MINW = 2;
-    const weight = (t) => Math.max(MINW, (outerOf.get(t) || []).length);
-    const totalW = lvl1.reduce((n, t) => n + weight(t), 0);
-    const totalOuter = lvl1.reduce((n, t) => n + (outerOf.get(t) || []).length, 0);
-    // radios: lo que pide el panel, o más si no entran (unos 95 px por vecino y 70 por nodo de afuera)
+    // la misma disposición de siempre (vecinos repartidos parejo, en una elipse del tamaño del panel);
+    // si no entran, la elipse crece y el panel se recorre con zoom y arrastre
     const m = 60, mxg = Math.min(130, W * 0.2);
     const baseX = W / 2 - mxg, baseY = H / 2 - m;
-    // vecinos: unos 95 px cada uno (con nivel 2, el más angosto de los sectores también tiene que alcanzar)
-    let need1 = lvl1.length * 95 / (2 * Math.PI);
-    const need2 = totalOuter * 90 / (2 * Math.PI * 0.85);
-    if (two && totalOuter) need1 = Math.max(need1, 70 * totalW / (2 * Math.PI * MINW));
-    let R1x, R1y, R2x = 0, R2y = 0;
-    if (two && totalOuter) {
-      R2x = Math.max(baseX, need2, need1 + 150); R2y = Math.max(baseY, need2, need1 + 150);
-      R1x = Math.max(R2x * 0.62, need1); R1y = Math.max(R2y * 0.62, need1);
-    } else {
-      R1x = Math.max(two ? baseX * 0.66 : baseX, need1); R1y = Math.max(two ? baseY * 0.66 : baseY, need1);
-    }
-    let acc = 0;
-    for (const t of lvl1) {
-      const w = weight(t);
-      const a0 = -Math.PI / 2 + acc / totalW * 2 * Math.PI, span = w / totalW * 2 * Math.PI;
-      acc += w;
-      const a = a0 + span / 2;
-      pos.set(t, { x: R1x * Math.cos(a), y: R1y * Math.sin(a), lvl: 1, a });
+    const k1 = two ? 0.66 : 1;
+    const n1 = lvl1.length;
+    // unos 75 px entre vecinos (150 para los que tienen nodos afuera, que llevan su abanico)
+    const need1 = lvl1.reduce((n, t) => n + ((outerOf.get(t) || []).length ? 150 : 75), 0) / (2 * Math.PI);
+    const R1x = Math.max(baseX * k1, need1), R1y = Math.max(baseY * k1, need1);
+    const spread = Math.min(0.9, (2 * Math.PI / n1) * 0.8);
+    // nivel 2: si entran, en la elipse de afuera como siempre; si no, en un abanico pegado a su vecino
+    const maxOuter = Math.max(0, ...lvl1.map(t => (outerOf.get(t) || []).length));
+    const R2x = Math.max(baseX, R1x / k1), R2y = Math.max(baseY, R1y / k1);
+    const fits2 = maxOuter <= 1 || (maxOuter - 1) * 55 <= spread * Math.min(R2x, R2y);
+    lvl1.forEach((t, i) => {
+      const a = -Math.PI / 2 + i * 2 * Math.PI / n1;
+      const px = R1x * Math.cos(a), py = R1y * Math.sin(a);
+      pos.set(t, { x: px, y: py, lvl: 1, a });
       const outer = outerOf.get(t) || [];
-      const spread = span * 0.85;
       outer.forEach((x, j) => {
-        const b = a + (outer.length === 1 ? 0 : (j / (outer.length - 1) - 0.5) * spread);
-        pos.set(x, { x: R2x * Math.cos(b), y: R2y * Math.sin(b), lvl: 2, a: b });
+        if (fits2) {
+          const b = a + (outer.length === 1 ? 0 : (j / (outer.length - 1) - 0.5) * spread);
+          pos.set(x, { x: R2x * Math.cos(b), y: R2y * Math.sin(b), lvl: 2, a: b });
+          return;
+        }
+        // abanico hacia afuera, en filas de hasta 5 (cada fila un poco más lejos)
+        const row = Math.floor(j / 5), inRow = Math.min(5, outer.length - row * 5), k = j % 5;
+        const fan = Math.min(1.5, (inRow - 1) * 0.36);
+        const b = a + (inRow === 1 ? 0 : (k / (inRow - 1) - 0.5) * fan);
+        const d = 105 + row * 62;
+        pos.set(x, { x: px + d * Math.cos(b), y: py + d * Math.sin(b), lvl: 2, a: b, ox: px, oy: py });
       });
-    }
+    });
     // tamaño del dibujo (con lugar para los nombres)
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const p of pos.values()) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
@@ -373,7 +373,8 @@ class RelPanel {
       // el nombre va del lado de afuera del nodo, donde no llegan las líneas que vienen del centro
       let lx = 0, ly = r + 14, anchor = 'middle';
       if (p.lvl > 0) {
-        const vx = p.x, vy = p.y, vl = Math.hypot(vx, vy) || 1;
+        // en un abanico, hacia afuera de su vecino
+        const vx = p.x - (p.ox || 0), vy = p.y - (p.oy || 0), vl = Math.hypot(vx, vy) || 1;
         const ux2 = vx / vl, uy2 = vy / vl;
         // con nodos más afuera (nivel 2), al costado: arriba o abajo lo cruzan sus líneas
         const side = p.lvl === 1 && this.level === 2 && [...(nb.get(t) || [])].some(x => pos.get(x) && pos.get(x).lvl === 2);
@@ -396,7 +397,7 @@ class RelPanel {
     g.append(s, this.zoomBar());
     // el mismo tag y nivel (por ejemplo, al guardar): se queda donde estaba; si no, todo a la vista
     const key = this.tag + '|' + this.level + '|' + this.only;
-    if (this.viewKey !== key || !this.view) { this.viewKey = key; this.fit(W, H); } else this.applyView();
+    if (this.viewKey !== key || !this.view) { this.viewKey = key; this.fit(W, H, true); } else this.applyView();
     this.bindPan(s);
     // cada etiqueta entra en su línea: se recorta midiendo el texto real
     for (const f of fits) {
@@ -420,12 +421,14 @@ class RelPanel {
       btn(this.wide ? '⤡' : '⤢', this.wide ? tr('Volver al ancho de antes') : tr('Ampliar el panel'), () => this.toggleWide()));
   }
 
-  /** Todo el dibujo a la vista (sin agrandar más de 1:1). */
-  fit(W, H) {
+  /** Todo el dibujo a la vista (sin agrandar más de 1:1); al abrir, centrado en el tag y sin achicar demasiado. */
+  fit(W, H, first = false) {
     const w = this.world;
     if (!w) return;
-    const k = Math.min(1, W / (w.maxX - w.minX), H / (w.maxY - w.minY));
-    const cx = (w.minX + w.maxX) / 2, cy = (w.minY + w.maxY) / 2;
+    let k = Math.min(1, W / (w.maxX - w.minX), H / (w.maxY - w.minY));
+    let cx = (w.minX + w.maxX) / 2, cy = (w.minY + w.maxY) / 2;
+    // al abrir: el tag en el medio y legible; si el grafo es enorme, el resto se recorre arrastrando
+    if (first) { k = Math.max(k, 0.7); cx = 0; cy = 0; }
     this.view = { k, tx: W / 2 - cx * k, ty: H / 2 - cy * k };
     this.applyView();
   }
