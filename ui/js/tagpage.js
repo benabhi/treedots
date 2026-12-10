@@ -139,6 +139,7 @@ export async function tagMentions(app, tag) {
 
 /** Página de un tag: descripción propia, menciones por documento, filtros y tags relacionados. */
 export async function openTagPage(app, tag) {
+  await app.allTags?.().catch(() => {}); // alias escritos en el texto ("@Eru=Ilúvatar") al día
   tag = canonTag(app, tag);
   const person = tag.startsWith('@');
   const notes = app.settings.tagNotes || {};
@@ -217,7 +218,10 @@ function aliasRow(app, tag) {
     openTagPage(app, tag);
   } });
   return h('div', { class: 'TagPage-aliases' }, h('span', { class: 'TagPage-aliasLabel', text: tr('Otros nombres:') }),
-    ...names.map(a => h('span', { class: 'TagPage-alias' }, h('span', { text: a }),
-      h('span', { class: 'TagPage-aliasX', text: '×', title: tr('Quitar este alias'), onclick: () => { removeAlias(app, a); openTagPage(app, tag); } }))),
+    ...names.map(a => (app.settings.tagAliases || {})[a]
+      ? h('span', { class: 'TagPage-alias' }, h('span', { text: a }),
+        h('span', { class: 'TagPage-aliasX', text: '×', title: tr('Quitar este alias'), onclick: () => { removeAlias(app, a); openTagPage(app, tag); } }))
+      // escrito en el texto: se quita borrando el "=Nombre" del ítem
+      : h('span', { class: 'TagPage-alias is-text', title: tr('Escrito en el texto ({0}=Nombre). Se quita borrándolo del ítem.', tag) }, h('span', { text: a }))),
     add);
 }

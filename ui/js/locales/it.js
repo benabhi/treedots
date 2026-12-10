@@ -355,6 +355,7 @@ export default {
   "Escribí un comando…": "Scrivi un comando…",
   "Escribí un número, por ejemplo: 10 km": "Inserisci un numero, per esempio: 10 km",
   "Escribí {0} para confirmar.": "Scrivi {0} per confermare.",
+  "Escrito en el texto ({0}=Nombre). Se quita borrándolo del ítem.": "Scritto nel testo ({0}=Nome). Per toglierlo, cancellalo dall'elemento.",
   "Ese es el mismo tag.": "È lo stesso tag.",
   "Ese símbolo no sirve: usá uno como @ # & $ % ? + ^": "Questo simbolo non va bene: usane uno come @ # & $ % ? + ^",
   "Ese símbolo ya lo usa \"{0}\".": "Questo simbolo è già usato da \"{0}\".",

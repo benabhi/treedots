@@ -355,6 +355,7 @@ export default {
   "Escribí un comando…": "Type a command…",
   "Escribí un número, por ejemplo: 10 km": "Enter a number, for example: 10 km",
   "Escribí {0} para confirmar.": "Type {0} to confirm.",
+  "Escrito en el texto ({0}=Nombre). Se quita borrándolo del ítem.": "Written in the text ({0}=Name). Remove it by deleting it from the item.",
   "Ese es el mismo tag.": "That is the same tag.",
   "Ese símbolo no sirve: usá uno como @ # & $ % ? + ^": "That symbol can't be used: pick one like @ # & $ % ? + ^",
   "Ese símbolo ya lo usa \"{0}\".": "That symbol is already used by \"{0}\".",

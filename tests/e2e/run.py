@@ -814,6 +814,8 @@ async def relaciones_multiples_al_reves_y_alias(t):
     await t.p.wait_for_function("() => document.querySelector('.TagPage') && document.querySelector('.TagPage').dataset.tag === '@eru'", timeout=3000)
     n = await t.ev("() => document.querySelector('.Page-sub') && document.querySelector('.Page-sub').textContent")
     check(n and n.startswith("2 menciones"), f"menciones de @eru con su alias: {n}")
+    al = await t.ev("() => [...document.querySelectorAll('.TagPage-alias.is-text')].map(e => e.textContent)")
+    check(sorted(al) == ["@ilúvatar", "@único"], f"otros nombres escritos en el texto: {al}")
     await t.ev("() => window.treedots.openTagPage('@único')")
     await t.p.wait_for_function("() => document.querySelector('.TagPage').dataset.tag === '@eru'", timeout=3000)
     await t.ev("async () => (await import('./js/tagpage.js')).closePage(window.treedots)")
