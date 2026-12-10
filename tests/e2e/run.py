@@ -783,7 +783,10 @@ async def relaciones_multiples_al_reves_y_alias(t):
         "[@Aldric hijo de/padre de @Bran]",
         "[@Bran casado con/= @Elsa]",
         "Al principio @Eru=Ilúvatar=Único cantó",
-        "@Ilúvatar habló con @Manwë"))
+        "@Ilúvatar habló con @Manwë",
+        "luz #modo=oscuro"))
+    # sin mayúscula no es alias: "=oscuro" queda a la vista
+    check(await t.ev("() => [...document.querySelectorAll('.node-tag')].some(e => e.dataset.tag === '#modo' && !e.querySelector('.node-alias'))"), "#modo=oscuro tomado como alias")
     rels = await t.ev("""async () => { const m = await import('./js/relations.js'); return (await m.allRelations(window.treedots)).map(r => r.from + '|' + r.label + '|' + r.to.join(',')); }""")
     check(sorted(rels) == sorted(["@melkor|son|%ainur", "@ulmo|son|%ainur", "@aldric|hijo de|@bran", "@bran|casado con|@elsa"]), f"relaciones: {rels}")
     # el "/padre de" y el "=Ilúvatar" no se ven sin el mouse encima
@@ -808,6 +811,18 @@ async def relaciones_multiples_al_reves_y_alias(t):
     check(n and n.startswith("2 menciones"), f"menciones de @eru con su alias: {n}")
     await t.ev("() => window.treedots.openTagPage('@único')")
     await t.p.wait_for_function("() => document.querySelector('.TagPage').dataset.tag === '@eru'", timeout=3000)
+    await t.ev("async () => (await import('./js/tagpage.js')).closePage(window.treedots)")
+    # la búsqueda de un alias encuentra los ítems del tag principal
+    await t.ev("() => window.treedots.itemFinder('@único')")
+    await t.p.wait_for_function("() => document.querySelectorAll('.Finder-item').length >= 2", timeout=3000)
+    await t.key("Escape")
+    # el autocompletado sugiere el tag principal al escribir un alias
+    await t.edit("luz #modo=oscuro")
+    await t.key("End")
+    await t.type(" @Ún")
+    await t.p.wait_for_selector(".Autocomplete-item", timeout=3000)
+    ac = await t.ev("() => [...document.querySelectorAll('.Autocomplete-item')].map(e => e.textContent)")
+    check(any(x.startswith("@eru") for x in ac), f"autocompletado de alias: {ac}")
 
 
 @test

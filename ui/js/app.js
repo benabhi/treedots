@@ -8,7 +8,7 @@ import { drawMermaidIn } from './mermaid.js';
 import { openPalette, runBackup, startAutoBackup, backupSettingsRows, toggleFocus, openJournal, quickCapture, exportHtml, printPdf, openWelcome, templateSettingsRows, useTemplate, removeTemplate, checkForUpdates, startUpdateChecks } from './features.js';
 import { openPdf, openPdfLink } from './pdf.js';
 import { updateDocLinks, renameTag } from './rename.js';
-import { openTagPage, closePage, canonTag, showPage, pageHeader } from './tagpage.js';
+import { openTagPage, closePage, canonTag, tagNames, showPage, pageHeader } from './tagpage.js';
 import { openRelations, inversesText, setInversesText } from './relations.js';
 import { openChronology, editEras } from './chrono.js';
 import { runShortcut, shortcutRows, shownKey } from './keys.js';
@@ -1274,13 +1274,24 @@ class App {
       const q = input.value.trim();
       if (this.store) await this.store.flush();
       let res = [];
-      if (extra) res = extra(q);
+      if (extra) res = [...extra(q)];
       if (q) {
         const f = parseQuery(q);
-        const base = baseQuery(f);
-        const hits = (base || hasFilters(f)) ? await api.search(base, !base) : [];
         const now = new Date();
-        res = res.concat(hits.filter(r => matches(r, f, now)).map(r => ({ doc: r.doc_id, node: r.node_id, label: plain(r.content).slice(0, 140) || tr('(vacío)'), sub: r.doc_title })));
+        // un tag con alias ("@ilúvatar" = "@eru"): buscar también con cada nombre
+        if (!this.textAliases) await this.allTags().catch(() => {});
+        const syms = tagSymbols();
+        const w = f.words.find(x => syms.includes(x[0]) && tagNames(this, x).length > 1);
+        const variants = w ? tagNames(this, w).map(n => ({ ...f, words: f.words.map(x => x === w ? n : x) })) : [f];
+        const seen = new Set();
+        for (const fv of variants) {
+          const bq = baseQuery(fv);
+          const hits = (bq || hasFilters(fv)) ? await api.search(bq, !bq) : [];
+          for (const r of hits) if (!seen.has(r.node_id) && matches(r, fv, now)) {
+            seen.add(r.node_id);
+            res.push({ doc: r.doc_id, node: r.node_id, label: plain(r.content).slice(0, 140) || tr('(vacío)'), sub: r.doc_title });
+          }
+        }
       }
       if (my !== seq) return;
       items = res.slice(0, 200); idx = 0; draw();

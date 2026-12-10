@@ -1550,6 +1550,12 @@ export class Outline {
       const all = await this.app.allTags();
       items = [...all.entries()].filter(([t]) => t.startsWith(q[0]) && t.startsWith(q) && t !== q)
         .sort((a, b) => b[1] - a[1]).slice(0, 12).map(([t, c]) => ({ label: t, sub: String(c), insert: t + ' ' }));
+      // alias: "@ilú" sugiere @eru (=ilúvatar)
+      const al = [...(this.app.textAliases || []), ...Object.entries(this.app.settings.tagAliases || {})];
+      for (const [a, c] of al) {
+        if (a.startsWith(q) && a !== q && !items.some(it => it.label === c)) items.push({ label: c, sub: '= ' + a, insert: c + ' ' });
+      }
+      items = items.slice(0, 12);
       if (!items.length) return this.closeAutocomplete();
     } else {
       const q = query.trim().toLowerCase();

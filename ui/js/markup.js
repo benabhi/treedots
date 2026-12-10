@@ -59,7 +59,7 @@ function buildTokens() {
   REL_AT = new RegExp(`\\[(?=${cls}[\\p{L}_])([^\\[\\]\\n]+)\\](?!\\()`, 'yu');
   REL = {
     label: new RegExp(`^\\s+([^\\n]*?)\\s*(?=${cls}[\\p{L}_])`, 'u'),
-    alias: /^(?:=(?:[\p{L}_][\p{L}\p{N}_\-.\/]*[\p{L}\p{N}_]|[\p{L}_])(?![\p{L}\p{N}_]))+/u,  // uno o varios: =Ilúvatar=Único
+    alias: /^(?:=(?:\p{Lu}[\p{L}\p{N}_\-.\/]*[\p{L}\p{N}_]|\p{Lu})(?![\p{L}\p{N}_]))+/u,  // uno o varios, con mayúscula: =Ilúvatar=Único (así #modo=oscuro sigue siendo texto)
     tag: new RegExp(`^(${tag})`, 'u'),
     all: new RegExp(`\\[(?=${cls}[\\p{L}_])([^\\[\\]\\n]+)\\](?!\\()`, 'gu'),
   };
