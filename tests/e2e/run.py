@@ -400,6 +400,13 @@ async def enlace_a_documento_y_enlaces_entrantes(t):
     await t.open(data)
     await t.p.wait_for_selector('.Node[data-id="n0"] > .Node-self > .Backlinks', timeout=3000)
     check(await t.ev("() => document.querySelector('.Node[data-id=\"n0\"] > .Node-self > .Backlinks').textContent") == "↩ 2", "contador de enlaces entrantes")
+    # Ctrl con el mouse encima: vista previa de quién enlaza
+    await t.p.hover('.Node[data-id="n0"] > .Node-self > .Backlinks')
+    await t.p.keyboard.down("Control")
+    await t.p.wait_for_selector(".BacklinkPreview-item", timeout=3000)
+    check(await t.ev("() => document.querySelectorAll('.BacklinkPreview-item').length") == 2, "vista previa de enlaces entrantes")
+    await t.p.keyboard.up("Control")
+    check(await t.ev("() => !document.querySelector('.BacklinkPreview')"), "la vista previa no se cerró al soltar Ctrl")
     # [[ ofrece documentos
     await t.edit("base")
     await t.key("End")
@@ -659,6 +666,15 @@ async def varias_bases_de_datos(t):
     await t.p.click(".DbRow:not(.is-current)")
     await t.p.wait_for_function("() => document.title.includes('Campañas de rol')", timeout=3000)
     check(await t.ev("() => window.treedots.docs.length") == 1, "no volvió a la base con datos")
+    # cambiar de base desde la paleta de comandos
+    await t.ev("async () => { const m = await import('./js/features.js'); await m.openPalette(window.treedots); }")
+    await t.p.fill(".Palette .Finder-input", "Base: Libros")
+    await t.key("Enter")
+    await t.p.wait_for_function("() => document.title.includes('Libros')", timeout=3000)
+    await t.ev("async () => { const m = await import('./js/features.js'); await m.openPalette(window.treedots); }")
+    await t.p.fill(".Palette .Finder-input", "Base: Campañas")
+    await t.key("Enter")
+    await t.p.wait_for_function("() => document.title.includes('Campañas de rol')", timeout=3000)
     # borrar la otra (no la abierta)
     await t.key("Control+Alt+O")
     await t.p.wait_for_selector(".DbRow:not(.is-current)", timeout=2000)
@@ -714,7 +730,7 @@ async def relaciones_desde_el_texto(t):
     await t.wait(150)
     check(await t.ev("() => document.querySelectorAll('.RelPanel .RelEdge').length") == 5, "aristas con nivel 2 (Bran–Elsa incluida)")
     # clic en un nodo: su página y el grafo centrado en él
-    await t.p.click(".RelPanel .RelNode[aria-label='@bran']")
+    await t.p.click(".RelPanel .RelNode[aria-label='@bran'] circle")
     await t.wait(300)
     check(await t.ev("() => document.querySelector('.TagPage').dataset.tag") == "@bran", "no abrió la página del nodo")
     check(await t.ev("() => document.querySelector('.RelNode.is-center').getAttribute('aria-label')") == "@bran", "no centró el grafo")

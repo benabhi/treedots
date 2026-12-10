@@ -123,9 +123,17 @@ function fuzzy(text, q) {
   return score;
 }
 
-export function openPalette(app) {
+export async function openPalette(app) {
   if (document.querySelector('.Palette')) return;
   const all = commands(app);
+  // cambiar de base desde acá: "Base: Campañas de rol"
+  const dbs = await api.listDatabases().catch(() => []);
+  if (document.querySelector('.Palette')) return;
+  for (const d of dbs) {
+    if (d.current || !d.exists) continue;
+    const name = d.name || d.path.split(/[\\/]/).pop().replace(/\.db$/i, '');
+    all.push({ label: tr('Base: {0}', name), run: () => app.switchDb(() => api.switchDatabase(d.path)) });
+  }
   const input = h('input', { class: 'Finder-input', placeholder: tr('Escribí un comando…') });
   const list = h('div', { class: 'Palette-list' });
   let items = [], idx = 0;

@@ -1998,15 +1998,17 @@ export class Outline {
     // Vista previa de un adjunto (imagen o video) manteniendo Ctrl con el mouse encima
     let hoverChip = null;
     document.addEventListener('mousemove', (e) => { this.mouse = { x: e.clientX, y: e.clientY }; });
+    // (también "↩ n": quién enlaza acá)
+    const showPv = (c) => c.classList.contains('Backlinks') ? this.showBacklinkPreview(c) : this.showFilePreview(c);
     doc.addEventListener('mouseover', (e) => {
-      hoverChip = e.target.closest('.node-file');
-      if (hoverChip && (e.ctrlKey || e.metaKey)) this.showFilePreview(hoverChip);
+      hoverChip = e.target.closest('.node-file, .Backlinks');
+      if (hoverChip && (e.ctrlKey || e.metaKey)) showPv(hoverChip);
     });
     doc.addEventListener('mouseout', (e) => {
-      const c = e.target.closest('.node-file');
+      const c = e.target.closest('.node-file, .Backlinks');
       if (c && !c.contains(e.relatedTarget)) { hoverChip = null; this.hideFilePreview(); }
     });
-    document.addEventListener('keydown', (e) => { if ((e.key === 'Control' || e.key === 'Meta') && hoverChip && hoverChip.isConnected) this.showFilePreview(hoverChip); });
+    document.addEventListener('keydown', (e) => { if ((e.key === 'Control' || e.key === 'Meta') && hoverChip && hoverChip.isConnected) showPv(hoverChip); });
     document.addEventListener('keyup', (e) => { if (e.key === 'Control' || e.key === 'Meta') this.hideFilePreview(); });
     window.addEventListener('blur', () => this.hideFilePreview());
 
@@ -2338,7 +2340,7 @@ export class Outline {
       }
       if (b.textContent !== txt) b.textContent = txt;
       b.dataset.target = id;
-      b.title = from.length === 1 ? tr('1 lugar enlaza acá. Clic: ver cuál') : tr('{0} lugares enlazan acá. Clic: ver cuáles', from.length);
+      b.title = from.length === 1 ? tr('1 lugar enlaza acá. Clic: ver cuál. Ctrl: vista previa') : tr('{0} lugares enlazan acá. Clic: ver cuáles. Ctrl: vista previa', from.length);
     }
     this.docEl.querySelectorAll('.Backlinks').forEach(b => { if (!seen.has(b.parentElement)) b.remove(); });
   }
@@ -2397,6 +2399,31 @@ export class Outline {
     document.removeEventListener('mousedown', el._away, true);
     el.remove();
     this.codeLangMenu = null;
+  }
+
+  /** Ctrl con el mouse sobre "↩ n": los ítems que enlazan acá, como un tooltip. */
+  async showBacklinkPreview(chip) {
+    if (this.preview && this.preview.chip === chip) return;
+    this.hideFilePreview();
+    const id = chip.dataset.target;
+    const isDoc = this.app.docs.some(d => d.id === id);
+    const token = {};
+    this.preview = { chip, box: h('div'), token };
+    const hits = (await api.searchMany(`treedots://${isDoc ? 'doc' : 'node'}/${id}`).catch(() => [])).filter(r => r.node_id !== id);
+    if (!this.preview || this.preview.token !== token) return;
+    const list = h('div', { class: 'BacklinkPreview-list' }, ...hits.slice(0, 6).map(r => h('div', { class: 'BacklinkPreview-item' },
+      h('div', { class: 'BacklinkPreview-doc', text: r.doc_title || tr('Sin título') }),
+      h('div', { class: 'BacklinkPreview-text', html: render(r.content.split('\n')[0], this.imageCtx()) }))));
+    const more = hits.length > 6 ? h('div', { class: 'FilePreview-name', text: tr('y {0} más: clic para ver todos', hits.length - 6) }) : null;
+    const box = h('div', { class: 'FilePreview BacklinkPreview' }, hits.length ? list : h('div', { class: 'FilePreview-none', text: tr('Nadie enlaza acá todavía') }), more);
+    document.getElementById('layer').append(box);
+    const m = this.mouse || { x: chip.getBoundingClientRect().left, y: chip.getBoundingClientRect().bottom };
+    const b = box.getBoundingClientRect();
+    let top = m.y + 16;
+    if (top + b.height > innerHeight - 8) top = Math.max(8, m.y - b.height - 10);
+    box.style.left = Math.max(8, Math.min(m.x + 12, innerWidth - b.width - 8)) + 'px';
+    box.style.top = top + 'px';
+    this.preview = { chip, box, token };
   }
 
   hideFilePreview() {

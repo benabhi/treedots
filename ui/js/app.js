@@ -1564,6 +1564,7 @@ class App {
     }
     const first = this.docs.find(d => d.id === this.settings.lastDoc && d.kind === 'doc') || this.docs.find(d => d.kind === 'doc');
     if (first) await this.openDoc(first.id); else this.showEmpty();
+    this.updateTitle();
     this.renderPane();
     if (msg) toast(msg, 3500);
     this.warnOpenElsewhere();
