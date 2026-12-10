@@ -790,8 +790,8 @@ async def relaciones_multiples_al_reves_y_alias(t):
         "Al principio @Eru=Ilúvatar=Único cantó",
         "@Ilúvatar habló con @Manwë",
         "luz #modo=oscuro"))
-    # sin mayúscula no es alias: "=oscuro" queda a la vista
-    check(await t.ev("() => [...document.querySelectorAll('.node-tag')].some(e => e.dataset.tag === '#modo' && !e.querySelector('.node-alias'))"), "#modo=oscuro tomado como alias")
+    # en minúscula también es alias
+    check(await t.ev("() => [...document.querySelectorAll('.node-tag')].some(e => e.dataset.tag === '#modo' && e.querySelector('.node-alias'))"), "#modo=oscuro no tomado como alias")
     rels = await t.ev("""async () => { const m = await import('./js/relations.js'); return (await m.allRelations(window.treedots)).map(r => r.from + '|' + r.label + '|' + r.to.join(',')); }""")
     check(sorted(rels) == sorted(["@melkor|son|%ainur", "@ulmo|son|%ainur", "@aldric|hijo de|@bran", "@bran|casado con|@elsa"]), f"relaciones: {rels}")
     # el "/padre de" y el "=Ilúvatar" no se ven sin el mouse encima
