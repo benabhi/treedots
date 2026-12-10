@@ -347,6 +347,8 @@ Se abre con el ícono de relaciones de la barra lateral, desde la página de un 
 
 Las notas se crean **como hijos del ítem que tiene el libro**. Si estás con zoom en otra rama, se crean dentro de esa rama, para que las veas sin salir del zoom.
 
+**Elegir de antemano dónde va:** creá un ítem vacío donde quieras la cita, dejá el cursor ahí y después resaltá (o enlazá la página). La cita se escribe en ese ítem en lugar de crear uno nuevo.
+
 ### Resaltar
 Seleccioná texto: aparece una barra con 5 colores (amarillo, verde, azul, rosa y violeta) y "Copiar".
 - Al elegir un color se crea un ítem con la cita y un enlace: `texto citado [p. 12](…)`, con el color correspondiente.

@@ -1630,6 +1630,13 @@ async def enlazar_pagina_y_capitulo(t):
     check(await t.ev("() => window.treedots.store.children('n1').filter(id => window.treedots.store.get(id).content.startsWith('[p. 1]')).length") == 1, "la nota no quedó dentro del zoom")
     await t.ev("() => { const s = window.treedots.store; window.treedots.outline.op(() => s.children('n1').slice().forEach(id => s.remove(id))); }")
     await t.ev("() => window.treedots.outline.zoom(window.treedots.store.id)"); await t.wait(150)
+    # con el cursor en un ítem vacío, la nota se escribe ahí
+    await t.ev("() => { const s = window.treedots.store; const o = window.treedots.outline; const n = o.op(() => s.create(s.id, 0, { content: '' })); o.edit(n.id); window.__vacio = n.id; }")
+    await t.wait(100)
+    await t.ev("() => window.treedots.pdfPanel.linkPage(1)"); await t.wait(300)
+    await t.key("Escape")
+    c = await t.ev("() => window.treedots.store.get(window.__vacio).content")
+    check(c.startswith("[p. 1](treedots://pdf/pdf1?ann="), f"no usó el ítem vacío: {c}")
     # EPUB: enlazar el capítulo
     await t.ev("() => window.treedots.pdfPanel.close()")
     await t.p.click(".node-file")

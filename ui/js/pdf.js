@@ -53,6 +53,24 @@ export function notesParent(app, anchor) {
   return zoom || (anchor && s.get(anchor) ? anchor : s.id);
 }
 
+/**
+ * Crea el ítem de una cita o nota de un libro. Si el cursor quedó en un ítem vacío, la escribe ahí
+ * (así elegís de antemano dónde va); si no, va a notesParent.
+ */
+export function placeNote(app, anchor, content, color) {
+  const s = app.store, out = app.outline;
+  const last = out.editing ? { id: out.editing.id, doc: s.id, field: out.editing.field } : out.lastEdited;
+  if (out.editing) out.exitEdit();
+  out.lastEdited = null;
+  const empty = last && last.doc === s.id && last.field !== 'note' && last.id !== s.id && s.get(last.id) && !(s.get(last.id).content || '').trim() ? last.id : null;
+  if (empty) { out.op(() => s.update(empty, { content, color })); return s.get(empty); }
+  const parent = notesParent(app, anchor);
+  return out.op(() => {
+    if (parent !== s.id && s.get(parent).collapsed) s.update(parent, { collapsed: false });
+    return s.create(parent, -1, { content, color });
+  });
+}
+
 const notesMap = (app) => app.settings.pdfNotes || {};
 
 /** Recuerda en qué ítem está el PDF: las notas se crean como hijos de ese ítem. */
@@ -625,13 +643,8 @@ class PdfPanel {
     if (!s) return;
     const docId = s.id;
     const out = app.outline;
-    if (out.editing) out.exitEdit();
-    const parent = notesParent(app, anchor);
     const label = (PDF_COLORS.find(c => c[0] === a.color) || [])[2] || 0;
-    const node = out.op(() => {
-      if (parent !== s.id && s.get(parent).collapsed) s.update(parent, { collapsed: false });
-      return s.create(parent, -1, { content, color: a.kind === 'text' ? label : 0 });
-    });
+    const node = placeNote(app, anchor, content, a.kind === 'text' ? label : 0);
     const ann = { ...a, rects: JSON.stringify(a.rects), file_id: this.fileId, node_id: node.id, doc_id: docId, created: Date.now() };
     this.anns.push(ann);
     await api.savePdfAnnotation(ann).catch(e => toast(tr('No se pudo guardar el resaltado: ') + e));

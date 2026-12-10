@@ -9,6 +9,7 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 ### Agregado
 - Enlazar una página entera del PDF (o un capítulo del EPUB) sin marcar texto: botón "Enlazar página" / "Enlazar capítulo" en la barra del lector o clic derecho sobre la página. Crea un ítem con el enlace, listo para escribir la nota, y aparece en Citas. Clic derecho → "Copiar enlace a la página" para pegarlo en cualquier lado.
 
+- Lectores: si dejás el cursor en un ítem vacío, la próxima cita o enlace a página se escribe en ese ítem. Así elegís de antemano dónde va.
 - Cronología: una era o un período sin número también es una fecha: `!!(Primera Edad)` va al principio de esa era.
 - Manual de usuario completo en `docs/manual.md`, con enlace desde la ayuda (`Ctrl+/`) y el README.
 

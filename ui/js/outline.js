@@ -692,6 +692,8 @@ export class Outline {
     const ed = this.editing;
     if (!ed) return;
     this.editing = null;
+    // el último ítem donde estuvo el cursor (los lectores escriben ahí la cita si quedó vacío)
+    if (ed.field === 'content') this.lastEdited = { id: ed.id, doc: this.store.id };
     this.closeAutocomplete();
     this.hideFormatBar();
     if (this.app.pdfPanel) this.app.pdfPanel.refreshSoon();
