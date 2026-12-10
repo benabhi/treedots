@@ -22,15 +22,22 @@ export async function allRelations(app) {
   }
   const cur = app.store && app.docs.some(d => d.id === app.store.id) ? app.store : null;
   const out = [];
+  // nombres al revés escritos en el texto ("hijo de/padre de"), además de los de Configuración
+  const inv = new Map();
   const take = (doc, node, text) => {
     for (const rel of parseRelations(text)) {
-      const from = canonTag(app, rel.from);
-      const to = rel.to.map(t => canonTag(app, t)).filter(t => t !== from);
-      if (to.length) out.push({ from, label: rel.label, to, note: rel.note, doc, node });
+      if (rel.inverse) { inv.set(rel.label, rel.inverse); inv.set(rel.inverse, rel.label); }
+      // "[@Melkor y @Ulmo son %Ainur]": una relación por cada uno de la izquierda
+      for (const f of rel.from) {
+        const from = canonTag(app, f);
+        const to = rel.to.map(t => canonTag(app, t)).filter(t => t !== from);
+        if (to.length) out.push({ from, label: rel.label, to, note: rel.note, doc, node });
+      }
     }
   };
   for (const r of app.relCache.rows) if (!cur || r.doc !== cur.id) { take(r.doc, r.node, r.content); take(r.doc, r.node, r.note); }
   if (cur) for (const id of cur.walk(cur.id)) { const n = cur.get(id); if (n) { take(cur.id, id, n.content); take(cur.id, id, n.note); } }
+  app.textInverses = inv;
   return out;
 }
 
@@ -38,7 +45,7 @@ export async function allRelations(app) {
 
 /** Nombre al revés de una etiqueta, o '' (setting relInverses, guardado en los dos sentidos). */
 export function inverseOf(app, label) {
-  return ((app.settings.relInverses || {})[label] || '').trim();
+  return ((app.settings.relInverses || {})[label] || (app.textInverses && app.textInverses.get(label)) || '').trim();
 }
 
 /** Guarda (o quita, con '') el par etiqueta ↔ al revés. Una relación simétrica usa la misma palabra. */

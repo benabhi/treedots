@@ -3,7 +3,7 @@ import { api, isTauri } from './api.js';
 import { icons } from './icons.js';
 import { DocStore, uid } from './store.js';
 import { Outline } from './outline.js';
-import { plain, extractTags, mdHeading, render, renderMath, setTagTypes, getTagTypes, tagSymbols, tagTypeOf, setTagNoteLookup, DEFAULT_TAG_TYPES, RESERVED_SYMS } from './markup.js';
+import { plain, extractTags, mdHeading, render, renderMath, setTagTypes, getTagTypes, tagSymbols, tagTypeOf, setTagNoteLookup, DEFAULT_TAG_TYPES, RESERVED_SYMS, extractAliases } from './markup.js';
 import { drawMermaidIn } from './mermaid.js';
 import { openPalette, runBackup, startAutoBackup, backupSettingsRows, toggleFocus, openJournal, quickCapture, exportHtml, printPdf, openWelcome, templateSettingsRows, useTemplate, removeTemplate, checkForUpdates, startUpdateChecks } from './features.js';
 import { openPdf, openPdfLink } from './pdf.js';
@@ -687,7 +687,7 @@ class App {
 
   async allTags(force = false) {
     if (!this.tagCache || force || Date.now() - this.tagCache.time > 30000) {
-      const map = new Map();
+      const map = new Map(), aliases = new Map();
       try {
         // un ítem con # y @ aparece en las dos búsquedas: contarlo una sola vez
         const seen = new Set();
@@ -696,10 +696,15 @@ class App {
           if (seen.has(key)) continue;
           seen.add(key);
           extractTags(r.content, map); extractTags(r.note, map);
+          extractAliases(r.content, aliases); extractAliases(r.note, aliases);
         }
       } catch { /* nada */ }
-      this.tagCache = { time: Date.now(), map };
+      this.tagCache = { time: Date.now(), map, aliases };
     }
+    // alias escritos en el texto: los de la base más los del documento abierto
+    const aliases = new Map(this.tagCache.aliases || []);
+    if (this.store) for (const id of this.store.walk(this.store.id)) { const n = this.store.get(id); if (n) { extractAliases(n.content, aliases); extractAliases(n.note, aliases); } }
+    this.textAliases = aliases;
     // fusionar con los tags del documento actual (cambios recientes sin guardar)
     const merged = new Map(this.tagCache.map);
     // solo si el documento abierto sigue existiendo (al borrar el último, el esquema queda con el viejo)
@@ -1015,6 +1020,7 @@ class App {
     this.outline.setStore(store, z);
     if (!store.children(store.id).length) this.outline.addFirstChild();
     this.setSetting('lastDoc', id);
+    this.allTags().catch(() => {}); // también deja listos los alias escritos en el texto
     if (this.settings.pane === 'files') {
       this.paneContent.querySelectorAll('.DocumentItem-header').forEach(r => r.classList.toggle('is-active', r.dataset.id === id));
     }
@@ -1802,6 +1808,8 @@ class App {
       row(tr('Fecha en la cronología'), '!!(1810)'),
       row(tr('Enlace a otro ítem o documento'), '[['),
       row(tr('Relación entre tags'), '[@A ' + tr('hijo de') + ' @B]'),
+      row(tr('Varios tags y nombre al revés'), '[@A, @B ' + tr('hijo de') + '/' + tr('padre de') + ' @C]'),
+      row(tr('Alias rápido'), '@Eru=Ilúvatar=Único'),
       row(tr('Vista previa de enlaces o adjuntos'), 'Ctrl + ' + tr('mouse encima')),
       h('h3', { text: tr('Formato') }),
       row(tr('**Negrita**'), '<b>' + tr('negrita') + '</b>', false),

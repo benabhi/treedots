@@ -755,6 +755,8 @@ const WELCOME = [
     [tr('Colores con `Ctrl+Shift+L`'), '', [], { color: 4 }],
     [tr('Enlaces a otro ítem o documento con `[[` y enlaces web como [Tauri](https://tauri.app)'), tr('"↩ 2" al final de un ítem dice cuántos lugares lo enlazan: clic para verlos, o Ctrl con el mouse encima para una vista previa.')],
     [tr('Relaciones entre corchetes, en medio de cualquier frase: supimos que [@Aldric hijo de @Bran] y nadie lo sabía'), tr('Se ven en la página de los dos tags y en su grafo. En la página de @Bran, clic derecho sobre "hijo de" para darle nombre al revés ("padre de"); si los dos nombres son iguales es simétrica (↔).')],
+    [tr('Varios a la vez y con nombre al revés: [@Melkor y @Ulmo son %Ainur], [@Aldric hijo de/padre de @Bran], [@Bran casado con/= @Elsa]'), tr('La parte "/padre de" se ve al pasar el mouse; "/=" quiere decir simétrica.')],
+    [tr('Alias rápido: al principio @Eru=Ilúvatar=Único cantó'), tr('Se lee "@Eru"; desde ahí @Ilúvatar y @Único cuentan como @Eru. Al pasar el mouse se ven los alias.')],
     ['```js\n// ' + tr('Bloques de código con resaltado') + '\nconst ' + tr('hola') + ' = () => "treedots";\n```'],
     ['```mermaid\nflowchart LR\n  Idea --> Outline --> ' + tr('Hecho') + '\n```'],
     [tr('> Las citas empiezan con `> `, ideales para frases textuales')],

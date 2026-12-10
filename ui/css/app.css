@@ -482,6 +482,9 @@ body.theme-dark { --star: #f0b429; }
 }
 .node-tag { color: var(--tag-c, var(--tag)); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; cursor: pointer; }
 .node-tag:hover { color: var(--text); }
+/* alias "@Eru=Ilúvatar" y nombre al revés "hijo de/padre de": se ven al pasar el mouse */
+.node-alias, .node-relinv { display: none; color: var(--muted); font-weight: normal; }
+.node-tag:hover .node-alias, .node-rel:hover .node-relinv { display: inline; }
 /* relación [%Airu creados por @Eru]: sin corchetes, con un fondo suave */
 .node-rel { background: color-mix(in srgb, var(--text) 5%, transparent); border-radius: 3px; padding: 0 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .node-time {

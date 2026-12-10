@@ -58,7 +58,8 @@ function buildTokens() {
   const tag = `${cls}[\\p{L}_][\\p{L}\\p{N}_\\-.\\/]*[\\p{L}\\p{N}_]|${cls}[\\p{L}_](?![\\p{L}\\p{N}_])`;
   REL_AT = new RegExp(`\\[(?=${cls}[\\p{L}_])([^\\[\\]\\n]+)\\](?!\\()`, 'yu');
   REL = {
-    head: new RegExp(`^\\s*(${tag})\\s+([^\\n]*?)\\s*(?=${cls}[\\p{L}_])`, 'u'),
+    label: new RegExp(`^\\s+([^\\n]*?)\\s*(?=${cls}[\\p{L}_])`, 'u'),
+    alias: /^(?:=(?:[\p{L}_][\p{L}\p{N}_\-.\/]*[\p{L}\p{N}_]|[\p{L}_])(?![\p{L}\p{N}_]))+/u,  // uno o varios: =Ilúvatar=Único
     tag: new RegExp(`^(${tag})`, 'u'),
     all: new RegExp(`\\[(?=${cls}[\\p{L}_])([^\\[\\]\\n]+)\\](?!\\()`, 'gu'),
   };
@@ -272,7 +273,11 @@ function renderInline(text, ctx = {}, depth = 0) {
       const tt = tagTypeOf(tag);
       const key = tag.toLowerCase();
       const note = tagNoteOf(key);
-      html = esc(pre) + `<span class="node-tag" data-tag="${esc(key)}"${tt && tt.color ? ` style="--tag-c:${esc(tt.color)}"` : ''}${note ? ` title="${esc(note.length > 300 ? note.slice(0, 300) + '…' : note)}"` : ''}>${esc(tag)}</span>`;
+      // alias rápido "@Eru=Ilúvatar": el "=Ilúvatar" se ve solo al pasar el mouse
+      const al = REL.alias.exec(text.slice(TOKEN.lastIndex));
+      const alHtml = al ? `<span class="node-alias">${esc(al[0])}</span>` : '';
+      html = esc(pre) + `<span class="node-tag" data-tag="${esc(key)}"${tt && tt.color ? ` style="--tag-c:${esc(tt.color)}"` : ''}${note ? ` title="${esc(note.length > 300 ? note.slice(0, 300) + '…' : note)}"` : ''}>${esc(tag)}${alHtml}</span>`;
+      if (al) { out += esc(text.slice(last, start)) + html; last = TOKEN.lastIndex + al[0].length; TOKEN.lastIndex = last; continue; }
     } else if (m[20] !== undefined) {
       html = `<span class="node-bookdate" data-bd="${esc(m[20].trim())}" title="${esc(tr('Ver en la cronología'))}">⌛ ${esc(m[20].trim())}</span>`;
     } else if (m[21] !== undefined) {
@@ -299,35 +304,60 @@ const REL_LIST_SEP = /^(\s*(?:,|y|e|and|et|und|ed|&)\s*)(?=\S)/i;
  * tags ("@Bran y @Elsa"), con un comentario opcional después de — : · o (. Si no, null.
  */
 export function parseRelationText(inner) {
-  const m = REL.head.exec(inner);
-  if (!m) return null;
-  const label = m[2].replace(/[:,;–—-]+\s*$/, '').trim();
-  const words = label.split(/\s+/).filter(Boolean);
-  if (!words.length || words.length > REL_MAX_WORDS || /[.!?()[\]]/.test(label)) return null;
-  let rest = inner.slice(m[0].length);
-  const to = [];
-  for (;;) {
-    const t = REL.tag.exec(rest);
-    if (!t) break;
-    to.push(t[1]);
-    rest = rest.slice(t[1].length);
-    const sep = REL_LIST_SEP.exec(rest);
-    if (sep && REL.tag.test(rest.slice(sep[1].length))) { rest = rest.slice(sep[1].length); continue; }
-    break;
-  }
+  let off = 0;
+  // una lista de tags: "@Melkor", "@Melkor y @Ulmo", "@Bran, @Elsa" (cada uno puede traer su alias "=Otro")
+  const list = () => {
+    const out = [];
+    for (;;) {
+      const t = REL.tag.exec(inner.slice(off));
+      if (!t) break;
+      out.push(t[1]); off += t[1].length;
+      const al = REL.alias.exec(inner.slice(off));
+      if (al) off += al[0].length;
+      const rest = inner.slice(off);
+      const sep = REL_LIST_SEP.exec(rest);
+      if (sep && REL.tag.test(rest.slice(sep[1].length))) { off += sep[1].length; continue; }
+      break;
+    }
+    return out;
+  };
+  off = inner.length - inner.replace(/^\s+/, '').length;
+  const from = list();
+  if (!from.length) return null;
+  const lm = REL.label.exec(inner.slice(off));
+  if (!lm) return null;
+  const ls = off + lm[0].indexOf(lm[1]);
+  let raw = lm[1];
+  off += lm[0].length;
+  const to = list();
   if (!to.length) return null;
-  const tail = rest.trim();
+  // "hijo de/padre de": nombre al revés; "casado con/=": simétrica
+  raw = raw.replace(/[:,;–—-]+\s*$/, '');
+  const le = ls + raw.length;
+  const slash = raw.indexOf('/');
+  const label = (slash < 0 ? raw : raw.slice(0, slash)).trim();
+  let inverse = slash < 0 ? '' : raw.slice(slash + 1).trim();
+  if (inverse === '=') inverse = label;
+  const words = label.split(/\s+/).filter(Boolean);
+  if (!words.length || words.length > REL_MAX_WORDS || /[.!?()[\]/]/.test(label)) return null;
+  if (inverse && (inverse.split(/\s+/).length > REL_MAX_WORDS || /[.!?()[\]/]/.test(inverse))) return null;
+  const tail = inner.slice(off).trim();
   let note = '';
   if (tail) {
     const c = /^(?:—|–|-|:|·|\(|,)\s*(.*?)\)?$/.exec(tail);
     if (!c) return null;
     note = c[1].trim();
   }
-  return { from: m[1].toLowerCase(), label: label.toLowerCase(), to: to.map(x => x.toLowerCase()), note };
+  const low = (x) => x.toLowerCase();
+  return { from: from.map(low), label: low(label), inverse: low(inverse), to: to.map(low), note, ls, le, slash: slash < 0 ? -1 : ls + slash };
 }
 
 function relHtml(rel, inner, ctx, depth) {
-  return `<span class="node-rel" title="${esc(tr('Relación: {0} {1} {2}', rel.from, rel.label, rel.to.join(', ')))}">${renderInline(inner, ctx, depth + 1)}</span>`;
+  const title = esc(tr('Relación: {0} {1} {2}', rel.from.join(', '), rel.label, rel.to.join(', ')) + (rel.inverse ? (rel.inverse === rel.label ? ' (↔)' : ' (↔ ' + rel.inverse + ')') : ''));
+  // la parte "/padre de" se ve solo al pasar el mouse
+  const body = rel.slash < 0 ? renderInline(inner, ctx, depth + 1)
+    : renderInline(inner.slice(0, rel.slash), ctx, depth + 1) + `<span class="node-relinv">${esc(inner.slice(rel.slash, rel.le))}</span>` + renderInline(inner.slice(rel.le), ctx, depth + 1);
+  return `<span class="node-rel" title="${title}">${body}</span>`;
 }
 
 /** Todas las relaciones entre corchetes de un texto (en cualquier parte del ítem o la nota). */
@@ -355,6 +385,18 @@ export function extractTags(text, into) {
   while ((m = re.exec(text))) {
     const t = m[2].toLowerCase();
     into.set(t, (into.get(t) || 0) + 1);
+  }
+  return into;
+}
+
+/** Alias escritos en el texto ("@Eru=Ilúvatar"): agrega alias → tag a `into`. */
+export function extractAliases(text, into) {
+  if (!text || !text.includes('=')) return into;
+  const re = new RegExp(TAG_RE_SRC, 'gu');
+  let m;
+  while ((m = re.exec(text))) {
+    const al = REL.alias.exec(text.slice(re.lastIndex));
+    if (al) for (const a of al[0].split('=').filter(Boolean)) into.set((m[2][0] + a).toLowerCase(), m[2].toLowerCase());
   }
   return into;
 }

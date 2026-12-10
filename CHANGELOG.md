@@ -12,6 +12,7 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 - La barra de estado muestra el zoom de la ventana cuando no es 100%; clic para volver a 100%.
 - Relaciones entre corchetes, en cualquier parte del texto: `[@Aldric hijo de @Bran y @Elsa — adoptado]`, `[%Airu creados por @Eru]`. Se ven sin corchetes y con fondo suave; aparecen en la página de cada tag y en el panel **Relaciones**, un grafo con flechas, nivel 1 o 2 y filtro por relación. Sin límite de nodos: zoom con la rueda o con − / +, arrastrar el fondo, "Ajustar" y ⤢ para ampliar el panel. También desde el menú del tag → "Ver relaciones". Al escribir `[@Aldric hi…` sugiere las relaciones ya usadas.
 - Nombre al revés de una relación ("hijo de" ↔ "padre de"): clic derecho sobre la relación en la página del tag, o en Configuración → Tags. Con el mismo nombre de los dos lados es simétrica (↔).
+- Sintaxis extendida: varios tags a la izquierda (`[@Melkor y @Ulmo son %Ainur]`), nombre al revés en el texto (`[@Aldric hijo de/padre de @Bran]`, `[@Bran casado con/= @Elsa]` simétrica) y alias rápido `@Eru=Ilúvatar=Único` (se ve al pasar el mouse).
 - Renombrar un tag en toda la base (clic derecho → "Renombrar en toda la base…"): menciones en todos los documentos, descripción y alias; si ya existe, se unen.
 - Al renombrar un documento, los enlaces `[Nombre](treedots://doc/…)` que mostraban el nombre viejo se actualizan.
 - Vista previa de "↩ n" con `Ctrl` y el mouse encima, como los adjuntos.

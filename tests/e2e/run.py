@@ -777,6 +777,40 @@ async def relaciones_desde_el_texto(t):
 
 
 @test
+async def relaciones_multiples_al_reves_y_alias(t):
+    await t.open(simple_doc(
+        "[@Melkor y @Ulmo son %Ainur]",
+        "[@Aldric hijo de/padre de @Bran]",
+        "[@Bran casado con/= @Elsa]",
+        "Al principio @Eru=Ilúvatar=Único cantó",
+        "@Ilúvatar habló con @Manwë"))
+    rels = await t.ev("""async () => { const m = await import('./js/relations.js'); return (await m.allRelations(window.treedots)).map(r => r.from + '|' + r.label + '|' + r.to.join(',')); }""")
+    check(sorted(rels) == sorted(["@melkor|son|%ainur", "@ulmo|son|%ainur", "@aldric|hijo de|@bran", "@bran|casado con|@elsa"]), f"relaciones: {rels}")
+    # el "/padre de" y el "=Ilúvatar" no se ven sin el mouse encima
+    check(await t.ev("() => getComputedStyle(document.querySelector('.node-relinv')).display") == "none", "se ve el nombre al revés")
+    check(await t.ev("() => getComputedStyle(document.querySelector('.node-alias')).display") == "none", "se ve el alias")
+    await t.p.hover(".node-alias >> xpath=..")
+    check(await t.ev("() => getComputedStyle(document.querySelector('.node-alias')).display") == "inline", "el alias no aparece al pasar el mouse")
+    # @Bran: "padre de @aldric" (escrito en el texto) y simétrica con @Elsa
+    await t.ev("() => window.treedots.openTagPage('@bran')")
+    await t.p.wait_for_selector(".RelRow", timeout=3000)
+    rows = await t.ev("() => [...document.querySelectorAll('.RelRow')].map(r => r.innerText.replace(/\\s+/g, ' ').trim())")
+    check(any(r.startswith("padre de @aldric") for r in rows) and any(r.startswith("casado con @elsa") for r in rows), f"filas de @bran: {rows}")
+    # %Ainur recibe dos
+    await t.ev("() => window.treedots.openTagPage('%ainur')")
+    await t.p.wait_for_function("() => document.querySelector('.TagPage').dataset.tag === '%ainur' && document.querySelector('.RelRow')", timeout=3000)
+    rows = await t.ev("() => [...document.querySelectorAll('.RelRow')].map(r => r.innerText.replace(/\\s+/g, ' ').trim())")
+    check(any("@melkor" in r and "@ulmo" in r for r in rows), f"filas de %ainur: {rows}")
+    # el alias escrito en el texto: @ilúvatar cuenta como @eru
+    await t.ev("() => window.treedots.openTagPage('@ilúvatar')")
+    await t.p.wait_for_function("() => document.querySelector('.TagPage') && document.querySelector('.TagPage').dataset.tag === '@eru'", timeout=3000)
+    n = await t.ev("() => document.querySelector('.Page-sub') && document.querySelector('.Page-sub').textContent")
+    check(n and n.startswith("2 menciones"), f"menciones de @eru con su alias: {n}")
+    await t.ev("() => window.treedots.openTagPage('@único')")
+    await t.p.wait_for_function("() => document.querySelector('.TagPage').dataset.tag === '@eru'", timeout=3000)
+
+
+@test
 async def borrar_ultimo_documento_limpia_tags(t):
     await t.open(simple_doc("algo #ideas @persona"))
     await t.ev("() => window.treedots.togglePane('tags')")

@@ -64,14 +64,16 @@ async function docNodes(app, docId) {
 export function canonTag(app, t) {
   const al = app.settings.tagAliases || {};
   t = t.toLowerCase();
-  return al[t] || t;
+  // alias de Configuración o escritos en el texto ("@Eru=Ilúvatar")
+  return al[t] || (app.textAliases && app.textAliases.get(t)) || t;
 }
 
 /** El tag principal y todos sus alias. */
 export function tagNames(app, tag) {
   const al = app.settings.tagAliases || {};
   const c = canonTag(app, tag);
-  return [c, ...Object.keys(al).filter(k => al[k] === c)];
+  const fromText = app.textAliases ? [...app.textAliases].filter(([, v]) => v === c).map(([k]) => k) : [];
+  return [...new Set([c, ...Object.keys(al).filter(k => al[k] === c), ...fromText])];
 }
 
 export function addAlias(app, tag, alias) {

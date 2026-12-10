@@ -1515,7 +1515,7 @@ export class Outline {
     if ((m = /^\/([^\s\/]*)$/.exec(text)) && start === text.length && ed.field === 'content' && ed.id !== this.rootId && (this.app.settings.templates || []).length) {
       const items = templateItems(this.app, m[1]);
       if (items.length) this.renderAutocomplete('template', items, 0); else this.closeAutocomplete();
-    } else if ((m = new RegExp('\\[' + tagSymClass() + '[\\p{L}\\p{N}_\\-.\\/]*\\s+([\\p{L}][\\p{L} ]{1,40})$', 'u').exec(before)) && !/\s$/.test(m[1])) {
+    } else if ((m = new RegExp('\\[(?:[^\\[\\]\\n]*[\\s,])?' + tagSymClass() + '[\\p{L}\\p{N}_\\-.\\/=]*\\s+([\\p{L}][\\p{L} ]{1,40})$', 'u').exec(before)) && !/\s$/.test(m[1])) {
       this.showRelLabels(m[1], start - m[1].length);
     } else if ((m = /\[\[([^\]\n]*)$/.exec(before))) {
       this.showAutocomplete('link', m[1], start - m[0].length, start);
