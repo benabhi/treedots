@@ -1527,8 +1527,11 @@ async def anotar_mapa(t):
     await t.wait(150)
     s = await t.ev("() => window.treedots.pdfPanel.s")
     check(s > 0.5, f"no hizo zoom: {s}")
-    # clic en el marcador: va a su ítem
+    # clic en el marcador: su ficha; "Ir al ítem" va a su ítem
     await t.p.locator(".MapPin-icon").click()
+    await t.p.wait_for_selector(".PinCard", timeout=2000)
+    check(await t.ev("() => document.querySelector('.PinCard-title').textContent.startsWith('📍')"), "ficha sin título")
+    await t.p.click(".PinCard .PdfBar-btn:has-text('Ir al ítem')")
     await t.wait(200)
     check(await t.ev("() => window.treedots.outline.editing && window.treedots.outline.editing.id") == pin_node, "el clic en el marcador no fue al ítem")
     await t.exit()
@@ -1563,6 +1566,29 @@ async def anotaciones_sobre_la_imagen_del_item(t):
     await t.ev("async () => { const { api } = await import('./js/api.js'); await api.deletePdfAnnotation('s1'); }")
     await t.wait(400)
     check(await t.ev("() => document.querySelectorAll('.Node[data-id=\"m\"] svg.node-ann .DrawShape').length") == 0, "no se actualizó al borrar el dibujo")
+
+
+@test
+async def ficha_del_marcador_con_enlaces(t):
+    import json as _json
+    nodes = {
+        "m": node("m", "d1", "d1", 1, "Mundo ![mapa.png](tdimg:map1)"),
+        "p1": node("p1", "d1", "m", 1, "[📍 Faro](treedots://map/map1?ann=a1) ver [Historia](treedots://doc/d2)"),
+        "p1a": node("p1a", "d1", "p1", 1, "lo encendió @Varek"),
+    }
+    anns = [{"id": "a1", "file_id": "map1", "page": 0, "kind": "pin", "rects": _json.dumps([[0.3, 0.5, 0, 0]]), "text": "", "color": "", "node_id": "p1", "doc_id": "d1", "created": 1}]
+    data = {"docs": [doc("d1", "Campaña"), doc("d2", "La profecía", 2)], "nodes": nodes, "images": {"map1": mapa_de_prueba()}, "settings": {}, "pdfAnn": anns}
+    await t.open(data)
+    await open_item_menu(t, "m")
+    await t.p.click(".Menu-item >> text=Anotar imagen")
+    await t.p.wait_for_selector(".MapPin", timeout=5000)
+    await t.p.locator(".MapPin-icon").click()
+    await t.p.wait_for_selector(".PinCard", timeout=2000)
+    txt = await t.ev("() => document.querySelector('.PinCard-body').innerText")
+    check("Historia" in txt and "@Varek" in txt and "Faro" not in txt, f"ficha: {txt!r}")
+    await t.p.click(".PinCard .node-link")
+    await t.wait(300)
+    check(await t.ev("() => window.treedots.store.id") == "d2", "el enlace de la ficha no abrió el documento")
 
 
 @test

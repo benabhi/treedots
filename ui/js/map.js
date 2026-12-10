@@ -5,7 +5,7 @@ import { api } from './api.js';
 import { h, toast, promptDialog, showMenu } from './ui.js';
 import { uid } from './store.js';
 import { icons } from './icons.js';
-import { plain } from './markup.js';
+import { plain, render } from './markup.js';
 import { rememberAnchor, findAnchor, PDF_COLORS } from './pdf.js';
 import { installDrawing } from './draw.js';
 import { t as tr } from './i18n.js';
@@ -500,7 +500,7 @@ class MapPanel {
         this.view.classList.remove('is-dragging');
         this.dragPin = false;
         if (a && moved) api.savePdfAnnotation(a).catch(err => toast(tr('No se pudo mover el marcador: ') + err));
-        else if (a && !moved) { this.flash(a.id); this.app.goTo(a.doc_id, a.node_id); }
+        else if (a && !moved) { this.flash(a.id); this.colorBar(a.id, sx, sy); }
       };
       document.addEventListener('mousemove', move);
       document.addEventListener('mouseup', up);
@@ -534,10 +534,37 @@ class MapPanel {
     const a = this.anns.find(v => v.id === annId);
     const st = a && this.app.stores && this.app.stores.get(a.doc_id);
     if (!st || !st.get(a.node_id)) return;
-    document.querySelectorAll('.PdfBar').forEach(b => b.remove());
+    document.querySelectorAll('.PdfBar, .PinCard').forEach(b => b.remove());
     const bar = h('div', { class: 'PdfBar' });
-    const close = () => { bar.remove(); document.removeEventListener('mousedown', outside, true); };
-    const outside = (ev) => { if (!bar.contains(ev.target)) close(); };
+    // ficha del marcador: su texto, nota e hijos, con los enlaces que se pueden seguir
+    const n0 = st.get(a.node_id);
+    const ctx = { imageUrl: (id) => api.imageUrl(id) };
+    const body = h('div', { class: 'PinCard-body' });
+    const own = n0.content.replace(PIN_LINK, '').trim();
+    if (own) body.append(h('div', { class: 'PinCard-line', html: render(own, ctx) }));
+    if (n0.note) body.append(h('div', { class: 'PinCard-note', html: render(n0.note, ctx) }));
+    const kids = st.children(a.node_id);
+    kids.slice(0, 8).forEach(k => { const c = st.get(k); if (c && c.content.trim()) body.append(h('div', { class: 'PinCard-line is-child', html: render(c.content, ctx) })); });
+    if (kids.length > 8) body.append(h('div', { class: 'PinCard-more', text: tr('y {0} más…', kids.length - 8) }));
+    const card = h('div', { class: 'PinCard' },
+      h('div', { class: 'PinCard-title', text: '📍 ' + (pinName(n0.content) || tr('Marcador')) }),
+      body.childNodes.length ? body : null,
+      h('div', { class: 'PinCard-actions' },
+        h('button', { class: 'PdfBar-btn', text: tr('Ir al ítem'), onclick: () => { close(); this.app.goTo(a.doc_id, a.node_id); } }),
+        h('button', { class: 'PdfBar-btn', text: tr('Copiar enlace al marcador'), title: tr('Pegalo en otro ítem o en otro marcador: al hacer clic abre esta imagen en este marcador'), onclick: () => {
+          close();
+          const label = pinName(st.get(a.node_id).content) || tr('Marcador');
+          navigator.clipboard.writeText(`[📍 ${label.replace(/[\[\]]/g, '')}](${mapLink(this.fileId, a.id)})`).then(() => toast(tr('Enlace copiado: pegalo en cualquier ítem')));
+        } })),
+      bar);
+    body.addEventListener('click', (ev) => {
+      const link = ev.target.closest('.node-link');
+      if (link) { ev.preventDefault(); close(); this.app.openLink(link.dataset.href); return; }
+      const tag = ev.target.closest('.node-tag');
+      if (tag) { close(); this.app.openTagPage(tag.dataset.tag); }
+    });
+    const close = () => { card.remove(); document.removeEventListener('mousedown', outside, true); };
+    const outside = (ev) => { if (!card.contains(ev.target)) close(); };
     for (const [key, label, n] of PDF_COLORS) {
       bar.append(h('button', { class: `PdfBar-color c-${key}`, title: label, onclick: () => {
         const out = this.app.outline;
@@ -574,9 +601,9 @@ class MapPanel {
         this.setPinLayer(a, name); this.refresh();
       } }));
     } }));
-    document.getElementById('layer').append(bar);
-    bar.style.left = Math.min(window.innerWidth - bar.offsetWidth - 8, x) + 'px';
-    bar.style.top = Math.min(window.innerHeight - 40, y + 8) + 'px';
+    document.getElementById('layer').append(card);
+    card.style.left = Math.max(8, Math.min(window.innerWidth - card.offsetWidth - 8, x)) + 'px';
+    card.style.top = Math.max(8, Math.min(window.innerHeight - card.offsetHeight - 8, y + 8)) + 'px';
     setTimeout(() => document.addEventListener('mousedown', outside, true), 0);
   }
 
