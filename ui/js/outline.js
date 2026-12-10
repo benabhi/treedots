@@ -2305,7 +2305,7 @@ export class Outline {
     const map = await this.app.backlinks();
     const seen = new Set();
     for (const [id, from] of map) {
-      const node = this.docEl.querySelector(`.Node[data-id="${CSS.escape(id)}"]`);
+      const node = this.nodeEls.get(id) || (id === this.zoomId || id === 'root' ? this.docEl.querySelector(`.Node[data-id="${CSS.escape(id)}"]`) : null);
       const self = node && node.querySelector(':scope > .Node-self');
       if (!self) continue;
       seen.add(self);

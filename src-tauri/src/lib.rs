@@ -10,7 +10,7 @@ mod openlock;
 use db::{now_ms, Db};
 use model::*;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -699,6 +699,17 @@ fn add_version(state: State<'_, AppState>, node_id: String, doc_id: String, cont
     lock(&state).add_version(&node_id, &doc_id, &content, &note, manual.unwrap_or(false))
 }
 
+/// Subcarpeta de copias para una base: la principal usa `dir`; las demás, `dir/<nombre del archivo>`.
+fn backup_subdir(dir: &Path, db_path: &Path, main: &Path) -> PathBuf {
+    if db_path == main {
+        return dir.to_path_buf();
+    }
+    match db_path.file_stem() {
+        Some(stem) => dir.join(stem),
+        None => dir.to_path_buf(),
+    }
+}
+
 /// Hace una copia de seguridad automática. Sin carpeta elegida usa <datos>/copias.
 #[tauri::command]
 fn auto_backup(state: State<'_, AppState>, dir: Option<String>, keep: usize) -> CmdResult<String> {
@@ -706,7 +717,11 @@ fn auto_backup(state: State<'_, AppState>, dir: Option<String>, keep: usize) -> 
         Some(d) => PathBuf::from(d),
         None => state.data_dir.join("copias"),
     };
-    let path = lock(&state).auto_backup(&dir, keep)?;
+    let db = lock(&state);
+    // Cada base que no es la principal rota sus copias en su propia subcarpeta, así la rotación
+    // de una no borra las copias de otra.
+    let dir = backup_subdir(&dir, &db.path, &state.data_dir.join("treedots.db"));
+    let path = db.auto_backup(&dir, keep)?;
     Ok(path.to_string_lossy().into())
 }
 

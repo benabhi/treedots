@@ -53,6 +53,7 @@
 - Página de cada tag: clic en `@Gandalf` o `#Rivendel` abre una página con su descripción (la escribís vos), todas sus menciones agrupadas por documento con su contexto y su página del libro, filtros "Solo citas" y "Solo mis notas", y los tags que aparecen junto a él. `Alt+clic` filtra el documento como antes.
 - Tipos de tag por símbolo: `@` Personas, `#` Temas, `&` Lugares, `$` Objetos y dinero, `%` Grupos y facciones, `?` Misterios y preguntas. Cada tipo tiene su color en el texto y su sección plegable en el panel de tags. En Configuración → Tags cambiás símbolo, nombre y color, agregás o quitás tipos. Un tag es el símbolo seguido de una letra, así "50%" o "$100" siguen siendo texto (y `$x$` sigue siendo fórmula).
 - Descripción de cada tag (clic derecho sobre el tag → "Agregar descripción…", o en su página): se ve al pasar el mouse y debajo del nombre en el panel.
+- Relaciones: un ítem que empieza con un tag, unas pocas palabras y otro tag es una relación (`@Aldric hijo de @Bran y @Elsa`, `@Aldric vive en &Puerto_Gris`, y si querés un comentario después de `—`). No hay sintaxis nueva: aparecen en la página de los dos tags ("hijo de" y "← hijo de") y en el panel **Relaciones**, un grafo que se arma solo (nivel 1 o 2, útil para genealogías y facciones). Clic en un nodo: su página.
 - Alias: en la página de `@aragorn`, "+ Otro nombre" agrega `@trancos`; desde ahí cuentan como la misma persona (menciones, panel, relacionados y cronología).
 - Fechas de la cronología: `!!(1810)`, `!!(2024-03-15)`, `!!(300 a.C.)` o `!!(T.E. 3018)` se ven como un chip ⌛ (también desde el menú del ítem → "Fecha en la cronología…"). Sirven para historia, proyectos, biografías o libros.
 - Cronología (`Ctrl+Shift+T`, el reloj de arena de la barra lateral, o clic en un chip): todas las fechas de todos los documentos en una línea de tiempo, con filtros por documento y por tag. Los años "a.C." (o BC, v. Chr., av. J.-C.) cuentan hacia atrás. Si usás eras propias (por ejemplo `E.A., S.E., T.E., C.E.`), su orden se define en Configuración → Cronología. Sin eras, ordena por número.
@@ -60,6 +61,8 @@
 **Imágenes anotadas y mapas**
 - Elegí "Anotar imagen" en el menú del ítem: la imagen se abre a la derecha con zoom y arrastre.
 - Marcadores 📍: doble clic pone uno. Cada marcador es un ítem hijo de la imagen, con su nombre y su capa dentro del enlace, así podés escribir y mover el ítem sin cambiarlos. Su color es el color del ítem.
+- Clic en un marcador: su ficha, con su texto, sus hijos y sus enlaces (a otro ítem, a un documento, a la web o a otro marcador), más "Ir al ítem", "Copiar enlace al marcador", color, nombre y capa. Pegando ese enlace en otro marcador unís mapas: el clic abre la otra imagen en ese punto.
+- La imagen del ítem muestra encima sus marcadores y dibujos, sin abrir el anotador (también en la exportación HTML).
 - Barra de opciones: buscar marcadores (también en sus notas), filtrar por color, capas para mostrar u ocultar y elegir dónde caen los pines nuevos, nombres y lista.
 - Dibujos y textos encima de la imagen: lápiz, flecha, línea, rectángulo, elipse y texto, con 7 colores y 3 grosores. Las flechas y líneas se curvan arrastrando el puntito del medio, y se estiran o cambian de tamaño desde sus puntas y esquinas. El texto se escribe directo sobre la imagen. Con una escala ("esta línea = 10 km") las líneas muestran su largo. Las capas agrupan pines y dibujos. Se eligen, se mueven, se borran con `Supr` y se deshacen con `Ctrl+Z`. No crean ítems.
 - El botón "PNG" (disquete) agrega debajo del ítem una copia de la imagen con los dibujos.
@@ -67,6 +70,8 @@
 
 **Navegación**
 - Zoom infinito: entrá en cualquier ítem y trabajá solo con esa rama.
+- `[[` enlaza a otro ítem o a un documento entero (📄). Un ítem o documento que otros enlazan muestra "↩ 3" al final; clic: quién lo enlaza.
+- Barra lateral a tu gusto: arrastrá los íconos para ordenarlos y con clic derecho mostrá u ocultá cada uno (lo oculto sigue con su atajo y en la paleta).
 - Documentos enormes: se dibuja primero lo que se ve y el resto enseguida, en segundo plano (10.000 ítems abren en medio segundo).
 - Panel de archivos con carpetas, panel de marcadores (los ítems marcados muestran una estrella en lugar del punto) e índice de títulos del documento.
 - Vista rápida: `Ctrl+clic` sobre un documento o un enlace lo abre en un panel lateral, de solo lectura.
@@ -235,6 +240,8 @@ Los de la parte general se pueden cambiar en Configuración → Atajos.
 | Completar ítem | `Ctrl+Enter` |
 | Expandir o colapsar | `Ctrl+.` (todo: `Ctrl+Shift+.`) |
 | Zoom / salir del zoom | `Ctrl+]` / `Ctrl+[` |
+| Bases de datos | `Ctrl+Alt+O` |
+| Salir de un bloque de código | `↓` en la última línea (o `Esc`) |
 | Subir / bajar ítem | `Ctrl+↑` / `Ctrl+↓` |
 | Mover ítem a… | `Ctrl+Shift+M` |
 | Checkbox / lista numerada | `Ctrl+Shift+C` / `Ctrl+Shift+X` |
@@ -290,7 +297,8 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 - **Modo portable:** si creás una carpeta `treedots-data` al lado de `treedots.exe`, los datos se guardan ahí.
 - **Copias automáticas:** una por día en la carpeta `copias`, junto a la base de datos (o la carpeta que elijas en Configuración), conservando las últimas 10 por defecto.
 - **Historial:** cada vez que terminás de editar un ítem se guarda cómo estaba antes, y con Ctrl+S guardás la versión actual cuando quieras (hasta 50 versiones por ítem).
-- **Desde la barra izquierda** (ícono de base de datos): guardar una copia, abrir otra base de datos, copia completa en JSON y restaurarla, exportar e importar documentos.
+- **Varias bases de datos** (`Ctrl+Alt+O` o el ícono de base de datos → "Bases de datos…"): por ejemplo una para libros y otra para partidas de rol. Cada una es un solo archivo `.db` con su nombre y descripción adentro; la lista muestra cuántos ítems tiene y cuánto pesa. Se crean, se cambian, se renombran, se muestran en la carpeta, se quitan de la lista o se borran (el archivo va a la carpeta de copias, por si te arrepentís). Cada base tiene sus documentos, tags y plantillas; el tema, el idioma, el zoom y los atajos te siguen al cambiar. El título de la ventana dice cuál está abierta.
+- **Desde la barra izquierda** (ícono de base de datos): guardar una copia, copia completa en JSON y restaurarla, exportar e importar documentos.
 - Los archivos adjuntos que ya no usa ningún ítem se borran solos al abrir la base.
 - **Cifrado (opcional):** Configuración → Seguridad → Cifrar. La base y las copias nuevas quedan cifradas; las exportaciones (JSON, Markdown, OPML) no.
 - **Empezar de cero:** "Borrar todos los datos…" en el menú de datos deja treedots como recién instalado. Hay que escribir una palabra para confirmar, y antes se guarda una copia completa (`antes-de-borrar-….db`) en la carpeta de copias.
@@ -302,7 +310,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 cd src-tauri
 cargo test --lib
 
-# Batería de 118 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
+# Batería de 128 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
 pip install playwright pillow reportlab
 python tests/e2e/run.py              # todas
 python tests/e2e/run.py diario zoom  # solo las que contienen esas palabras
@@ -344,6 +352,8 @@ treedots/
 │   ├── js/epub.js        Lector y anotación de EPUB
 │   ├── js/reader.js      Búsqueda y lista de citas de los lectores
 │   ├── js/tagpage.js     Página de cada tag
+│   ├── js/relations.js   Relaciones entre tags y panel con el grafo
+│   ├── js/annoverlay.js  Marcadores y dibujos sobre la imagen del ítem
 │   ├── js/chrono.js      Fechas del libro y cronología
 │   ├── js/keys.js        Atajos configurables
 │   ├── js/mirror.js      Espejos de ítems

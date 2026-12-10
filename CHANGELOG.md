@@ -10,11 +10,25 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 - Tipos de tag por símbolo: `@` Personas, `#` Temas, `&` Lugares, `$` Objetos y dinero, `%` Grupos y facciones, `?` Misterios y preguntas. Cada tipo tiene su color en el texto y su sección plegable en el panel. Se configuran en Configuración → Tags (símbolo, nombre, color; agregar, quitar y volver a los por defecto). Un tag es el símbolo seguido de una letra: "50%", "$100" y `$x$` no cambian.
 - Descripción de los tags: clic derecho sobre un tag (en el texto o en el panel) → "Agregar descripción…". Se ve al pasar el mouse y debajo del nombre en el panel.
 - La barra de estado muestra el zoom de la ventana cuando no es 100%; clic para volver a 100%.
+- Relaciones desde el texto: un ítem como `@Aldric hijo de @Bran y @Elsa` (o `@Aldric vive en &Puerto_Gris — desde la guerra`) es una relación. Se ven en la página de cada tag (salientes y "← entrantes") y en el panel **Relaciones**, un grafo que se arma solo, con nivel 1 o 2. También desde el menú del tag → "Ver relaciones".
+- Varias bases de datos (`Ctrl+Alt+O`): lista con nombre, descripción, ítems y tamaño; crear, cambiar, renombrar, mostrar el archivo, quitar de la lista y borrar (va a la carpeta de copias). Tema, idioma, zoom y atajos pasan a la base a la que cambiás. El título de la ventana muestra la base.
+- `[[` también enlaza a documentos (📄), y los ítems y documentos que otros enlazan muestran "↩ n" (clic: quién los enlaza).
+- Marcadores del mapa: clic muestra su ficha con texto, hijos y enlaces clickeables, "Ir al ítem" y "Copiar enlace al marcador" para unir mapas.
+- La imagen de un ítem muestra encima sus marcadores y dibujos (también en la exportación HTML).
+- Bloques de código: chip con el lenguaje (se despliega una lista con buscador) y `↓` en la última línea pasa al ítem siguiente o crea uno nuevo; `↑` en la primera va al anterior.
+- Barra lateral: los íconos se ordenan arrastrando y se ocultan o muestran con clic derecho ("Orden por defecto" vuelve todo atrás).
 
 ### Cambiado
+- Los tags, los enlaces y las menciones se buscan en toda la base, sin el tope de 500 resultados (bases grandes).
+- "De fábrica" pasa a decir "por defecto".
 - La cronología deja de hablar solo de libros: "Fecha en la cronología…", ejemplos como `!!(1810)` o `!!(2024-03-15)` y la sección de Configuración se llama Cronología.
 - Los años "a.C." (también BC, v. Chr., av. J.-C.) se ordenan hacia atrás: 300 a.C. va antes que 100 a.C., aunque no haya eras configuradas.
 - Índice de Configuración: la sección activa se marca solo con el fondo gris, sin borde azul.
+
+### Corregido
+- Windows: el casillero "Crear acceso directo en el escritorio" del instalador ahora sí crea el ícono.
+- "1 documentos" en la página del tag.
+- Las copias automáticas de cada base adicional van a su propia subcarpeta, así la rotación de una no borra las copias de otra.
 
 ## [1.3.0] - 2026-12-10
 
