@@ -871,6 +871,10 @@ body.theme-dark .History-tag { background: #23405c; color: #cfe4f7; }
   position: relative; flex: 0 0 auto; display: flex; flex-direction: column; min-width: 320px;
   border-left: 1px solid var(--border); background: var(--item-hover);
 }
+/* grafo ampliado: ocupa el lugar del documento */
+body.rel-wide #main { display: none; }
+.RelPanel.is-wide { flex: 1 1 auto; width: auto !important; }
+.RelPanel.is-wide .PdfPanel-resizer { display: none; }
 .PdfPanel-resizer { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 3; }
 .PdfPanel-resizer:hover { background: rgba(0, 120, 215, 0.25); }
 .PdfPanel-header {

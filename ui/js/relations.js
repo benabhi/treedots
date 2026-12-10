@@ -394,7 +394,7 @@ class RelPanel {
       sym.textContent = t[0];
       node.append(sym, label);
       const titleEl = svg('title'); titleEl.textContent = t; node.append(titleEl);
-      const go = () => { if (t === this.tag) { this.app.openTagPage(t); return; } this.show(t); this.app.openTagPage(t); };
+      const go = () => { if (t === this.tag) { if (this.wide) this.toggleWide(); this.app.openTagPage(t); return; } this.show(t); this.app.openTagPage(t); };
       node.addEventListener('click', () => { if (!this.dragged) go(); });
       node.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
       ng.append(node);
@@ -485,22 +485,19 @@ class RelPanel {
     });
   }
 
-  /** "Ampliar": el panel ocupa casi toda la ventana (otra vez: vuelve al ancho de antes). */
+  /** "Ampliar": el grafo ocupa todo el lugar del documento (otra vez: vuelve al ancho de antes). */
   toggleWide() {
-    if (this.wide) { this.el.style.width = this.wide; this.wide = null; }
-    else {
-      this.wide = this.el.style.width;
-      // deja a la vista un poco del documento, como cualquier panel
-      const left = document.getElementById('main').getBoundingClientRect().left;
-      this.el.style.width = Math.max(320, Math.min(window.innerWidth - 360, window.innerWidth - left - 160)) + 'px';
-    }
+    this.wide = !this.wide;
+    this.el.classList.toggle('is-wide', this.wide);
+    document.body.classList.toggle('rel-wide', this.wide);
     this.viewKey = null; // al cambiar el tamaño, volver a ajustar
+    this.draw();
   }
 
   close() {
     this.ro.disconnect();
     this.el.remove();
-    document.body.classList.remove('has-pdf');
+    document.body.classList.remove('has-pdf', 'rel-wide');
     if (this.app.pdfPanel === this) this.app.pdfPanel = null;
   }
 }

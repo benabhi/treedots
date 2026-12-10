@@ -1003,6 +1003,7 @@ class App {
   async openDoc(id, { zoom = undefined } = {}) {
     const d = this.docs.find(x => x.id === id);
     if (!d || d.kind !== 'doc') return;
+    if (this.pdfPanel && this.pdfPanel.wide) this.pdfPanel.toggleWide(); // el grafo ampliado tapaba el documento
     closePage(this, false);
     if (this.store) await this.store.flush();
     let store = this.stores.get(id);

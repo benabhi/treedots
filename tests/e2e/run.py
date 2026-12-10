@@ -764,9 +764,14 @@ async def relaciones_desde_el_texto(t):
     await t.p.select_option(".RelPanel-label", "casado con")
     await t.wait(100)
     check(await t.ev("() => document.querySelectorAll('.RelPanel .RelNode').length") == 2, "el filtro no dejó solo casado con")
+    # ⤢ ocupa todo el lugar del documento; abrir un documento lo devuelve a su ancho
+    await t.p.click(".RelZoom-btn >> nth=3")
+    await t.wait(150)
+    check(await t.ev("() => getComputedStyle(document.getElementById('main')).display === 'none' && document.querySelector('.RelPanel').getBoundingClientRect().right >= window.innerWidth - 2"), "ampliar no ocupó todo el lugar")
     # autocompletar la etiqueta dentro de los corchetes
     await t.ev("() => window.treedots.openDoc('d1')")
     await t.wait(200)
+    check(await t.ev("() => getComputedStyle(document.getElementById('main')).display !== 'none'"), "el documento quedó tapado por el grafo")
     await t.edit("[@Bran casado con @Elsa]")
     await t.key("End", "Enter")
     await t.type("[@Elsa herm")
