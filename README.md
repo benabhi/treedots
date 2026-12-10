@@ -35,7 +35,7 @@
 **Escritura**
 - Ítems anidados sin límite, con notas debajo de cada ítem (`Shift+Enter`).
 - Checkboxes, listas numeradas, ítems completados y etiquetas de color.
-- Fechas con selector (`!` o `Ctrl+D`), etiquetas `#tag` y `@persona`.
+- Fechas con selector (`!` o `Ctrl+D`) y etiquetas por tipo: `@persona`, `#tema`, `&lugar`, `$objeto`, `%grupo`, `?misterio` (configurables).
 - Barra de formato al seleccionar texto: negrita, itálica, tachado, resaltado, código y enlace con un clic.
 - Anotador por documento (`Ctrl+Shift+N`): una hoja de texto libre que sube desde abajo, encima de los ítems, para borradores e ideas sueltas. Cada documento tiene el suyo y viaja con él. Se puede despegar como ventanita flotante.
 - Plantillas: guardá un ítem como plantilla y escribí `/` en un ítem vacío para insertarla.
@@ -49,9 +49,10 @@
 - Pestaña "Citas": todos los resaltados ordenados por página (o capítulo), con filtro por color. Un clic lleva al lugar del libro y la flecha al ítem. Con "+ nota" escribís debajo de una cita sin salir del lector, y "Exportar" guarda las citas que se ven (con tus notas) en Markdown o HTML.
 - EPUB: elegí "Leer y anotar" en el menú de un `.epub` adjunto. Muestra los capítulos con índice, barra de avance y tamaño de letra, y recuerda dónde dejaste. Al resaltar se crea un ítem con la cita y un enlace al capítulo, igual que en los PDF.
 
-**Personajes, lugares y cronología**
+**Personajes, lugares y cronología** (libros, partidas de rol o lo que quieras)
 - Página de cada tag: clic en `@Gandalf` o `#Rivendel` abre una página con su descripción (la escribís vos), todas sus menciones agrupadas por documento con su contexto y su página del libro, filtros "Solo citas" y "Solo mis notas", y los tags que aparecen junto a él. `Alt+clic` filtra el documento como antes.
-- El panel de tags separa **Personas** (`@`) de **Temas y lugares** (`#`).
+- Tipos de tag por símbolo: `@` Personas, `#` Temas, `&` Lugares, `$` Objetos y dinero, `%` Grupos y facciones, `?` Misterios y preguntas. Cada tipo tiene su color en el texto y su sección plegable en el panel de tags. En Configuración → Tags cambiás símbolo, nombre y color, agregás o quitás tipos. Un tag es el símbolo seguido de una letra, así "50%" o "$100" siguen siendo texto (y `$x$` sigue siendo fórmula).
+- Descripción de cada tag (clic derecho sobre el tag → "Agregar descripción…", o en su página): se ve al pasar el mouse y debajo del nombre en el panel.
 - Alias: en la página de `@aragorn`, "+ Otro nombre" agrega `@trancos`; desde ahí cuentan como la misma persona (menciones, panel, relacionados y cronología).
 - Fechas de la cronología: `!!(1810)`, `!!(2024-03-15)`, `!!(300 a.C.)` o `!!(T.E. 3018)` se ven como un chip ⌛ (también desde el menú del ítem → "Fecha en la cronología…"). Sirven para historia, proyectos, biografías o libros.
 - Cronología (`Ctrl+Shift+T`, el reloj de arena de la barra lateral, o clic en un chip): todas las fechas de todos los documentos en una línea de tiempo, con filtros por documento y por tag. Los años "a.C." (o BC, v. Chr., av. J.-C.) cuentan hacia atrás. Si usás eras propias (por ejemplo `E.A., S.E., T.E., C.E.`), su orden se define en Configuración → Cronología. Sin eras, ordena por número.
@@ -109,7 +110,7 @@
 - Es una página propia (`Ctrl+,`): secciones a la izquierda y un buscador de opciones arriba.
 
 **Apariencia**
-- Tema claro y oscuro, zoom de la interfaz (`Ctrl +` / `Ctrl -` / `Ctrl+0`).
+- Tema claro y oscuro, zoom de la interfaz (`Ctrl +` / `Ctrl -` / `Ctrl+0`); si no está en 100%, la barra de estado lo muestra (clic para volver a 100%).
 - Fuente por defecto Source Sans 3, y otras 12 incluidas para elegir en Configuración: sans serif (Inter, Open Sans, Roboto, Lato…) y serif (Tinos, Merriweather, Lora, Libre Baskerville…).
 - Corrector ortográfico mientras editás (se puede desactivar).
 - Interfaz en inglés, español, portugués, alemán, francés e italiano. Por defecto usa el idioma del sistema.
@@ -276,7 +277,7 @@ Los de la parte general se pueden cambiar en Configuración → Atajos.
 | `[texto](https://…)` | enlace |
 | `[[` | enlace a otro ítem |
 | `!(2026-12-08)` | fecha |
-| `#tag`, `@persona` | etiquetas (clic: su página) |
+| `@persona`, `#tema`, `&lugar`, `$objeto`, `%grupo`, `?misterio` | etiquetas por tipo (clic: su página; clic derecho: menú) |
 | `!!(1810)`, `!!(300 a.C.)` | fecha para la cronología |
 | `![nombre](archivo)` | archivo visible en la app (imagen, audio, video, PDF) |
 | `[nombre](archivo)` | adjunto para abrir o guardar |

@@ -6,6 +6,11 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 
 ## [1.4.0] - sin publicar
 
+### Agregado
+- Tipos de tag por símbolo: `@` Personas, `#` Temas, `&` Lugares, `$` Objetos y dinero, `%` Grupos y facciones, `?` Misterios y preguntas. Cada tipo tiene su color en el texto y su sección plegable en el panel. Se configuran en Configuración → Tags (símbolo, nombre, color; agregar, quitar y volver a los de fábrica). Un tag es el símbolo seguido de una letra: "50%", "$100" y `$x$` no cambian.
+- Descripción de los tags: clic derecho sobre un tag (en el texto o en el panel) → "Agregar descripción…". Se ve al pasar el mouse y debajo del nombre en el panel.
+- La barra de estado muestra el zoom de la ventana cuando no es 100%; clic para volver a 100%.
+
 ### Cambiado
 - La cronología deja de hablar solo de libros: "Fecha en la cronología…", ejemplos como `!!(1810)` o `!!(2024-03-15)` y la sección de Configuración se llama Cronología.
 - Los años "a.C." (también BC, v. Chr., av. J.-C.) se ordenan hacia atrás: 300 a.C. va antes que 100 a.C., aunque no haya eras configuradas.

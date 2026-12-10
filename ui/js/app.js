@@ -164,6 +164,16 @@ class App {
       document.documentElement.style.zoom = z;
     }
     if (announce) toast(tr("Zoom {0}%", Math.round(z * 100)), 900);
+    this.updateZoomStatus();
+  }
+
+  /** En la barra de estado solo aparece cuando el zoom no es 100%. */
+  updateZoomStatus() {
+    if (!this.statusZoom) return;
+    const z = Number(this.settings.uiZoom) || 1;
+    const off = Math.abs(z - 1) < 0.001 || (this.settings.statusHidden || []).includes('zoom');
+    this.statusZoom.classList.toggle('u-hidden', off);
+    this.statusZoom.textContent = tr('Zoom {0}%', Math.round(z * 100));
   }
 
   toggleTheme() {
@@ -927,8 +937,9 @@ class App {
     this.statusTasks = h('span', { title: tr('Tareas con checkbox completadas') });
     this.statusWords = h('span'); this.statusItemsW = h('span'); this.statusNotesW = h('span'); this.statusItems = h('span');
     this.statusBackup = h('span', { class: 'st-click', title: tr('Última copia de seguridad. Clic: hacer una ahora'), onclick: async () => { await runBackup(this, true); this.updateStats(); } });
+    this.statusZoom = h('span', { class: 'st-zoom st-click u-hidden', title: tr('Zoom de la ventana distinto de 100%. Clic: volver a 100% (Ctrl+0)'), onclick: () => this.zoomUi(0) });
     this.statusScratch = h('span', { class: 'st-scratch st-click', title: tr('Anotador del documento (Ctrl+Shift+N)'), html: icons.note + '<span>' + tr('Anotador') + '</span>', onclick: () => this.scratch.toggle() });
-    this.status.append(this.statusSaved, this.statusPath, this.statusSel, this.statusTasks, this.statusWords, this.statusItemsW, this.statusNotesW, this.statusItems, this.statusBackup, this.statusScratch);
+    this.status.append(this.statusSaved, this.statusPath, this.statusSel, this.statusTasks, this.statusWords, this.statusItemsW, this.statusNotesW, this.statusItems, this.statusZoom, this.statusBackup, this.statusScratch);
     this.status.addEventListener('contextmenu', (e) => { e.preventDefault(); this.statusMenu(e); });
     // selección: texto marcado o varios ítems elegidos
     document.addEventListener('selectionchange', () => { clearTimeout(this.selTimer); this.selTimer = setTimeout(() => this.updateSelection(), 150); });
@@ -938,7 +949,7 @@ class App {
   /** Partes de la barra de estado que se pueden ocultar (clic derecho). */
   statusParts() {
     return [['path', tr('Ubicación (ruta del zoom)'), [this.statusPath]], ['selection', tr('Selección'), [this.statusSel]], ['tasks', tr('Tareas'), [this.statusTasks]],
-      ['words', tr('Palabras e ítems'), [this.statusWords, this.statusItemsW, this.statusNotesW, this.statusItems]], ['backup', tr('Última copia de seguridad'), [this.statusBackup]], ['scratch', tr('Anotador'), [this.statusScratch]]];
+      ['words', tr('Palabras e ítems'), [this.statusWords, this.statusItemsW, this.statusNotesW, this.statusItems]], ['zoom', tr('Zoom de la ventana (si no es 100%)'), []], ['backup', tr('Última copia de seguridad'), [this.statusBackup]], ['scratch', tr('Anotador'), [this.statusScratch]]];
   }
 
   statusMenu(e) {
@@ -967,6 +978,7 @@ class App {
     if (this.settings.paneOpen && this.settings.pane === 'index') this.renderIndexSoon();
     const hidden = new Set(this.settings.statusHidden || []);
     for (const [k, , els] of this.statusParts()) els.forEach(el => el.classList.toggle('u-hidden', hidden.has(k)));
+    this.updateZoomStatus();
     const out = this.outline;
     const st = out && this.store ? out.stats() : null;
     const f = (n) => n.toLocaleString(locale);
@@ -1499,7 +1511,7 @@ class App {
     this.help.append(
       h('span', { class: 'HelpPane-close', text: '×', onclick: () => this.toggleHelp() }),
       h('h3', { text: tr('Disparadores') }),
-      row(tr('Autocompletar tag'), '@ o #'),
+      row(tr('Autocompletar tag'), [...tagSymbols()].join(' ')),
       row(tr('Elegir fecha'), '!'),
       row(tr('Fecha en la cronología'), '!!(1810)'),
       row(tr('Enlace a otro ítem'), '[['),

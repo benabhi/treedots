@@ -481,6 +481,49 @@ async def tags_se_dibujan_y_se_listan(t):
 
 
 @test
+async def tipos_de_tag_por_simbolo(t):
+    await t.open(simple_doc("@Aldric en &Puerto_Gris con $Llave y %Gremio ?Traidor #misión", "50% de $100, a&b y $x$"))
+    tags = await t.ev("() => [...document.querySelectorAll('.node-tag')].map(e => e.dataset.tag)")
+    check(tags == ["@aldric", "&puerto_gris", "$llave", "%gremio", "?traidor", "#misión"], f"tags: {tags}")
+    check(await t.ev("() => !!document.querySelector('.Node[data-id=\"n1\"] .katex')"), "$x$ dejó de ser fórmula")
+    c = await t.ev("() => getComputedStyle(document.querySelector('.node-tag[data-tag=\"&puerto_gris\"]')).color")
+    check(c == "rgb(46, 154, 91)", f"color de &lugar: {c}")
+    await t.ev("() => window.treedots.togglePane('tags')")
+    await t.wait(150)
+    groups = await t.ev("() => [...document.querySelectorAll('.TagGroup-sym')].map(e => e.textContent)")
+    check(groups == ["@", "#", "&", "$", "%", "?"], f"secciones: {groups}")
+    # descripción desde el menú del tag
+    await t.p.locator('.node-tag[data-tag="@aldric"]').click(button="right")
+    await t.wait(150)
+    await t.p.click(".Menu-item:has-text('Agregar descripción')")
+    await t.p.fill(".Finder-input", "Guerrero humano")
+    await t.key("Enter")
+    await t.wait(200)
+    check(await t.ev("() => document.querySelector('.node-tag[data-tag=\"@aldric\"]').title") == "Guerrero humano", "sin descripción al pasar el mouse")
+    check(await t.ev("() => document.querySelector('.TagItem[data-tag=\"@aldric\"] .TagItem-note').textContent") == "Guerrero humano", "sin descripción en el panel")
+    # un tipo nuevo cambia el texto
+    await t.ev("() => { const a = window.treedots; a.setSetting('tagTypes', [{sym:'@',name:'Personas',color:'#3b7dd8'},{sym:'+',name:'Hechizos',color:'#ff0000'}]); a.applyTagTypes(); a.outline.renderAll(); }")
+    await t.wait(150)
+    await t.ev("() => { window.treedots.outline.store.get('n1').content = 'lanza +Bola_de_fuego y #nada'; window.treedots.outline.renderAll(); }")
+    await t.wait(100)
+    tags = await t.ev("() => [...document.querySelectorAll('.Node[data-id=\"n1\"] .node-tag')].map(e => e.dataset.tag)")
+    check(tags == ["+bola_de_fuego"], f"tipo nuevo: {tags}")
+
+
+@test
+async def zoom_de_ventana_en_barra_de_estado(t):
+    await t.open(simple_doc("uno"))
+    vis = "() => !document.querySelector('.st-zoom').classList.contains('u-hidden')"
+    check(not await t.ev(vis), "se ve el zoom en 100%")
+    await t.ev("() => window.treedots.zoomUi(1)")
+    await t.wait(100)
+    check(await t.ev(vis) and await t.ev("() => document.querySelector('.st-zoom').textContent") == "Zoom 110%", "no muestra el zoom")
+    await t.p.click(".st-zoom")
+    await t.wait(100)
+    check(not await t.ev(vis), "clic no volvió a 100%")
+
+
+@test
 async def borrar_ultimo_documento_limpia_tags(t):
     await t.open(simple_doc("algo #ideas @persona"))
     await t.ev("() => window.treedots.togglePane('tags')")
@@ -511,8 +554,8 @@ async def pagina_de_tag(t):
     await t.open(data)
     await t.ev("() => window.treedots.togglePane('tags')")
     await t.wait(200)
-    groups = await t.ev("() => [...document.querySelectorAll('.TagGroup')].map(e => e.textContent)")
-    check(groups == ["Personas", "Temas y lugares"], f"grupos: {groups}")
+    groups = await t.ev("() => [...document.querySelectorAll('.TagGroup-name')].map(e => e.textContent)")
+    check(groups == ["Personas", "Temas"], f"grupos: {groups}")
     await t.p.click('.TagItem[data-tag="@gandalf"]')
     await t.p.wait_for_selector(".TagPage", timeout=3000)
     check(await t.ev("() => getComputedStyle(document.querySelector('.Document')).display") == "none", "el documento sigue visible")
@@ -1863,7 +1906,7 @@ async def plantillas(t):
     await t.exit()
     await t.key("Control+,")
     await t.wait(300)
-    await t.p.get_by_role("button", name="Quitar").first.click()
+    await t.p.get_by_role("button", name="Quitar", exact=True).first.click()
     await t.wait(200)
     check(await t.ev("() => (treedots.settings.templates || []).length") == 0, "no se pudo quitar la plantilla desde Configuración")
 
