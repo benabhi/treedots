@@ -245,34 +245,68 @@ class RelPanel {
       for (const t of r.to) link(r.from, t, r.label);
     }
     const center = this.tag;
-    const lvl1 = [...(nb.get(center) || [])].sort().slice(0, 24);
+    const lvl1 = [...(nb.get(center) || [])].sort();
     if (!lvl1.length) {
       g.append(h('div', { class: 'Page-empty', html: tr('{0} todavía no tiene relaciones. Escribí, en cualquier ítem, algo como <code>[{0} hijo de @alguien]</code> o <code>[{0} vive en &amp;lugar]</code>.', center.replace(/[<&]/g, '')) }));
       return;
     }
-    const pos = new Map([[center, { x: W / 2, y: H / 2, lvl: 0 }]]);
-    // elipse que aprovecha el panel (suele ser más alto que ancho)
-    // margen: arriba y abajo, el nombre; a los costados, el nombre va al lado del nodo
-    const m = 60, mxg = Math.min(130, W * 0.2);
+    // Sin límites: el dibujo crece con la cantidad de relaciones y el panel lo muestra con zoom y arrastre.
+    // El centro del dibujo es (0, 0).
+    const pos = new Map([[center, { x: 0, y: 0, lvl: 0 }]]);
     const two = this.level === 2;
-    const k1 = two ? 0.66 : 1;
     // con nivel 2 los círculos son más chicos, así las líneas (y sus etiquetas) tienen lugar
     const nodeR = (p) => two ? (p.lvl === 0 ? 24 : p.lvl === 1 ? 18 : 14) : (p.lvl === 0 ? 28 : p.lvl === 1 ? 22 : 17);
-    const R1x = (W / 2 - mxg) * k1, R1y = (H / 2 - m) * k1;
-    lvl1.forEach((t, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / lvl1.length; pos.set(t, { x: W / 2 + R1x * Math.cos(a), y: H / 2 + R1y * Math.sin(a), lvl: 1, a }); });
-    if (this.level === 2) {
-      const R2x = W / 2 - mxg, R2y = H / 2 - m;
+    // los de nivel 2 de cada vecino (cada uno aparece una sola vez, junto al primero que lo nombra)
+    const outerOf = new Map();
+    if (two) {
+      const taken = new Set([center, ...lvl1]);
       for (const t of lvl1) {
-        const outer = [...(nb.get(t) || [])].filter(x => !pos.has(x)).sort().slice(0, 6);
-        const base = pos.get(t).a, spread = Math.min(0.9, (2 * Math.PI / lvl1.length) * 0.8);
-        outer.forEach((x, j) => {
-          if (pos.has(x)) return;
-          const a = base + (outer.length === 1 ? 0 : (j / (outer.length - 1) - 0.5) * spread);
-          pos.set(x, { x: W / 2 + R2x * Math.cos(a), y: H / 2 + R2y * Math.sin(a), lvl: 2, a });
-        });
+        const o = [...(nb.get(t) || [])].filter(x => !taken.has(x)).sort();
+        o.forEach(x => taken.add(x));
+        outerOf.set(t, o);
       }
     }
-    const s = svg('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, class: 'RelGraph-svg' });
+    // cada vecino recibe un sector proporcional a cuántos tiene afuera
+    const MINW = 2;
+    const weight = (t) => Math.max(MINW, (outerOf.get(t) || []).length);
+    const totalW = lvl1.reduce((n, t) => n + weight(t), 0);
+    const totalOuter = lvl1.reduce((n, t) => n + (outerOf.get(t) || []).length, 0);
+    // radios: lo que pide el panel, o más si no entran (unos 95 px por vecino y 70 por nodo de afuera)
+    const m = 60, mxg = Math.min(130, W * 0.2);
+    const baseX = W / 2 - mxg, baseY = H / 2 - m;
+    // vecinos: unos 95 px cada uno (con nivel 2, el más angosto de los sectores también tiene que alcanzar)
+    let need1 = lvl1.length * 95 / (2 * Math.PI);
+    const need2 = totalOuter * 90 / (2 * Math.PI * 0.85);
+    if (two && totalOuter) need1 = Math.max(need1, 70 * totalW / (2 * Math.PI * MINW));
+    let R1x, R1y, R2x = 0, R2y = 0;
+    if (two && totalOuter) {
+      R2x = Math.max(baseX, need2, need1 + 150); R2y = Math.max(baseY, need2, need1 + 150);
+      R1x = Math.max(R2x * 0.62, need1); R1y = Math.max(R2y * 0.62, need1);
+    } else {
+      R1x = Math.max(two ? baseX * 0.66 : baseX, need1); R1y = Math.max(two ? baseY * 0.66 : baseY, need1);
+    }
+    let acc = 0;
+    for (const t of lvl1) {
+      const w = weight(t);
+      const a0 = -Math.PI / 2 + acc / totalW * 2 * Math.PI, span = w / totalW * 2 * Math.PI;
+      acc += w;
+      const a = a0 + span / 2;
+      pos.set(t, { x: R1x * Math.cos(a), y: R1y * Math.sin(a), lvl: 1, a });
+      const outer = outerOf.get(t) || [];
+      const spread = span * 0.85;
+      outer.forEach((x, j) => {
+        const b = a + (outer.length === 1 ? 0 : (j / (outer.length - 1) - 0.5) * spread);
+        pos.set(x, { x: R2x * Math.cos(b), y: R2y * Math.sin(b), lvl: 2, a: b });
+      });
+    }
+    // tamaño del dibujo (con lugar para los nombres)
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of pos.values()) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
+    this.world = { minX: minX - 140, minY: minY - 60, maxX: maxX + 140, maxY: maxY + 60 };
+    const s = svg('svg', { width: W, height: H, class: 'RelGraph-svg' });
+    this.svgEl = s;
+    const world = svg('g', { class: 'RelWorld' });
+    this.worldEl = world;
     const eg = svg('g', { class: 'RelEdges' }), lg = svg('g', { class: 'RelLabels' }), ng = svg('g', { class: 'RelNodes' });
     const defs = svg('defs');
     const mk = svg('marker', { id: 'relArrow', viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' });
@@ -303,7 +337,7 @@ class RelPanel {
       const x1 = pin.x + ux * radius(pin), y1 = pin.y + uy * radius(pin);
       const x2 = pout.x - ux * radius(pout), y2 = pout.y - uy * radius(pout);
       // una cuerda que pasa cerca del centro se curva, así no tapa el nodo del medio
-      const cx0 = W / 2, cy0 = H / 2, clear = Math.max(72, Math.min(R1x, R1y) * 0.55);
+      const cx0 = 0, cy0 = 0, clear = Math.max(72, Math.min(R1x, R1y) * 0.55);
       let mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
       let d = null;
       if (pin.lvl > 0 && Math.hypot(mx - cx0, my - cy0) < clear) {
@@ -339,7 +373,7 @@ class RelPanel {
       // el nombre va del lado de afuera del nodo, donde no llegan las líneas que vienen del centro
       let lx = 0, ly = r + 14, anchor = 'middle';
       if (p.lvl > 0) {
-        const vx = p.x - W / 2, vy = p.y - H / 2, vl = Math.hypot(vx, vy) || 1;
+        const vx = p.x, vy = p.y, vl = Math.hypot(vx, vy) || 1;
         const ux2 = vx / vl, uy2 = vy / vl;
         // con nodos más afuera (nivel 2), al costado: arriba o abajo lo cruzan sus líneas
         const side = p.lvl === 1 && this.level === 2 && [...(nb.get(t) || [])].some(x => pos.get(x) && pos.get(x).lvl === 2);
@@ -353,12 +387,17 @@ class RelPanel {
       node.append(sym, label);
       const titleEl = svg('title'); titleEl.textContent = t; node.append(titleEl);
       const go = () => { if (t === this.tag) { this.app.openTagPage(t); return; } this.show(t); this.app.openTagPage(t); };
-      node.addEventListener('click', go);
+      node.addEventListener('click', () => { if (!this.dragged) go(); });
       node.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
       ng.append(node);
     }
-    s.append(eg, lg, ng);
-    g.append(s);
+    world.append(eg, lg, ng);
+    s.append(world);
+    g.append(s, this.zoomBar());
+    // el mismo tag y nivel (por ejemplo, al guardar): se queda donde estaba; si no, todo a la vista
+    const key = this.tag + '|' + this.level + '|' + this.only;
+    if (this.viewKey !== key || !this.view) { this.viewKey = key; this.fit(W, H); } else this.applyView();
+    this.bindPan(s);
     // cada etiqueta entra en su línea: se recorta midiendo el texto real
     for (const f of fits) {
       let txt = f.t.textContent;
@@ -366,6 +405,86 @@ class RelPanel {
       while (txt.length > 4 && f.t.getComputedTextLength() > f.w) { txt = txt.slice(0, -2); f.t.textContent = txt + '…'; }
       const tl = svg('title'); tl.textContent = f.label; f.t.append(tl);
     }
+  }
+
+  // ---------------- Zoom y arrastre ----------------
+
+  /** Botones de abajo a la derecha: alejar, acercar, ajustar y ampliar el panel. */
+  zoomBar() {
+    const btn = (text, title, fn, cls = '') => h('button', { class: 'RelZoom-btn' + cls, text, title, 'aria-label': title, onclick: (e) => { e.stopPropagation(); fn(); } });
+    const r = () => this.graph.getBoundingClientRect();
+    return h('div', { class: 'RelZoom' },
+      btn('−', tr('Alejar (rueda del mouse)'), () => this.zoomAt(1 / 1.25, r().width / 2, r().height / 2)),
+      btn('+', tr('Acercar (rueda del mouse)'), () => this.zoomAt(1.25, r().width / 2, r().height / 2)),
+      btn(tr('Ajustar'), tr('Ver todo el grafo'), () => this.fit(r().width, r().height), ' is-text'),
+      btn(this.wide ? '⤡' : '⤢', this.wide ? tr('Volver al ancho de antes') : tr('Ampliar el panel'), () => this.toggleWide()));
+  }
+
+  /** Todo el dibujo a la vista (sin agrandar más de 1:1). */
+  fit(W, H) {
+    const w = this.world;
+    if (!w) return;
+    const k = Math.min(1, W / (w.maxX - w.minX), H / (w.maxY - w.minY));
+    const cx = (w.minX + w.maxX) / 2, cy = (w.minY + w.maxY) / 2;
+    this.view = { k, tx: W / 2 - cx * k, ty: H / 2 - cy * k };
+    this.applyView();
+  }
+
+  applyView() {
+    const v = this.view;
+    if (!v || !this.worldEl) return;
+    this.worldEl.setAttribute('transform', `translate(${v.tx.toFixed(1)},${v.ty.toFixed(1)}) scale(${v.k.toFixed(4)})`);
+    this.graph.classList.toggle('is-small', v.k < 0.55);
+  }
+
+  /** Zoom manteniendo fijo el punto (x, y) del panel. */
+  zoomAt(f, x, y) {
+    const v = this.view;
+    if (!v) return;
+    const k = Math.max(0.15, Math.min(3, v.k * f));
+    const r = k / v.k;
+    this.view = { k, tx: x - (x - v.tx) * r, ty: y - (y - v.ty) * r };
+    this.applyView();
+  }
+
+  /** Arrastrar el fondo mueve el dibujo; la rueda acerca o aleja. */
+  bindPan(el) {
+    el.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      this.zoomAt(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)), e.clientX - r.left, e.clientY - r.top);
+    }, { passive: false });
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !this.view) return;
+      const x0 = e.clientX, y0 = e.clientY, v0 = { ...this.view };
+      this.dragged = false;
+      const move = (ev) => {
+        const dx = ev.clientX - x0, dy = ev.clientY - y0;
+        if (!this.dragged && Math.hypot(dx, dy) < 4) return;
+        if (!this.dragged) { this.dragged = true; this.graph.classList.add('is-panning'); }
+        this.view = { k: v0.k, tx: v0.tx + dx, ty: v0.ty + dy };
+        this.applyView();
+      };
+      const up = () => {
+        document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up);
+        this.graph.classList.remove('is-panning');
+        // el clic que termina un arrastre no abre el nodo
+        setTimeout(() => { this.dragged = false; }, 0);
+      };
+      document.addEventListener('pointermove', move); document.addEventListener('pointerup', up);
+    });
+  }
+
+  /** "Ampliar": el panel ocupa casi toda la ventana (otra vez: vuelve al ancho de antes). */
+  toggleWide() {
+    if (this.wide) { this.el.style.width = this.wide; this.wide = null; }
+    else {
+      this.wide = this.el.style.width;
+      // deja a la vista un poco del documento, como cualquier panel
+      const left = document.getElementById('main').getBoundingClientRect().left;
+      this.el.style.width = Math.max(320, Math.min(window.innerWidth - 360, window.innerWidth - left - 160)) + 'px';
+    }
+    this.viewKey = null; // al cambiar el tamaño, volver a ajustar
   }
 
   close() {

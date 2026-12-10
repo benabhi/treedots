@@ -1383,6 +1383,13 @@ body.theme-dark .DbRow.is-current { background: #1f3349; }
 .RelPanel-level, .RelPanel-label { max-width: 160px;  font: inherit; font-size: 13px; padding: 1px 4px; border: 1px solid var(--popup-border); border-radius: 3px; background: var(--bg); color: var(--text); }
 .RelGraph { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--bg-2, var(--bg)); }
 .RelGraph .Page-empty { padding: 20px; }
+.RelGraph-svg { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.RelGraph.is-panning .RelGraph-svg { cursor: grabbing; }
+.RelGraph .RelNode { cursor: pointer; }
+.RelZoom { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 4px; }
+.RelZoom-btn { min-width: 28px; height: 28px; padding: 0 6px; font: inherit; font-size: 16px; line-height: 1; border: 1px solid var(--popup-border); border-radius: 4px; background: var(--bg); color: var(--text); cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.RelZoom-btn.is-text { font-size: 13px; }
+.RelZoom-btn:hover { background: var(--hover, #f0f0f0); }
 .RelGraph-svg { display: block; font-family: var(--font); }
 .RelEdge { stroke: #c8c8c8; stroke-width: 1.5; }
 .RelArrow { fill: #a8a8a8; }
