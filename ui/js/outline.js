@@ -593,6 +593,9 @@ export class Outline {
     if (this.app.settings.paneOpen && this.app.settings.pane === 'index') this.app.renderIndexSoon();
     el.focus({ preventScroll: true });
     this.placeCaret(caret, caretEnd);
+    // WebView2 solo revisa la ortografía de lo que se escribe: al volver a un ítem, apagar y prender
+    // el corrector hace que revise todo el texto y vuelva a subrayar los errores
+    if (el.spellcheck) { el.spellcheck = false; requestAnimationFrame(() => { if (this.editing && this.editing.el === el) el.spellcheck = true; }); }
     this.scrollIntoView(el);
     this.app.updateStatsSoon();
     this.scheduleThread();

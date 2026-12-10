@@ -11,6 +11,7 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 
 ### Corregido
 - La página del tag no mostraba en "Otros nombres" los alias escritos en el texto (`@Eru=Ilúvatar`). Ahora aparecen; se quitan borrándolos del ítem.
+- Corrector ortográfico: al volver a un ítem, los errores marcados antes no se volvían a subrayar.
 
 ## [1.4.0] - 2026-12-10
 
