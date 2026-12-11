@@ -4,7 +4,7 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
-## [Sin publicar]
+## [1.7.1] - 2026-12-11
 
 ### Cambiado
 - Los spoilers se tapan con el clásico recuadro (oscuro en tema claro, claro en tema oscuro) en lugar de verse borrosos, también en el HTML exportado.
