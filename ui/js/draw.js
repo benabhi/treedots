@@ -178,7 +178,13 @@ const drawingMethods = {
     this.toolBtns = TOOLS.map(([k, icon, title]) => h('button', { class: 'MapTools-btn', 'data-tool': k, title, html: icons[icon], onclick: () => this.setTool(k) }));
     this.drawColorBtns = DRAW_COLORS.map(([c, label]) => h('button', { class: 'MapTools-color', title: label, 'data-color': c, style: { background: c }, onclick: () => { this.setView({ drawColor: c }); this.restyleSelected({ color: c }); } }));
     this.widthBtns = [1, 2, 3].map(w => h('button', { class: 'MapTools-width', title: [tr('Fino'), tr('Medio'), tr('Grueso')][w - 1], 'data-w': w, onclick: () => { this.setView({ drawWidth: w }); this.restyleSelected({ w }); } }, h('span', { style: { height: [0, 2, 4, 7][w] + 'px' } })));
-    this.exportBtn = h('button', { class: 'PdfPanel-btn MapTools-text', html: icons.save + '<span>PNG</span>', title: tr('Guardar como imagen: crea una copia PNG con los dibujos, como hijo del ítem'), onclick: () => this.exportImage().catch(e => toast(tr('No se pudo guardar la imagen: ') + e)) });
+    this.exportBtn = h('button', { class: 'PdfPanel-btn MapTools-text', html: icons.save + '<span>PNG</span>', title: tr('Guardar como imagen PNG, con los dibujos'), onclick: (e) => {
+      const go = (dest) => this.exportImage(dest).catch(err => toast(tr('No se pudo guardar la imagen: ') + err));
+      showMenu([
+        { label: tr('Guardar en la PC…'), icon: 'download', action: () => go('pc') },
+        { label: tr('Agregar al documento (debajo del ítem)'), icon: 'image', action: () => go('doc') },
+      ], e.currentTarget.getBoundingClientRect(), { align: 'right' });
+    } });
     // color y grosor en un solo botón: muestra los actuales y abre un menú con todos
     this.brushDot = h('i', { class: 'MapTools-brushDot' });
     this.brushLine = h('u', { class: 'MapTools-brushLine' });
@@ -571,7 +577,7 @@ const drawingMethods = {
   },
 
   /** Copia PNG de la imagen con los dibujos, como hijo del ítem de la imagen. */
-  async exportImage() {
+  async exportImage(dest = 'doc') {
     // si hay marcadores a la vista, preguntar si van en la copia
     const pins = this.visibleAnns ? this.visibleAnns() : [];
     let withPins = false;
@@ -613,6 +619,12 @@ const drawingMethods = {
     const id = uid();
     const name = (this.name || 'imagen').replace(/\.[a-z0-9]+$/i, '') + '-anotada.png';
     await api.saveBlob(id, new File([blob], name, { type: 'image/png' }));
+    if (dest === 'pc') {
+      // el archivo temporal de la base no lo usa ningún ítem: se borra solo al abrir la base
+      const path = await api.saveFileAs(id, name);
+      if (path) toast(tr('Guardado'));
+      return;
+    }
     const anchor = this.anchorId || await findAnchorLazy(this);
     const s = this.app.store, out2 = this.app.outline;
     if (!anchor || !s || !s.get(anchor)) { toast(tr('No encuentro el ítem de la imagen')); return; }

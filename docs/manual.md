@@ -427,7 +427,7 @@ Herramientas: elegir (`V`), mover (`M`), texto (`T`), lápiz (`P`), flecha (`A`)
 ### Capas y vista
 - **Capas:** agrupan pines y dibujos. Se muestran u ocultan, y se elige en cuál caen los nuevos.
 - **Menú "Ver":** nombres, dibujos, lista y filtro por color.
-- **PNG** (disquete): agrega debajo del ítem una copia de la imagen con todo dibujado.
+- **PNG** (disquete): guarda una copia de la imagen con todo dibujado. Elegís **Guardar en la PC…** (se abre la ventana para elegir carpeta y nombre) o **Agregar al documento**, que la pone como ítem debajo de la imagen y queda guardada en la base. Si hay marcadores a la vista, pregunta si van en la copia.
 - La imagen en el documento ya muestra sus marcadores y dibujos, sin abrir el anotador. En la exportación HTML también.
 
 ---

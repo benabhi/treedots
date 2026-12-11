@@ -2193,6 +2193,8 @@ async def dibujar_en_imagen(t):
     await t.p.mouse.click(X(0.1), Y(0.5)); await t.wait(200)
     await t.exit(); await t.wait(100)
     await t.p.click(".PdfPanel-header button:has-text('PNG')")
+    check(await t.ev("() => [...document.querySelectorAll('.Menu-item')].some(e => e.textContent.includes('Guardar en la PC'))"), "falta Guardar en la PC")
+    await t.p.click(".Menu-item >> text=Agregar al documento")
     await t.p.click("button >> text=Con marcadores")
     await t.p.wait_for_function("() => window.treedots.store.children('n0').length > 1", timeout=10000)
     kids = await t.ev("() => { const s = window.treedots.store; return s.children('n0').map(id => s.get(id).content).filter(c => c.startsWith('![')); }")

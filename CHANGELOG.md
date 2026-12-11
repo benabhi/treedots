@@ -10,6 +10,7 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 - Mapas: un marcador que tiene el enlace de otro marcador muestra una flechita ↗, su ficha trae el botón "Ir a 📍 …" y el doble clic sobre él lleva directo a la otra imagen, centrada en ese marcador.
 
 ### Cambiado
+- Imágenes anotadas: el botón PNG ofrece "Guardar en la PC…" (elegís carpeta y nombre) o "Agregar al documento" (como antes).
 - Imágenes anotadas: la búsqueda de marcadores (lupa o `Ctrl+F`) aparece flotando debajo de la lupa y ya no ensancha ni parte la barra en dos.
 
 ## [1.6.0] - 2026-12-10
