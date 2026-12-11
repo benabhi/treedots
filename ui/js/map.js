@@ -96,7 +96,7 @@ class MapPanel {
     this.buildBar();
     installDrawing(this);
     // una sola fila: herramientas y pincel (draw.js), después buscar, capas y "Ver"
-    this.tools.append(h('span', { class: 'MapTools-right' }, this.search, this.searchBtn, this.layersBtn, this.viewBtn));
+    this.tools.append(h('span', { class: 'MapTools-right' }, h('span', { class: 'MapBar-searchWrap' }, this.searchBtn, this.search), this.layersBtn, this.viewBtn));
     this.el = h('aside', { class: 'PdfPanel MapPanel' },
       h('div', { class: 'PdfPanel-resizer', title: tr('Arrastrá para cambiar el ancho') }),
       h('div', { class: 'PdfPanel-header' },

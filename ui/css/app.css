@@ -1017,7 +1017,10 @@ body.theme-dark .MapView { background: #1e1e1e; }
   border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text);
 }
 .MapBar-search.is-open { display: block; }
-.MapBar-search.is-open + .MapBar-searchBtn { display: none; }
+/* la búsqueda flota debajo de la lupa: no ensancha ni parte la barra */
+.MapBar-searchWrap { position: relative; display: inline-flex; }
+.MapBar-searchWrap .MapBar-search { position: absolute; top: calc(100% + 6px); right: 0; width: 220px; height: 28px; z-index: 30; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.15); }
+.MapBar-searchWrap:has(.MapBar-search.is-open) .MapBar-searchBtn { background: var(--item-hover); }
 .MapBar-view.is-open, .MapTools-brush.is-open { background: var(--item-hover); }
 .MapView-pop { padding: 2px 0 6px; min-width: 220px; font-size: 13.5px; }
 .MapView-check { display: flex; align-items: center; gap: 8px; padding: 4px 14px 4px 10px; cursor: pointer; }
