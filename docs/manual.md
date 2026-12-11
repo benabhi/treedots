@@ -387,8 +387,35 @@ Menú del bullet de un ítem con imagen → **"Anotar imagen"**. La imagen se ab
 - **Doble clic** sobre la imagen pone un marcador. Cada marcador es un **ítem hijo** de la imagen.
 - Su color es el color del ítem (clic derecho sobre el pin para elegirlo). Se arrastra para moverlo.
 - **Clic en un marcador** abre su ficha: texto, hijos, enlaces, "Ir al ítem", "Copiar enlace al marcador", color, nombre y capa.
-- **Unir mapas (marcador que lleva a otro marcador):** en la imagen de destino, clic en el marcador → "Copiar enlace al marcador". Pegalo en el texto o la nota (`Shift+Enter`) del marcador de origen; no borres su propio enlace `[📍 …]`. Desde ahí el marcador muestra una flechita **↗**, su ficha trae arriba el botón **Ir a 📍 …** y un **doble clic** sobre él te lleva directo a la otra imagen, centrada en ese marcador. Ejemplo: el pin de Minas Tirith en el mapa de Gondor lleva al pin de la Ciudadela en el plano de la ciudad.
+- **Unir mapas:** un marcador puede llevar a un marcador de otra imagen. Ver abajo.
 - `Ctrl+F` con la imagen enfocada busca marcadores (también en sus notas).
+
+### Un marcador que lleva a otro marcador (unir mapas)
+
+Sirve para pasar de un mapa general a uno detallado: el pin de Minas Tirith en el mapa de Gondor lleva al pin de la Ciudadela en el plano de la ciudad.
+
+**Paso a paso**
+1. **Copiá el destino.** Abrí la imagen de destino (menú del ítem de la imagen → "Anotar imagen"), hacé clic en el marcador al que querés llegar (Ciudadela) y en su ficha tocá **"Copiar enlace al marcador"**. Se copia algo así: `[📍 Ciudadela](treedots://map/…?ann=…)`.
+2. **Buscá el origen.** En el documento, el marcador de origen (Minas Tirith) es un ítem hijo de la imagen de Gondor. Su texto ya tiene su propio enlace: `[📍 Minas Tirith](treedots://map/…)`.
+3. **Pegalo en la nota.** Hacé clic al final de ese ítem, apretá `Shift+Enter` para escribir en la nota y pegá con `Ctrl+V`. Podés agregar texto: `plano de la ciudad: [📍 Ciudadela](…)`.
+
+```
+• [📍 Minas Tirith](treedots://map/…?ann=…)        ← su propio enlace: no lo borres
+    plano de la ciudad: [📍 Ciudadela](treedots://map/…?ann=…)   ← nota con el destino
+```
+
+**Qué cambia en el mapa**
+- El marcador de origen dice **"Minas Tirith ↗"**: la flechita indica que lleva a otro lugar.
+- Clic en el marcador: la ficha trae arriba el botón **"Ir a 📍 Ciudadela ↗"**.
+- **Doble clic** en el marcador: va directo, sin abrir la ficha.
+- Se abre la otra imagen centrada en ese marcador.
+
+**Detalles**
+- El enlace puede ir en la nota, en el mismo texto (después de su propio enlace) o en un ítem hijo del marcador. Si hay varios, `↗` usa el primero; los demás se ven en la ficha y se siguen con un clic.
+- **No borres** el enlace `[📍 …]` propio del marcador: es el que lo une a su imagen y le da el nombre al pin.
+- Para ir y volver, hacé lo mismo al revés: pegá en la Ciudadela el enlace de Minas Tirith.
+- El enlace también funciona en cualquier otro ítem del documento: un clic abre esa imagen en ese marcador.
+- Si renombrás el marcador de destino, el enlace sigue funcionando (apunta al marcador, no al nombre); el texto del enlace pegado queda con el nombre viejo hasta que lo cambies.
 
 ### Dibujos y textos
 Herramientas: elegir (`V`), mover (`M`), texto (`T`), lápiz (`P`), flecha (`A`), línea (`L`), rectángulo (`R`) y elipse (`E`).
