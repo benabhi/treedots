@@ -3,6 +3,7 @@
 import { h, toast } from './ui.js';
 import { t as tr } from './i18n.js';
 import { copyMirror, pasteMirror, currentItem } from './mirror.js';
+import { makeGroup, ungroup } from './protect.js';
 
 /** Acciones con atajo cambiable. run(app) devuelve false si no aplica (el evento sigue su curso). */
 export const ACTIONS = [
@@ -23,6 +24,8 @@ export const ACTIONS = [
   { id: 'settings', label: tr('Configuración'), def: 'Ctrl+,', run: (a) => a.openSettings() },
   { id: 'databases', label: tr('Bases de datos'), def: 'Ctrl+Alt+O', run: (a) => a.openDatabases() },
   { id: 'mirrorCopy', label: tr('Copiar ítem como espejo'), def: 'Ctrl+Alt+C', run: (a) => copyMirror(a, currentItem(a)) },
+  { id: 'group', label: tr('Agrupar los ítems seleccionados'), def: 'Ctrl+G', run: (a) => { if (!a.store) return false; const o = a.outline; makeGroup(o, o.selection.length ? o.selection.slice() : (o.editing ? [o.editing.id] : [])); } },
+  { id: 'ungroup', label: tr('Desagrupar'), def: 'Ctrl+Shift+G', run: (a) => { const id = currentItem(a); if (!id) return false; ungroup(a.outline, id); } },
   { id: 'mirrorPaste', label: tr('Pegar espejo aquí'), def: 'Ctrl+Alt+V', run: (a) => (currentItem(a) || a.store ? pasteMirror(a, currentItem(a)) : false) },
 ];
 

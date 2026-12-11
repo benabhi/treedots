@@ -18,6 +18,7 @@ import { installA11y } from './a11y.js';
 import { openMapLink } from './map.js';
 import { openEpubLink } from './epub.js';
 import { Scratch } from './scratch.js';
+import { ex, groupMembers, groupName, docGate, resealDoc, sealOpenItems, showDocBanner, docMenuItems } from './protect.js';
 import { ensureUnlocked, securityRows } from './security.js';
 import { parseQuery, hasFilters, baseQuery, matches, FILTER_HELP, FILTER_HELP_EN } from './search.js';
 import { h, showMenu, isMenuOpen, modal, confirmDialog, promptDialog, toast, tooltip, lightbox } from './ui.js';
@@ -395,6 +396,7 @@ class App {
           h('span', { class: 'DocumentItem-arrow' + (d.collapsed ? ' is-collapsed' : ''), html: isFolder ? icons.arrowDown : '' }),
           h('span', { class: 'DocumentItem-icon', html: isFolder ? (d.collapsed ? icons.folder : icons.folderOpen) : icons.doc }),
           h('span', { class: 'DocumentItem-title', text: d.title || tr('Sin título') }),
+          (ex(d).lock || ex(d).sec || ex(d).open) ? h('span', { class: 'DocumentItem-lock' + (ex(d).open ? ' is-open' : ''), html: ex(d).sec || ex(d).lock ? icons.lock : icons.unlock, title: ex(d).sec ? tr('Protegido con contraseña') : ex(d).open ? tr('Abierto con su contraseña') : tr('Solo lectura') }) : null,
           h('span', { class: 'DocumentItem-menuTrigger', html: icons.more }));
         row.addEventListener('click', (e) => {
           if (e.target.closest('.DocumentItem-menuTrigger')) { this.docMenu(d, e.target.closest('.DocumentItem-menuTrigger').getBoundingClientRect()); return; }
@@ -501,7 +503,10 @@ class App {
       !isFolder ? { label: tr('Duplicar'), icon: 'copy', action: () => this.duplicateDoc(d) } : null,
       !isFolder ? { label: tr('Exportar…'), icon: 'export', action: () => this.exportDialog(d, d.id) } : null,
       !isFolder ? { label: tr('Exportar a HTML'), icon: 'export', action: () => exportHtml(this, d.id) } : null,
+      !isFolder ? { label: tr('Exportar a HTML con contraseña…'), icon: 'key', action: () => exportHtml(this, d.id, { password: true }) } : null,
       !isFolder ? { label: tr('Imprimir o guardar como PDF'), icon: 'export', action: () => printPdf(this, d.id) } : null,
+      !isFolder ? '-' : null,
+      ...(!isFolder ? docMenuItems(this, d) : []),
       '-',
       { label: tr('Eliminar'), icon: 'trash', action: () => this.deleteDoc(d) },
     ], rect);
@@ -601,7 +606,7 @@ class App {
           return;
         }
         if (e.ctrlKey || e.metaKey) this.peekDoc(b.doc, b.node);
-        else this.goTo(b.doc, b.node, { zoom: true });
+        else this.goTo(b.doc, b.node, b.group ? { group: true } : { zoom: true });
       });
       c.append(row);
     });
@@ -639,13 +644,13 @@ class App {
     });
   }
 
-  addBookmark(docId, nodeId) {
+  addBookmark(docId, nodeId, { group = false } = {}) {
     const store = this.stores.get(docId);
     const n = store && store.get(nodeId);
-    const title = n ? (plain(n.content).trim() || tr('Ítem')) : tr('Ítem');
+    const title = group && store ? (groupName(store, nodeId) || tr('Grupo')) : n ? (plain(n.content).trim() || tr('Ítem')) : tr('Ítem');
     const bms = this.settings.bookmarks || [];
     if (bms.some(b => b.node === nodeId)) { toast(tr('Ya está en marcadores')); return; }
-    bms.push({ doc: docId, node: nodeId, title: title.slice(0, 80) });
+    bms.push({ doc: docId, node: nodeId, title: title.slice(0, 80), ...(group ? { group: true } : {}) });
     this.setSetting('bookmarks', bms);
     toast(tr('Agregado a marcadores'));
     this.bookmarksChanged(nodeId);
@@ -1026,7 +1031,20 @@ class App {
     if (!d || d.kind !== 'doc') return;
     if (this.pdfPanel && this.pdfPanel.wide) this.pdfPanel.toggleWide(); // el grafo ampliado tapaba el documento
     closePage(this, false);
+    // al salir de un documento: lo abierto con contraseña se vuelve a cifrar
+    if (this.store && this.store.id !== id) {
+      await sealOpenItems(this, this.store).catch(console.error);
+      await this.store.flush();
+      await resealDoc(this, this.store.doc).catch(console.error);
+      if (!this.stores.has(this.store.id)) this.store = null;
+    }
     if (this.store) await this.store.flush();
+    if (ex(d).sec) {
+      this.store = null;
+      this.outline.store = null;
+      showDocBanner(this);
+      if (!(await docGate(this, d))) return;
+    }
     let store = this.stores.get(id);
     if (!store) {
       const nodes = await api.loadDoc(id);
@@ -1050,6 +1068,7 @@ class App {
     if (this.settings.pane === 'index') this.renderIndex();
     this.updateTitle();
     this.scratch.setDoc(id);
+    showDocBanner(this);
   }
 
   docElVisible(v) {
@@ -1075,7 +1094,7 @@ class App {
     this.setSetting('zooms', z);
   }
 
-  async goTo(docId, nodeId, { zoom = false } = {}) {
+  async goTo(docId, nodeId, { zoom = false, group = false } = {}) {
     closePage(this, false);
     if (!this.store || this.store.id !== docId) await this.openDoc(docId, { zoom: null });
     const s = this.store;
@@ -1089,7 +1108,8 @@ class App {
     for (const a of anc) if (s.get(a).collapsed) { s.update(a, { collapsed: false }); changed = true; }
     if (this.outline.filter) this.outline.closeSearch();
     if (changed || true) this.outline.renderAll();
-    this.outline.edit(nodeId, 'content', 'end');
+    if (group) { const m = groupMembers(s, nodeId); this.outline.setSelection(m[0], m[m.length - 1]); }
+    else this.outline.edit(nodeId, 'content', 'end');
     const el = this.outline.selfOf(nodeId);
     if (el) { el.scrollIntoView({ block: 'center' }); el.animate([{ background: 'var(--select)' }, { background: 'transparent' }], { duration: 1200 }); }
   }
@@ -1103,7 +1123,8 @@ class App {
     if (m) {
       const nodeId = m[1];
       let docId = m[2] || (this.store && this.store.id);
-      this.goTo(docId, nodeId, { zoom: true });
+      const group = /[?&]group=1/.test(href);
+      this.goTo(docId, nodeId, group ? { group } : { zoom: true });
       return;
     }
     const dm = /^treedots:\/\/doc\/([^?#\s]+)/.exec(href);
@@ -1911,6 +1932,7 @@ class App {
       row(tr('Ir al primer ítem'), 'Ctrl+Home'), row(tr('Ir al último ítem'), 'Ctrl+End'),
       sec(tr('Espejos')),
       row(tr('Copiar ítem como espejo'), 'Ctrl+Alt+C'), row(tr('Pegar espejo aquí'), 'Ctrl+Alt+V'),
+      row(tr('Agrupar los ítems seleccionados'), 'Ctrl+G'), row(tr('Desagrupar'), 'Ctrl+Shift+G'),
       row(tr('Otros lugares / desvincular'), tr('menú del ítem'), false),
       sec(tr('Teclado y lector de pantalla')),
       row(tr('Pasar entre barra, panel y documento'), 'F6 / Shift+F6'), row(tr('Menú del ítem'), 'Shift+F10'),

@@ -26,6 +26,7 @@ const TOKEN_PARTS = [
   /!!\(([^()\n]{0,40}[0-9A-Za-zÀ-ÿ][^()\n]{0,40})\)/.source,           // 20 fecha de la cronología !!(T.E. 3018), !!(Primera Edad)
   /(?<![\\$\w])\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\d$])/.source,   // 21 fórmula en línea $x^2$ (no "$100 y $200")
   '@@REL@@', // 22 relación [%Airu creados por @Eru]
+  /\|\|(?=\S)([^\n]*?\S)\|\|/.source,                      // 23 spoiler ||texto||
 ];
 
 // ---------------- Tipos de tag (símbolo → tipo) ----------------
@@ -313,6 +314,8 @@ function renderInline(text, ctx = {}, depth = 0) {
     } else if (m[22] !== undefined) {
       const rel = parseRelationText(m[22]);
       html = rel ? relHtml(rel, m[22], ctx, depth) : esc('[') + renderInline(m[22], ctx, depth + 1) + esc(']');
+    } else if (m[23] !== undefined) {
+      html = `<span class="node-spoiler" title="${esc(tr('Spoiler: clic para ver'))}">${render(m[23], ctx, depth + 1)}</span>`;
     }
     if (html === null) continue;
     out += esc(text.slice(last, start)) + html;
@@ -438,6 +441,6 @@ export function plain(text) {
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/!!\(([^()\n]*[0-9A-Za-zÀ-ÿ][^()\n]*)\)/g, '$1')
-    .replace(/\*\*|__|~~|==|`/g, '')
+    .replace(/\*\*|__|~~|==|\|\||`/g, '')
     .replace(/!\((\d{4}-\d{2}-\d{2}[^)]*)\)/g, (_, d) => { const p = parseDateToken(d); return p ? formatDate(p) : d; });
 }

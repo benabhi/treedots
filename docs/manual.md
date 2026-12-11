@@ -29,6 +29,7 @@ Este manual explica todo lo que hace treedots, con los detalles que no entran en
 21. [Teclado y accesibilidad](#21-teclado-y-accesibilidad)
 22. [Preguntas frecuentes y casos raros](#22-preguntas-frecuentes-y-casos-raros)
 23. [Hoja de referencia rápida](#23-hoja-de-referencia-rápida)
+24. [Grupos, bloqueo, spoilers y contraseñas](#24-grupos-bloqueo-spoilers-y-contraseñas)
 
 ---
 
@@ -107,27 +108,17 @@ Las plantillas se ven y se borran en Configuración → Plantillas. Cada base de
 
 ## 3. El menú del bullet
 
-Clic derecho sobre el bullet (o clic en el bullet con el menú, o `Shift+F10` con el teclado). Tiene:
+Clic en el ícono ☰ a la izquierda del bullet (al pasar el mouse) o `Shift+F10` con el teclado. Arriba están los colores y los títulos H1–H3, después lo más usado y al final seis submenús con todo lo demás:
 
-- **Expandir / Colapsar**, "Colapsar todo", "Expandir hasta nivel…", "Colapsar hermanos".
-- **Zoom**: entrar en el ítem (también `Ctrl+]`, y `Ctrl+[` para salir).
-- **Agregar o editar nota**.
-- **Insertar archivo…** e **Insertar video o audio desde enlace…**.
-- **Anotar imagen** (si el ítem tiene una imagen): ver [Imágenes anotadas](#12-imágenes-anotadas-y-mapas).
-- **Agregar a marcadores**: el bullet pasa a ser una estrella y el ítem aparece en el panel de marcadores.
-- **Fecha en la cronología…**: ver [Fechas y cronología](#10-fechas-y-cronología).
-- **Pasar a documento nuevo**: el ítem y sus hijos pasan a un documento propio, y en su lugar queda un enlace.
-- **Historial…**: versiones anteriores del ítem.
-- **Guardar como plantilla / Quitar de plantillas**.
-- **Ordenar** los hijos: por fecha (`!`) o con los completados al final.
-- **Buscar y reemplazar…** dentro de la rama.
-- **Indentar, Desindentar, Mover a…** (`Ctrl+Shift+M`), **Duplicar**.
-- **Copiar como espejo / Pegar espejo aquí**: ver [Espejos](#16-espejos).
-- **Checkbox**: agregar o quitar, agregar a todos los hijos, marcar o desmarcar.
-- **Numerar hijos / Quitar numeración**.
-- **Copiar enlace al ítem** y **Ver referencias** (quién lo enlaza).
-- **Exportar…** solo esa rama.
-- **Eliminar** y **Eliminar ítems completados**.
+- **Arriba:** colores, H1/H2/H3, **Zoom** (`Ctrl+]`), **Agregar o editar nota**, **Expandir / Colapsar**, **Copiar enlace al ítem**, **Agregar a marcadores**, **Anotar imagen** (si el ítem tiene una imagen) y **Eliminar**.
+- **Ver y plegar ▸** "Colapsar todo", "Expandir hasta nivel…", "Colapsar hermanos" y "Mostrar todos los spoilers".
+- **Insertar ▸** archivo, video o audio desde enlace, fecha en la cronología, checkbox (y checkbox a los hijos), marcar como completado y numerar hijos.
+- **Mover y ordenar ▸** Mover a… (`Ctrl+Shift+M`), Indentar, Desindentar, Duplicar, Pasar a documento nuevo y Ordenar ▸ (A → Z, Z → A, por fecha, completados al final).
+- **Espejo ▸** copiar, pegar, otros lugares y desvincular: ver [Espejos](#16-espejos).
+- **Proteger y agrupar ▸** agrupar / desagrupar, bloquear, spoiler y contraseña: ver [Grupos, bloqueo, spoilers y contraseñas](#24-grupos-bloqueo-spoilers-y-contraseñas).
+- **Más ▸** Historial…, Ver referencias, Guardar como plantilla, Buscar y reemplazar…, Eliminar ítems completados y Exportar… (solo esa rama).
+
+Los atajos son los mismos de siempre; los submenús se abren pasando el mouse o con `→` en el teclado (`←` vuelve).
 
 ---
 
@@ -468,8 +459,10 @@ Se combinan entre sí y con palabras:
 | `relaciones`, `rel:hijo` | ítems con relaciones; con `rel:` solo las que dicen eso (vale también el nombre al revés: `rel:padre`) |
 | `crono`, `crono:primera` | ítems con fecha de la cronología `!!(…)`; con valor, solo esa era o año |
 | `citas` | ítems con un enlace a un PDF o EPUB (citas y páginas enlazadas) |
+| `grupos`, `grupo:casa` | ítems agrupados; con `grupo:` solo los grupos cuyo nombre dice eso |
+| `bloqueados`, `spoilers` | ítems bloqueados o marcados como spoiler |
 
-Ojo con las mayúsculas: `pendiente` (minúscula) son las tareas con checkbox sin tildar; `PENDIENTE` (mayúscula) son los ítems que empiezan con esa palabra. Para buscar una frase con espacios en `rel:` o `crono:` usá guion bajo: `rel:hijo_de`.
+Ojo con las mayúsculas: `pendiente` (minúscula) son las tareas con checkbox sin tildar; `PENDIENTE` (mayúscula) son los ítems que empiezan con esa palabra. Para buscar una frase con espacios en `rel:`, `crono:` o `grupo:` usá guion bajo: `rel:hijo_de`, `grupo:casa_de_fëanor`. Las palabras sueltas `grupo`, `cita` o `relación` (en singular) se buscan como texto normal.
 
 Los filtros funcionan en castellano y en inglés (`is:done`, `color:blue`, `date:week`…).
 
@@ -554,7 +547,9 @@ El mismo ítem en varios lugares, incluso en documentos distintos.
 - **Importar:** OPML, Markdown y texto (sirve para traer exportaciones de Dynalist).
 - **Copia completa en JSON** y su restauración, desde el ícono de datos.
 - **Base en Dropbox o Drive:** si la abrís en dos PCs a la vez, treedots avisa (al lado de la base queda un archivo `.abierta` mientras se usa).
-- **Cifrado** (Configuración → Seguridad): toda la base con contraseña. **Si olvidás la contraseña, no hay forma de recuperar los datos.** Las exportaciones no se cifran.
+- **Cifrado** (Configuración → Seguridad): toda la base con contraseña. **Si olvidás la contraseña, no hay forma de recuperar los datos.** Las exportaciones comunes no se cifran.
+- **HTML con contraseña:** en el menú del documento, "Exportar a HTML con contraseña…". Elegís una contraseña nueva (no la tuya) y el archivo queda cifrado: al abrirlo en cualquier navegador pide esa contraseña. Sirve para pasarle un documento a alguien sin darle tu contraseña.
+- **Lo protegido no sale en las exportaciones:** un ítem con contraseña aparece como "Protegido con contraseña", aunque lo tengas abierto en ese momento. Los grupos (con su corchete), los spoilers (borrosos hasta hacer clic) y los candados sí se ven en el HTML.
 - **Empezar de cero:** ícono de datos → "Borrar todos los datos…". Pide escribir una palabra y antes guarda una copia completa.
 
 ---
@@ -648,6 +643,7 @@ Cerrá la barra de búsqueda de arriba o tocá `Esc`.
 | `$…$`, `$$…$$` | fórmulas |
 | `TODO `, `IDEA `, `PENDIENTE ` al principio | va a "Para hacer" |
 | `[] ` al principio | checkbox (tarea) |
+| `\|\|texto\|\|` | spoiler (borroso hasta hacer clic) |
 
 ### Atajos más usados
 | Acción | Atajo |
@@ -665,8 +661,63 @@ Cerrá la barra de búsqueda de arriba o tocá `Esc`.
 | Bases de datos | `Ctrl+Alt+O` |
 | Captura rápida (global) | `Ctrl+Alt+Espacio` |
 | Espejo: copiar / pegar | `Ctrl+Alt+C` / `Ctrl+Alt+V` |
+| Agrupar / desagrupar | `Ctrl+G` / `Ctrl+Shift+G` |
 | Guardar versión | `Ctrl+S` |
 | Modo foco | `F11` |
 | Configuración / ayuda | `Ctrl+,` / `Ctrl+/` |
 
 La lista completa de atajos está en el [README](../README.md#atajos-de-teclado) y en la ayuda (`Ctrl+/`).
+
+---
+
+## 24. Grupos, bloqueo, spoilers y contraseñas
+
+Todo esto está en el menú del bullet → **Proteger y agrupar ▸**.
+
+### Grupos
+Un grupo junta varios ítems hermanos para tratarlos como uno, **sin crear un ítem padre**.
+
+- **Crear:** seleccioná dos o más ítems del mismo nivel (`Shift+↓`, o arrastrando el mouse de uno a otro) y apretá `Ctrl+G`. Si no están al mismo nivel, avisa.
+- **Cómo se ve:** un corchete redondeado, con patitas en las puntas, al **borde derecho del documento** (siempre en el mismo lugar, no donde termina el texto). Arriba a la derecha va su nombre: "GRUPO" mientras no le pongas otro. Los hijos de los ítems del grupo quedan adentro del corchete.
+- **Clic en el corchete:** selecciona el grupo entero. Con el grupo seleccionado funciona todo lo del menú normal: color, checkbox, mover, indentar, copiar, exportar…
+- **Clic en el nombre:** el menú del grupo:
+  - los **6 colores** de la app (cambian el nombre y el corchete de ese grupo, no los ítems);
+  - **Seleccionar el grupo**, **Cambiar nombre…** (por ejemplo "Casa de Fëanor"), **Colapsar / Expandir el grupo**;
+  - **Bloquear el grupo** (bloquea todos sus ítems; el nombre muestra un candado);
+  - **Copiar enlace al grupo** y **Agregar a marcadores**: abrirlos te lleva al grupo y lo deja seleccionado entero;
+  - **Desagrupar** (`Ctrl+Shift+G`): los ítems quedan como estaban, sin el corchete.
+- **Se mueven juntos:** `Ctrl+↑/↓`, `Tab`, `Shift+Tab`, arrastrar el bullet, Mover a… y Eliminar sobre cualquier ítem del grupo actúan sobre el grupo entero. Un ítem vecino que sube o baja salta el grupo completo.
+- **Copias:** Duplicar o copiar y pegar un grupo crea un **grupo nuevo**, separado del original.
+- **Enlaces con `[[`:** escribí `[[` y parte del nombre del grupo; aparece como "▤ Casa de Fëanor · grupo". Los grupos que ofrece son los de los documentos que abriste en esa sesión.
+- **Búsqueda:** `grupos` muestra todos los ítems agrupados y `grupo:casa` solo los del grupo con ese nombre.
+
+### Bloquear un ítem
+"Bloquear" deja el ítem (y todo lo que tiene adentro) **sin poder editarse, moverse ni borrarse** por error. Se sigue viendo, se busca, se copia y se enlaza. Muestra un candado chico al final. Para cambiarlo: menú → Proteger y agrupar → Desbloquear.
+
+### Documento en solo lectura
+En el panel de archivos, menú del documento (⋯ o clic derecho) → **Bloquear documento (solo lectura)**. Arriba del documento aparece el aviso "Solo lectura" con el botón **Desbloquear**, y en el panel de archivos se ve un candado. Se puede leer, buscar y citar, pero no cambiar nada.
+
+### Spoilers
+- **Un ítem entero:** menú → Proteger y agrupar → **Spoiler (ocultar hasta hacer clic)**. El texto, la nota y los hijos se ven borrosos; un clic los muestra (hasta que cambies de documento).
+- **Una parte del texto:** escribí `||texto||`, por ejemplo `Al final ||Eärendil lleva el Silmaril||`. Se ve borroso hasta que le hacés clic. Mientras editás el ítem se ve todo.
+- **Todos de una vez:** menú → Ver y plegar → **Mostrar todos los spoilers** (o en la paleta de comandos). Vuelve a ocultarlos con la misma opción.
+
+### Contraseña en un ítem
+- Menú → Proteger y agrupar → **Proteger con contraseña…**. Escribís la contraseña dos veces. El texto, la nota y los hijos se guardan **cifrados** (AES-256), y el ítem muestra "Protegido con contraseña · clic para abrir".
+- Mientras está cerrado **no aparece en búsquedas, tags, tareas ni exportaciones**, y sus versiones anteriores se borran del historial (si no, el texto seguiría guardado ahí).
+- **Abrir:** clic en el aviso y la contraseña. Al lado del texto aparece el botón **Cerrar** para volver a protegerlo. Al cambiar de documento se vuelve a cerrar solo.
+- **Quitar la contraseña:** con el ítem abierto, menú → Proteger y agrupar → Quitar la contraseña.
+- Un espejo no se puede proteger con contraseña.
+- **Si la app se cierra con un ítem abierto** (o se corta la luz), queda abierto y en claro. Para cerrarlo hacé clic en "Cerrar" y escribí la contraseña de nuevo.
+- **Si olvidás la contraseña, no hay forma de recuperar lo que tenía.**
+
+### Contraseña en un documento
+- Menú del documento → **Proteger con contraseña…**. Todo el documento se guarda cifrado: no aparece en búsquedas, tags ni tareas hasta que lo abras.
+- Al abrirlo pide la contraseña. Mientras está abierto, arriba se ve el aviso "Abierto con su contraseña" con el botón **Cerrar ahora**. Al ir a otro documento se vuelve a cifrar solo.
+- En el panel de archivos se ve un candado.
+- Igual que con los ítems: si la app se cierra con el documento abierto, queda en claro y el aviso ofrece **Volver a proteger**; y si olvidás la contraseña, no hay forma de recuperarlo.
+
+### Exportar
+- En el HTML exportado se ven los grupos (corchete, nombre y color), los spoilers (borrosos hasta hacer clic) y los candados.
+- Lo que tiene contraseña nunca se exporta: aparece como "Protegido con contraseña".
+- **Exportar a HTML con contraseña…** (menú del documento o paleta de comandos) cifra el archivo con una contraseña nueva, independiente de la tuya, para pasárselo a alguien.

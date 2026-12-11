@@ -44,6 +44,11 @@
 - Plantillas: guardá un ítem como plantilla y escribí `/` en un ítem vacío para insertarla.
 - Historial por ítem: se guarda una versión al terminar de editar, y `Ctrl+S` guarda una a mano. Se recuperan desde el menú del bullet.
 - Espejos: el mismo ítem en varios lugares, aunque sean otros documentos. "Copiar como espejo" (`Ctrl+Alt+C`) y "Pegar espejo aquí" (`Ctrl+Alt+V`); si editás el texto, la nota, el tilde o el color en uno, cambian todos. Los hijos son de cada lugar, así la misma cita puede tener notas distintas en el resumen y en la ficha del personaje. El punto se ve como un anillo, y el menú tiene "Otros lugares del espejo…" y "Desvincular espejo".
+- Grupos (`Ctrl+G` / `Ctrl+Shift+G`): varios ítems hermanos se tratan como uno, sin crear un padre. Un corchete redondeado al borde derecho del documento con su nombre arriba; clic en el corchete selecciona el grupo, clic en el nombre cambia el nombre, el color (por grupo), lo bloquea, copia un enlace al grupo o lo agrega a marcadores. Se mueven, se borran y se duplican juntos; `[[` y los filtros `grupos` / `grupo:nombre` los encuentran.
+- Bloquear un ítem (no se edita, mueve ni borra por error) o un documento entero (solo lectura, con aviso arriba y candado en el panel).
+- Spoilers: un ítem entero borroso hasta hacer clic, o una parte del texto con `||texto||`. "Mostrar todos los spoilers" los revela de una vez.
+- Contraseña en un ítem o en un documento: se guardan cifrados (AES-256, clave PBKDF2), no aparecen en búsquedas ni exportaciones y se vuelven a cerrar solos al cambiar de documento. Si olvidás la contraseña no hay forma de recuperarlos.
+- Menú del bullet ordenado: arriba colores, títulos y lo más usado; el resto en seis submenús (Ver y plegar, Insertar, Mover y ordenar, Espejo, Proteger y agrupar, Más).
 
 **Libros: PDF y EPUB**
 - Elegí "Anotar" en el menú de un PDF: se ve a la derecha y las notas se agregan debajo del ítem que lo tiene.
@@ -276,6 +281,7 @@ Los de la parte general se pueden cambiar en Configuración → Atajos.
 | Deshacer / rehacer | `Ctrl+Z` / `Ctrl+Y` |
 | Guardar versión del ítem | `Ctrl+S` |
 | Copiar como espejo / pegar espejo | `Ctrl+Alt+C` / `Ctrl+Alt+V` |
+| Agrupar los ítems seleccionados / desagrupar | `Ctrl+G` / `Ctrl+Shift+G` |
 | Pasar entre barra, panel y documento | `F6` / `Shift+F6` |
 | Menú del ítem o del documento | `Shift+F10` |
 
@@ -311,6 +317,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 - **Desde la barra izquierda** (ícono de base de datos): guardar una copia, copia completa en JSON y restaurarla, exportar e importar documentos.
 - Los archivos adjuntos que ya no usa ningún ítem se borran solos al abrir la base.
 - **Cifrado (opcional):** Configuración → Seguridad → Cifrar. La base y las copias nuevas quedan cifradas; las exportaciones (JSON, Markdown, OPML) no.
+- **HTML con contraseña:** "Exportar a HTML con contraseña…" cifra el archivo con una contraseña nueva, para pasárselo a alguien sin darle la tuya. Se abre en cualquier navegador.
 - **Empezar de cero:** "Borrar todos los datos…" en el menú de datos deja treedots como recién instalado. Hay que escribir una palabra para confirmar, y antes se guarda una copia completa (`antes-de-borrar-….db`) en la carpeta de copias.
 
 ## Pruebas
@@ -320,7 +327,7 @@ Pegar o soltar un archivo en un ítem lo guarda dentro de la base de datos.
 cd src-tauri
 cargo test --lib
 
-# Batería de 136 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
+# Batería de 139 pruebas de la interfaz (maneja Chrome o Edge en modo navegador)
 pip install playwright pillow reportlab
 python tests/e2e/run.py              # todas
 python tests/e2e/run.py diario zoom  # solo las que contienen esas palabras
@@ -368,6 +375,7 @@ treedots/
 │   ├── js/chrono.js      Fechas del libro y cronología
 │   ├── js/keys.js        Atajos configurables
 │   ├── js/mirror.js      Espejos de ítems
+│   ├── js/protect.js     Grupos, bloqueo, spoilers y contraseñas
 │   ├── js/a11y.js        Teclado y lector de pantalla
 │   ├── js/map.js         Imágenes anotadas: zoom, marcadores, capas y filtros
 │   ├── js/draw.js        Dibujos y textos sobre imágenes

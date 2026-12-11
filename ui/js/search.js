@@ -6,6 +6,7 @@
 //   editado:hoy | semana | mes        doc:título
 //   TODO / IDEA / PENDIENTE (en mayúsculas: "Para hacer")   parahacer (cualquiera)
 //   relaciones | rel:hijo      crono | crono:edad        citas (enlaces a PDF / EPUB)
+//   grupos | grupo:nombre      bloqueados      spoilers
 // Las palabras clave también funcionan en inglés (is:done, is:todo, date:, edited:, color:yellow…).
 import { plain, todoPrefix, getTodoWords, mdHeading, parseRelations } from './markup.js';
 import { parseDateToken } from './dates.js';
@@ -21,10 +22,14 @@ const MARKED = new Set(['parahacer', 'para:hacer', 'is:marked', 'is:todoword']);
 const REL = new Set(['relaciones', 'is:relation', 'relations']);
 const CHRONO = new Set(['crono', 'cronologia', 'cronología', 'is:chrono', 'chrono']);
 const QUOTE = new Set(['citas', 'is:quote', 'is:citation', 'quotes']);
+const GROUP = new Set(['grupos', 'is:group', 'groups']);
+const LOCKED = new Set(['bloqueados', 'is:locked', 'locked']);
+const SPOILER = new Set(['spoilers', 'is:spoiler']);
+const exOf = (hit) => { if (!hit.extra) return {}; try { return JSON.parse(hit.extra) || {}; } catch { return {}; } };
 
 /** Separa la búsqueda en palabras (van a la base) y filtros (se aplican después). */
 export function parseQuery(q) {
-  const f = { words: [], phrases: [], exclude: [], colors: new Set(), state: null, checkbox: false, date: null, edited: null, doc: null, todoWord: null, marked: false, rel: null, chrono: null, quote: false };
+  const f = { words: [], phrases: [], exclude: [], colors: new Set(), state: null, checkbox: false, date: null, edited: null, doc: null, todoWord: null, marked: false, rel: null, chrono: null, quote: false, group: null, locked: false, spoiler: false };
   const re = /(-?)"([^"]*)"|(\S+)/g;
   let m;
   while ((m = re.exec(q || ''))) {
@@ -37,6 +42,9 @@ export function parseQuery(q) {
     if (REL.has(low)) { f.rel = '*'; continue; }
     if (CHRONO.has(low)) { f.chrono = '*'; continue; }
     if (QUOTE.has(low)) { f.quote = true; continue; }
+    if (GROUP.has(low)) { f.group = '*'; continue; }
+    if (LOCKED.has(low)) { f.locked = true; continue; }
+    if (SPOILER.has(low)) { f.spoiler = true; continue; }
     if (DONE.has(low)) { f.state = 'done'; continue; }
     if (TODO.has(low)) { f.state = 'todo'; continue; }
     if (CHECK.has(low)) { f.checkbox = true; continue; }
@@ -48,6 +56,7 @@ export function parseQuery(q) {
       if (k === 'doc' || k === 'documento') { f.doc = v; continue; }
       if (k === 'rel' || k === 'relacion' || k === 'relación' || k === 'relation') { f.rel = v.replace(/_/g, ' '); continue; }
       if (k === 'crono' || k === 'cronologia' || k === 'cronología' || k === 'chrono') { f.chrono = v.replace(/_/g, ' '); continue; }
+      if (k === 'grupo' || k === 'group') { f.group = v.replace(/_/g, ' '); continue; }
     }
     if (low.length > 1 && low.startsWith('-')) { f.exclude.push(low.slice(1)); continue; }
     f.words.push(low);
@@ -57,7 +66,7 @@ export function parseQuery(q) {
 
 /** ¿La búsqueda tiene filtros además de palabras? */
 export function hasFilters(f) {
-  return !!(f.phrases.length || f.exclude.length || f.colors.size || f.state || f.checkbox || f.date || f.edited || f.doc || f.todoWord || f.marked || f.rel || f.chrono || f.quote);
+  return !!(f.phrases.length || f.exclude.length || f.colors.size || f.state || f.checkbox || f.date || f.edited || f.doc || f.todoWord || f.marked || f.rel || f.chrono || f.quote || f.group || f.locked || f.spoiler);
 }
 
 /** Texto que se manda a la base para preseleccionar (palabras y frases). */
@@ -114,6 +123,12 @@ export function matches(hit, f, now = new Date()) {
     if (!cs.length || (f.chrono !== '*' && !cs.some(c => c.includes(f.chrono)))) return false;
   }
   if (f.quote && !/treedots:\/\/(pdf|epub)\//.test(raw)) return false;
+  if (f.group || f.locked || f.spoiler) {
+    const e = exOf(hit);
+    if (f.group && (!e.g || (f.group !== '*' && !(e.gn || '').toLowerCase().includes(f.group)))) return false;
+    if (f.locked && !e.lock) return false;
+    if (f.spoiler && !e.sp) return false;
+  }
   if (f.edited) {
     const r = range(f.edited, now);
     if (!r || !(hit.modified >= r[0].getTime() && hit.modified < r[1].getTime())) return false;
@@ -137,12 +152,12 @@ export const FILTER_HELP = [
   ['"frase"', 'frase exacta'], ['-palabra', 'sin esa palabra'], ['#tag  @persona', 'etiquetas'],
   ['pendiente  hecho', 'tareas'], ['color:amarillo', 'color del ítem'], ['fecha:hoy  semana  vencidas', 'fechas del ítem'],
   ['editado:semana', 'cambiados hace poco'], ['doc:novela', 'en un documento'],
-  ['TODO  IDEA  parahacer', 'Para hacer'], ['relaciones  rel:hijo', 'relaciones'], ['crono  crono:edad', 'fechas de la cronología'], ['citas', 'citas de PDF o EPUB'],
+  ['TODO  IDEA  parahacer', 'Para hacer'], ['relaciones  rel:hijo', 'relaciones'], ['crono  crono:edad', 'fechas de la cronología'], ['citas', 'citas de PDF o EPUB'], ['grupos  grupo:nombre', 'ítems agrupados'], ['bloqueados  spoilers', 'ítems bloqueados o con spoiler'],
 ];
 /** La misma ayuda con las palabras clave en inglés (para los otros idiomas). */
 export const FILTER_HELP_EN = [
   ['"phrase"', 'frase exacta'], ['-word', 'sin esa palabra'], ['#tag  @person', 'etiquetas'],
   ['pending  done', 'tareas'], ['color:yellow', 'color del ítem'], ['date:today  week  overdue', 'fechas del ítem'],
   ['edited:week', 'cambiados hace poco'], ['doc:novel', 'en un documento'],
-  ['TODO  IDEA  is:marked', 'Para hacer'], ['relations  rel:son', 'relaciones'], ['chrono  chrono:age', 'fechas de la cronología'], ['quotes', 'citas de PDF o EPUB'],
+  ['TODO  IDEA  is:marked', 'Para hacer'], ['relations  rel:son', 'relaciones'], ['chrono  chrono:age', 'fechas de la cronología'], ['quotes', 'citas de PDF o EPUB'], ['groups  group:name', 'ítems agrupados'], ['locked  is:spoiler', 'ítems bloqueados o con spoiler'],
 ];

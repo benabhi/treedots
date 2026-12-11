@@ -1055,7 +1055,7 @@ async def cronologia(t):
     check(await t.ev("() => !document.querySelector('.Chrono')"), "Esc no cerró la cronología")
     # menú del ítem: Fecha en la cronología…
     await open_item_menu(t, "n2")
-    await t.p.click(".Menu-item >> text=Fecha en la cronología…")
+    await menu_pick(t, "Fecha en la cronología…")
     await t.p.fill(".Finder-input", "S.E. 1697")
     await t.key("Enter"); await t.wait(150)
     c = await t.ev("() => window.treedots.store.get('n2').content")
@@ -1128,12 +1128,12 @@ async def espejos_de_items(t):
     await t.ev("() => window.treedots.openDoc('d1')")
     await t.wait(150)
     await open_item_menu(t, "n0")
-    await t.p.click(".Menu-item >> text=Copiar como espejo")
+    await menu_pick(t, "Copiar como espejo")
     # pegar en otro documento, debajo de Aragorn
     await t.ev("() => window.treedots.openDoc('d2')")
     await t.wait(150)
     await open_item_menu(t, "p0")
-    await t.p.click(".Menu-item >> text=Pegar espejo aquí")
+    await menu_pick(t, "Pegar espejo aquí")
     await t.wait(150)
     st = await t.store()
     check([x["content"] for x in st] == ["Aragorn", "Cita: no todo lo que es oro reluce"], f"no pegó el espejo: {st}")
@@ -1168,7 +1168,7 @@ async def espejos_de_items(t):
     check(await t.ev("() => window.treedots.stores.get('d2').get(Object.keys(JSON.parse(localStorage.getItem('treedots-mock')).nodes).find(k => k !== 'n0' && k !== 'n1' && k !== 'p0' && window.treedots.stores.get('d2').get(k))).checked") is False, "el espejo del otro documento quedó completado")
     # otros lugares: lleva al otro documento
     await open_item_menu(t, "n0")
-    await t.p.click(".Menu-item >> text=Otros lugares del espejo…")
+    await menu_pick(t, "Otros lugares del espejo…")
     await t.wait(200)
     labels = await t.ev("() => [...document.querySelectorAll('.Menu .Menu-label')].map(e => e.textContent)")
     check(len(labels) == 2 and any(l.startswith("Personajes") for l in labels), f"lugares: {labels}")
@@ -1177,14 +1177,14 @@ async def espejos_de_items(t):
     check(await t.ev("() => window.treedots.store.id") == "d2", "no fue al otro lugar")
     # desvincular: deja de seguir los cambios
     await open_item_menu(t, m)
-    await t.p.click(".Menu-item >> text=Desvincular espejo")
+    await menu_pick(t, "Desvincular espejo")
     await t.wait(100)
     check(await t.ev("id => window.treedots.store.get(id).mirror", m) == "", "no se desvinculó")
     # duplicar no crea espejos
     await t.ev("() => window.treedots.openDoc('d1')")
     await t.wait(150)
     await open_item_menu(t, "n1")
-    await t.p.click(".Menu-item >> text=Duplicar")
+    await menu_pick(t, "Duplicar")
     await t.wait(100)
     check(await t.ev("() => [...window.treedots.store.nodes.values()].filter(n => n.mirror).length") == 2, "duplicar copió el espejo")
 
@@ -1238,14 +1238,14 @@ async def accesibilidad_con_teclado(t):
     await t.key("Shift+F10")
     await t.wait(120)
     for _ in range(30):
-        if (await foco(t))["name"].startswith("Ordenar"):
+        if (await foco(t))["name"].startswith("Ver y plegar"):
             break
         await t.key("ArrowDown")
     await t.key("ArrowRight")
     await t.wait(80)
-    check(await t.ev("() => document.querySelectorAll('.Menu').length") == 2 and (await foco(t))["name"].startswith("A → Z"), f"submenú: {await foco(t)}")
+    check(await t.ev("() => document.querySelectorAll('.Menu').length") == 2 and (await foco(t))["name"].startswith("Colapsar todo"), f"submenú: {await foco(t)}")
     await t.key("ArrowLeft")
-    check((await foco(t))["name"].startswith("Ordenar"), "flecha izquierda no volvió al menú")
+    check((await foco(t))["name"].startswith("Ver y plegar"), "flecha izquierda no volvió al menú")
     await t.key("Escape")
     await t.exit()
     # Configuración: el índice se recorre con flechas
@@ -1455,6 +1455,24 @@ async def enlace_a_item_con_cabecera_sin_numerales(t):
     check(txt == "Eru", f"texto del enlace: {txt!r}")
 
 
+SUBMENUS = ["Ver y plegar", "Insertar", "Mover y ordenar", "Espejo", "Proteger y agrupar", "Más"]
+
+
+async def menu_pick(t, label):
+    """Hace clic en una opción del menú del ítem, aunque esté dentro de un submenú."""
+    loc = t.p.locator(f".Menu-item >> text={label}")
+    if not (await loc.count() and await loc.first.is_visible()):
+        for sub in SUBMENUS:
+            row = t.p.locator(".Menu-item", has=t.p.locator(".Menu-label", has_text=sub)).first
+            if not await row.count():
+                continue
+            await row.hover()
+            await t.wait(80)
+            if await loc.count() and await loc.first.is_visible():
+                break
+    await loc.first.click()
+
+
 async def open_item_menu(t, node_id):
     await t.p.hover(f'.Node[data-id="{node_id}"] > .Node-self')
     await t.p.click(f'.Node[data-id="{node_id}"] > .Node-self [data-action="menu"]', force=True)
@@ -1509,7 +1527,7 @@ async def historial_del_item(t):
     await t.type("versión tres")
     await t.exit(); await t.flush()
     await open_item_menu(t, "n0")
-    await t.p.click(".Menu-item >> text=Historial")
+    await menu_pick(t, "Historial")
     await t.wait(300)
     got = await t.ev("() => [...document.querySelectorAll('.History-content')].map(e => e.textContent)")
     check(got == ["versión tres", "versión dos", "versión uno"], f"versiones: {got}")
@@ -1529,7 +1547,7 @@ async def ctrl_s_guarda_version(t):
     await t.type(" y después")
     await t.exit(); await t.flush()
     await open_item_menu(t, "n0")
-    await t.p.click(".Menu-item >> text=Historial")
+    await menu_pick(t, "Historial")
     await t.wait(300)
     got = await t.ev("() => [...document.querySelectorAll('.History-item')].map(e => [e.querySelector('.History-content').textContent, !!e.querySelector('.History-tag')])")
     check(got == [["a mano y después", False], ["a mano", True], ["antes", False]], f"versiones: {got}")
@@ -2350,6 +2368,234 @@ async def busqueda_filtros_nuevos(t):
 
 
 @test
+async def grupos_de_items(t):
+    nodes = {"a": node("a", "d1", "d1", 1, "Fingolfin"), "b": node("b", "d1", "d1", 2, "Fëanor"),
+             "b1": node("b1", "d1", "b", 1, "Maedhros"), "c": node("c", "d1", "d1", 3, "Finarfin"),
+             "d": node("d", "d1", "d1", 4, "Thingol")}
+    await t.open({"docs": [doc("d1", "Noldor")], "nodes": nodes, "images": {}, "settings": {}})
+    ex = "id => JSON.parse(window.treedots.store.get(id).extra || '{}')"
+    order = "() => window.treedots.store.children('d1')"
+    # Ctrl+G con b y c seleccionados
+    await t.ev("() => window.treedots.outline.setSelection('b', 'c')")
+    await t.key("Control+g")
+    await t.wait(120)
+    gb, gc = (await t.ev(ex, "b")).get("g"), (await t.ev(ex, "c")).get("g")
+    check(gb and gb == gc, f"no agrupó: {gb} {gc}")
+    check(not (await t.ev(ex, "b1")).get("g"), "el hijo no debe llevar la marca del grupo")
+    check(await t.ev("() => document.querySelectorAll('.GroupBracket').length") == 1, "no dibujó el corchete")
+    lab = await t.ev("() => document.querySelector('.GroupBracket-label').textContent")
+    check(lab == "GRUPO", f"nombre por defecto: {lab}")
+    # el corchete va al borde derecho del documento, no donde termina el texto
+    pos = await t.ev("() => { const b = document.querySelector('.GroupBracket').getBoundingClientRect(); const d = document.querySelector('.Document').getBoundingClientRect(); return [b.left, d.right]; }")
+    check(pos[0] >= pos[1] - 2, f"el corchete no está al borde derecho: {pos}")
+    # nombre y color desde el menú del nombre
+    await t.p.click(".GroupBracket-label")
+    await t.p.click(".Menu-item >> text=Cambiar nombre…")
+    await t.p.fill(".Modal input", "Casa de Fëanor")
+    await t.key("Enter")
+    await t.wait(120)
+    check(await t.ev("() => document.querySelector('.GroupBracket-label').textContent") == "Casa de Fëanor", "no cambió el nombre")
+    await t.p.click(".GroupBracket-label")
+    await t.p.click(".Menu-colors .Menu-color >> nth=1")
+    await t.wait(120)
+    check((await t.ev(ex, "b")).get("gc") == 2 and (await t.ev(ex, "c")).get("gc") == 2, "el color no es de todo el grupo")
+    # clic en el corchete: selecciona el grupo entero
+    await t.p.click(".GroupBracket", position={"x": 5, "y": 20})
+    sel = await t.ev("() => window.treedots.outline.topLevel(window.treedots.outline.selection)")
+    check(sel == ["b", "c"], f"el clic en el corchete no seleccionó el grupo: {sel}")
+    # mover un ítem vecino salta el grupo entero; mover un miembro mueve el grupo
+    await t.edit("Fingolfin")
+    await t.key("Control+ArrowDown")
+    await t.wait(100)
+    check(await t.ev(order) == ["b", "c", "a", "d"], f"no saltó el grupo: {await t.ev(order)}")
+    await t.edit("Finarfin")
+    await t.key("Control+ArrowDown")
+    await t.wait(100)
+    o = await t.ev(order)
+    check(o.index("b") + 1 == o.index("c"), f"el grupo se separó al moverlo: {o}")
+    # duplicar: la copia es un grupo nuevo
+    await t.ev("() => window.treedots.outline.duplicate(['b'])")
+    await t.wait(120)
+    gs = await t.ev("() => [...window.treedots.store.nodes.values()].map(n => JSON.parse(n.extra || '{}').g).filter(Boolean)")
+    check(len(gs) == 4 and len(set(gs)) == 2, f"la copia no es un grupo aparte: {gs}")
+    check(await t.ev("() => document.querySelectorAll('.GroupBracket').length") == 2, "no dibujó el corchete de la copia")
+    await t.ev("() => window.treedots.undo ? window.treedots.outline.undo() : window.treedots.outline.undo()")
+    await t.wait(120)
+    # enlace al grupo: abre el documento y selecciona el grupo
+    link = await t.ev("async () => (await import('./js/protect.js')).groupLink(window.treedots.outline, 'b')")
+    check("group=1" in link and "Casa de Fëanor" in link, f"enlace: {link}")
+    await t.ev("() => window.treedots.outline.clearSelection()")
+    await t.ev("h => window.treedots.openLink(h.match(/\\((.*)\\)/)[1])", link)
+    await t.wait(200)
+    sel = await t.ev("() => window.treedots.outline.topLevel(window.treedots.outline.selection)")
+    check(sel == ["b", "c"], f"el enlace no seleccionó el grupo: {sel}")
+    # [[ ofrece el grupo por su nombre
+    await t.edit("Thingol")
+    await t.key("End")
+    await t.type(" [[casa")
+    await t.wait(300)
+    ac = await t.ev("() => [...document.querySelectorAll('.Autocomplete-item')].map(e => e.textContent)")
+    check(any("Casa de Fëanor" in x for x in ac), f"[[ no ofrece el grupo: {ac}")
+    await t.key("Escape")
+    await t.exit()
+    # filtros de búsqueda
+    r = await t.ev("""async () => { const m = await import('./js/search.js');
+        const hit = { content: 'Fëanor', note: '', extra: JSON.stringify({ g: 'x', gn: 'Casa de Fëanor', lock: 1 }) };
+        const no = { content: 'Fëanor', note: '', extra: '' };
+        return [m.matches(hit, m.parseQuery('grupos')), m.matches(hit, m.parseQuery('grupo:casa')), m.matches(hit, m.parseQuery('grupo:otra')),
+                m.matches(no, m.parseQuery('grupos')), m.matches(hit, m.parseQuery('bloqueados')), m.matches(no, m.parseQuery('grupo'))]; }""")
+    check(r == [True, True, False, False, True, False], f"filtros grupo/bloqueados: {r}")
+    # marcador del grupo
+    await t.ev("() => window.treedots.addBookmark('d1', 'b', { group: true })")
+    bm = await t.ev("() => window.treedots.settings.bookmarks.at(-1)")
+    check(bm.get("group") and bm.get("title") == "Casa de Fëanor", f"marcador del grupo: {bm}")
+    # bloquear el grupo y borrar: no se borra; desagrupar
+    await t.ev("async () => { const p = await import('./js/protect.js'); const o = window.treedots.outline; o.op(() => ['b', 'c'].forEach(id => o.store.update(id, { extra: p.withEx(o.store.get(id), { lock: 1 }) }))); }")
+    await t.ev("() => window.treedots.outline.deleteItems(['b'])")
+    check("b" in await t.ev(order), "borró un grupo bloqueado")
+    await t.ev("async () => { const p = await import('./js/protect.js'); const o = window.treedots.outline; o.op(() => ['b', 'c'].forEach(id => o.store.update(id, { extra: p.withEx(o.store.get(id), { lock: null }) }))); }")
+    # borrar un miembro borra el grupo entero
+    await t.ev("() => window.treedots.outline.deleteItems(['c'])")
+    await t.wait(100)
+    o = await t.ev(order)
+    check("b" not in o and "c" not in o, f"no borró el grupo entero: {o}")
+    await t.ev("() => window.treedots.outline.undo()")
+    await t.wait(100)
+    await t.ev("() => window.treedots.outline.setSelection('b', 'b')")
+    await t.key("Control+Shift+g")
+    await t.wait(120)
+    check(not (await t.ev(ex, "b")).get("g") and not (await t.ev(ex, "c")).get("g"), "no desagrupó")
+    check(await t.ev("() => document.querySelectorAll('.GroupBracket').length") == 0, "quedó el corchete")
+
+
+@test
+async def bloqueo_spoiler_y_contrasena(t):
+    nodes = {"a": node("a", "d1", "d1", 1, "Silmarils"), "b": node("b", "d1", "d1", 2, "Final: ||Eärendil|| lleva el Silmaril"),
+             "s": node("s", "d1", "d1", 3, "Secreto de Ulmo", "nota secreta"), "s1": node("s1", "d1", "s", 1, "detalle escondido"),
+             "e": node("e", "d2", "d2", 1, "Otro documento")}
+    await t.open({"docs": [doc("d1", "Notas"), doc("d2", "Otro", 2)], "nodes": nodes, "images": {}, "settings": {}})
+    P = "async (f) => { const p = await import('./js/protect.js'); return f; }"
+    # bloquear: no se edita ni se borra
+    await open_item_menu(t, "a")
+    await menu_pick(t, "Bloquear")
+    await t.wait(100)
+    check(await t.ev("() => document.querySelector('.Node[data-id=a] > .Node-self').classList.contains('is-locked')"), "no marca el bloqueo")
+    await t.p.click(".Node[data-id=a] .Node-renderedContent")
+    check(not await t.ev("() => !!window.treedots.outline.editing"), "se pudo editar un ítem bloqueado")
+    await t.ev("() => window.treedots.outline.deleteItems(['a'])")
+    check(await t.ev("() => !!window.treedots.store.get('a')"), "se borró un ítem bloqueado")
+    # spoiler de ítem: borroso hasta hacer clic
+    await open_item_menu(t, "a")
+    await menu_pick(t, "Desbloquear")
+    await open_item_menu(t, "a")
+    await menu_pick(t, "Spoiler (ocultar hasta hacer clic)")
+    await t.wait(100)
+    blur = await t.ev("() => getComputedStyle(document.querySelector('.Node[data-id=a] .Node-renderedContent')).filter")
+    check("blur" in blur, f"el spoiler no está borroso: {blur}")
+    await t.p.click(".Node[data-id=a] .Node-renderedContent")
+    check(not await t.ev("() => !!window.treedots.outline.editing"), "el primer clic en el spoiler entró a editar")
+    check(await t.ev("() => document.querySelector('.Node[data-id=a] > .Node-self').classList.contains('is-revealed')"), "el clic no mostró el spoiler")
+    # spoiler en el texto
+    check(await t.ev("() => document.querySelector('.Node[data-id=b] .node-spoiler').textContent") == "Eärendil", "no dibujó ||spoiler||")
+    await t.p.click(".Node[data-id=b] .node-spoiler")
+    check(await t.ev("() => document.querySelector('.Node[data-id=b] .node-spoiler').classList.contains('is-shown')"), "no se mostró el spoiler del texto")
+    # contraseña en un ítem
+    await open_item_menu(t, "s")
+    await menu_pick(t, "Proteger con contraseña…")
+    await t.p.fill(".Modal input >> nth=0", "ulmo1")
+    await t.p.fill(".Modal input >> nth=1", "ulmo1")
+    await t.key("Enter")
+    await t.wait(1500)
+    st = await t.ev("() => { const n = window.treedots.store.get('s'); return [n.content, n.note, window.treedots.store.children('s').length, !!JSON.parse(n.extra).sec]; }")
+    check(st == ["", "", 0, True], f"no quedó cifrado: {st}")
+    await t.ev("() => window.treedots.store.flush()")
+    raw = await t.ev("() => localStorage.getItem('treedots-mock')")
+    check("detalle escondido" not in raw and "nota secreta" not in raw and "Secreto de Ulmo" not in raw, "el texto en claro sigue en la base")
+    check("Protegido con contraseña" in await t.ev("() => document.querySelector('.Node[data-id=s] .Node-renderedContent').textContent"), "no muestra el aviso")
+    # contraseña equivocada y luego la correcta
+    await t.p.click(".Node[data-id=s] .node-sealed")
+    await t.p.fill(".Modal input", "mal")
+    await t.key("Enter")
+    await t.wait(1500)
+    check(await t.ev("() => window.treedots.store.get('s').content") == "", "abrió con la contraseña equivocada")
+    await t.p.click(".Node[data-id=s] .node-sealed")
+    await t.p.fill(".Modal input", "ulmo1")
+    await t.key("Enter")
+    await t.wait(1500)
+    st = await t.ev("() => [window.treedots.store.get('s').content, window.treedots.store.get('s').note, window.treedots.store.children('s')]")
+    check(st == ["Secreto de Ulmo", "nota secreta", ["s1"]], f"no se abrió bien (mismos ids): {st}")
+    # al cambiar de documento se vuelve a cerrar solo
+    await t.ev("() => window.treedots.openDoc('d2')")
+    await t.wait(1500)
+    await t.ev("() => window.treedots.openDoc('d1')")
+    await t.wait(200)
+    check(await t.ev("() => window.treedots.store.get('s').content") == "", "no se volvió a cerrar al salir del documento")
+    # documento en solo lectura
+    await t.ev("async () => { const p = await import('./js/protect.js'); await p.setDocLock(window.treedots, window.treedots.store.doc, true); p.showDocBanner(window.treedots); }")
+    check(await t.ev("() => !!document.querySelector('.DocBanner')"), "no muestra el aviso de solo lectura")
+    await t.p.click(".Node[data-id=b] .Node-renderedContent", position={"x": 2, "y": 5})
+    check(not await t.ev("() => !!window.treedots.outline.editing"), "se pudo editar un documento en solo lectura")
+    await t.p.click(".DocBanner .Btn")
+    await t.wait(150)
+    check(not await t.ev("() => !!document.querySelector('.DocBanner')"), "Desbloquear no quitó el aviso")
+    # documento con contraseña
+    await t.ev("async () => { const p = await import('./js/protect.js'); const a = window.treedots; p.protectDoc(a, a.docs.find(d => d.id === 'd2')); }")
+    await t.wait(150)
+    await t.p.fill(".Modal input >> nth=0", "doc2")
+    await t.p.fill(".Modal input >> nth=1", "doc2")
+    await t.key("Enter")
+    await t.wait(1500)
+    raw = await t.ev("() => localStorage.getItem('treedots-mock')")
+    check("Otro documento" not in raw, "el documento sigue en claro en la base")
+    await t.ev("() => { window.treedots.openDoc('d2'); }")
+    await t.wait(300)
+    check(await t.ev("() => !!document.querySelector('.DocGate')"), "no pide la contraseña del documento")
+    await t.p.fill(".DocGate-input", "doc2")
+    await t.key("Enter")
+    await t.wait(1500)
+    check(await t.ev("() => window.treedots.store && window.treedots.store.id === 'd2' && window.treedots.store.get('e').content") == "Otro documento", "no abrió el documento")
+    check(await t.ev("() => !!document.querySelector('.DocBanner')"), "no avisa que está abierto con contraseña")
+    await t.ev("() => window.treedots.openDoc('d1')")
+    await t.wait(1500)
+    raw = await t.ev("() => localStorage.getItem('treedots-mock')")
+    check("Otro documento" not in raw, "no se volvió a cifrar al salir")
+
+
+@test
+async def exportar_grupos_y_contrasena(t):
+    import json as _j, tempfile, os
+    g = _j.dumps({"g": "g1", "gn": "Casa de Fëanor", "gc": 5})
+    nodes = {"a": node("a", "d1", "d1", 1, "Noldor"), "b": node("b", "d1", "d1", 2, "Fëanor", extra=g),
+             "c": node("c", "d1", "d1", 3, "Juramento", extra=g), "d": node("d", "d1", "d1", 4, "Final ||Eärendil||", extra=_j.dumps({"sp": 1})),
+             "e": node("e", "d1", "d1", 5, "Abierto ahora con su clave", extra=_j.dumps({"open": 1})),
+             "f": node("f", "d1", "d1", 6, "Cita fija", extra=_j.dumps({"lock": 1}))}
+    await t.open({"docs": [doc("d1", "Silmarillion")], "nodes": nodes, "images": {}, "settings": {}})
+    html = await t.ev("async () => { const m = await import('./js/features.js'); return m.buildExportHtml(window.treedots); }")
+    check('class="it grp g-first"' in html.replace(' has-kids', '') or 'grp g-first' in html, "el HTML no marca el grupo")
+    check("g-last" in html and "Casa de Fëanor" in html, "el HTML no cierra el grupo o no lleva el nombre")
+    check("spoiler" in html and 'class="node-spoiler"' in html, "el HTML no lleva los spoilers")
+    check("Abierto ahora con su clave" not in html, "el HTML exportó un ítem con contraseña")
+    check('class="lock"' in html, "el HTML no marca el bloqueo")
+    locked = await t.ev("async (h) => { const m = await import('./js/features.js'); return m.lockExportHtml(h, 'abc'); }", html)
+    check("Juramento" not in locked and "gatebox" in locked, "el HTML con contraseña quedó en claro")
+    path = os.path.join(tempfile.mkdtemp(), "x.html")
+    open(path, "w", encoding="utf-8").write(locked)
+    pg = await t.p.context.new_page()
+    await pg.goto("file://" + path)
+    await pg.fill("#gate input", "mala")
+    await pg.click("#gate button")
+    await pg.wait_for_timeout(1500)
+    check("incorrecta" in await pg.text_content("#gate .err"), "no avisó la contraseña incorrecta")
+    await pg.fill("#gate input", "abc")
+    await pg.click("#gate button")
+    await pg.wait_for_timeout(1500)
+    check("Juramento" in await pg.text_content("body") and await pg.locator(".bar").count() == 1, "no abrió el HTML con la contraseña")
+    await pg.click("li[data-id=d] .c")
+    check(await pg.evaluate("() => document.querySelector('li[data-id=d]').classList.contains('shown')"), "el spoiler no se muestra con un clic")
+    await pg.close()
+
+
+@test
 async def idiomas(t):
     # sin elección: toma el idioma del sistema (el Chromium de pruebas está en inglés)
     await t.open({"docs": [doc("d1", "Notes")], "nodes": {"a": node("a", "d1", "d1", 1, "Call Ana", checkbox=True), "b": node("b", "d1", "d1", 2, "Call bank", checkbox=True, checked=True)}, "images": {}, "settings": {}}, lang=None)
@@ -2473,11 +2719,14 @@ async def plantillas(t):
     }
     await t.open({"docs": [doc("d1", "Doc")], "nodes": nodes, "images": {}, "settings": {}})
     await open_item_menu(t, "tp")
-    await t.p.click(".Menu-item >> text=Guardar como plantilla")
+    await menu_pick(t, "Guardar como plantilla")
     await t.wait(150)
     await open_item_menu(t, "tp")
+    await t.p.hover(".Menu-item:has-text('Más')")
+    await t.wait(100)
     labels = await t.ev("() => [...document.querySelectorAll('.Menu-item')].map(e => e.textContent)")
     check(any("Quitar de plantillas" in l for l in labels), f"el menú no ofrece quitar la plantilla: {labels}")
+    await t.key("Escape")
     await t.key("Escape")
     await t.edit("otro")
     await t.key("End", "Enter")
@@ -2852,7 +3101,7 @@ async def pasar_item_a_documento_nuevo(t):
     await t.p.hover('.Node[data-id="h2"] > .Node-self')
     await t.p.click('.Node[data-id="h2"] > .Node-self [data-action="menu"]', force=True)
     await t.wait(150)
-    await t.p.click(".Menu-item >> text=Pasar a documento nuevo")
+    await menu_pick(t, "Pasar a documento nuevo")
     await t.wait(600)
     s = await t.store()
     got = [x["content"] for x in s]

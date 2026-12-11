@@ -6,7 +6,7 @@ export function uid() {
 }
 
 const EMPTY = Object.freeze([]);
-const FIELDS = ['content', 'note', 'checked', 'checkbox', 'color', 'heading', 'collapsed', 'numbered'];
+const FIELDS = ['content', 'note', 'checked', 'checkbox', 'color', 'heading', 'collapsed', 'numbered', 'extra'];
 /** Lo que comparten los espejos de un ítem (los hijos y el plegado son de cada lugar). */
 export const MIRROR_FIELDS = ['content', 'note', 'checked', 'checkbox', 'color', 'heading'];
 
@@ -102,7 +102,7 @@ export class DocStore {
     const n = {
       id: uid(), doc_id: this.id, parent_id: parentId, position: 0,
       content: '', note: '', checked: false, checkbox: false, color: 0, heading: 0,
-      collapsed: false, numbered: false, mirror: '', created: t, modified: t, ...fields,
+      collapsed: false, numbered: false, mirror: '', extra: '', created: t, modified: t, ...fields,
     };
     n.parent_id = parentId;
     n.doc_id = this.id;
@@ -171,12 +171,19 @@ export class DocStore {
 
   /** Copia profunda de un subárbol (para duplicar, mover a otro documento, portapapeles).
    *  keepMirror: al mover, el ítem sigue siendo espejo; al duplicar o copiar, no. */
-  cloneTree(id, keepMirror = false) {
+  cloneTree(id, keepMirror = false, gmap = null) {
     const n = this.nodes.get(id);
     const out = {};
     for (const f of FIELDS) out[f] = n[f];
     if (keepMirror && n.mirror) out.mirror = n.mirror;
-    out.children = this.children(id).map(c => this.cloneTree(c, keepMirror));
+    // una copia de un grupo es un grupo nuevo (pasar el mismo gmap a todos los ítems copiados juntos)
+    if (!keepMirror && out.extra && out.extra.includes('"g"')) {
+      try {
+        const e = JSON.parse(out.extra);
+        if (e.g) { gmap ||= new Map(); if (!gmap.has(e.g)) gmap.set(e.g, uid()); e.g = gmap.get(e.g); out.extra = JSON.stringify(e); }
+      } catch { /* nada */ }
+    }
+    out.children = this.children(id).map(c => this.cloneTree(c, keepMirror, gmap));
     return out;
   }
 

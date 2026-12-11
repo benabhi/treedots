@@ -4,12 +4,19 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
-## [Sin publicar]
+## [1.7.0] - 2026-12-11
 
 ### Agregado
+- Grupos de ítems (`Ctrl+G`, desagrupar con `Ctrl+Shift+G`): varios ítems hermanos se tratan como uno sin crear un padre. Se ven con un corchete redondeado al borde derecho del documento y su nombre arriba ("GRUPO" por defecto). Clic en el corchete: selecciona el grupo. Clic en el nombre: color (por grupo), cambiar nombre, colapsar, bloquear, copiar enlace al grupo, agregar a marcadores y desagrupar. Mover, indentar, arrastrar y eliminar actúan sobre el grupo entero; duplicar o copiar crea un grupo nuevo. `[[` ofrece los grupos por nombre y la búsqueda tiene `grupos` y `grupo:nombre`.
+- Bloquear un ítem (no se edita, mueve ni borra) y bloquear un documento entero (solo lectura, con aviso arriba y candado en el panel de archivos). Filtro `bloqueados`.
+- Spoilers: un ítem entero borroso hasta hacer clic, o una parte del texto con `||texto||`. "Mostrar todos los spoilers" en el menú y en la paleta. Filtro `spoilers`.
+- Contraseña en un ítem o en un documento: texto, nota e hijos (o el documento entero) se guardan cifrados con AES-256 y no aparecen en búsquedas, tags, tareas ni exportaciones. Al cambiar de documento se vuelven a cerrar solos. Al proteger un ítem se borran sus versiones anteriores del historial.
+- Exportar a HTML con contraseña: el archivo queda cifrado con una contraseña nueva y se abre en cualquier navegador.
+- El HTML exportado muestra los grupos, los spoilers (borrosos hasta hacer clic) y los candados; lo que tiene contraseña sale como "Protegido con contraseña".
 - Mapas: un marcador que tiene el enlace de otro marcador muestra una flechita ↗, su ficha trae el botón "Ir a 📍 …" y el doble clic sobre él lleva directo a la otra imagen, centrada en ese marcador.
 
 ### Cambiado
+- Menú del bullet ordenado: arriba los colores, los títulos y lo más usado (zoom, nota, colapsar, enlace, marcadores, eliminar); el resto en seis submenús: Ver y plegar, Insertar, Mover y ordenar, Espejo, Proteger y agrupar, Más. No se quitó ninguna opción y los atajos son los mismos.
 - Imágenes anotadas: el botón PNG ofrece "Guardar en la PC…" (elegís carpeta y nombre) o "Agregar al documento" (como antes).
 - Imágenes anotadas: la búsqueda de marcadores (lupa o `Ctrl+F`) aparece flotando debajo de la lupa y ya no ensancha ni parte la barra en dos. Con el panel angosto la barra queda en un solo renglón: "Capas" y "Ver" muestran solo el ícono.
 

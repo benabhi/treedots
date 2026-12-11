@@ -55,7 +55,7 @@ const mockApi = {
   async loadDoc(docId) { return Object.values(mockDb().nodes).filter(n => n.doc_id === docId).sort((a, b) => a.position - b.position); },
   async saveNodes(docId, upserts, deletes) {
     const db = mockDb();
-    for (const n of upserts) db.nodes[n.id] = n;
+    for (const n of upserts) { db.nodes[n.id] = n; if ((n.extra || '').includes('"sec"') && db.history) delete db.history[n.id]; }
     // espejos: lo compartido llega a los otros lugares (como hace la base real)
     const SHARED = ['content', 'note', 'checked', 'checkbox', 'color', 'heading'];
     for (const n of upserts) {
@@ -106,7 +106,7 @@ const mockApi = {
     for (const d of db.docs) for (const n of Object.values(db.nodes)) {
       if (n.doc_id !== d.id) continue;
       const t = (n.content + '\n' + n.note).toLowerCase();
-      if (terms.every(x => t.includes(x))) out.push({ doc_id: d.id, doc_title: d.title, node_id: n.id, content: n.content, note: n.note, checkbox: !!n.checkbox, checked: !!n.checked, color: n.color || 0, modified: n.modified || 0, mirror: n.mirror || '' });
+      if (terms.every(x => t.includes(x))) out.push({ doc_id: d.id, doc_title: d.title, node_id: n.id, content: n.content, note: n.note, checkbox: !!n.checkbox, checked: !!n.checked, color: n.color || 0, modified: n.modified || 0, mirror: n.mirror || '', extra: n.extra || '' });
       if (out.length >= (all ? 20000 : 500)) return out;
     }
     return out;

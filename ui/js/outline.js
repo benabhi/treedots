@@ -16,6 +16,7 @@ import { openChronology, setBookDate } from './chrono.js';
 import { shownKey } from './keys.js';
 import { allRelations } from './relations.js';
 import { copyMirror, pasteMirror, canPasteMirror, showMirrorPlaces, unlinkMirror } from './mirror.js';
+import { ex, isLocked, blocked, toggleLock, toggleSpoiler, makeGroup, ungroup, expandGroups, groupMembers, groupOf, groupMenu, drawGroups, docLocked, setDocLock, protectItem, openItem, closeItem, removeItemPassword } from './protect.js';
 
 const isMac = navigator.platform.includes('Mac');
 const mod = (e) => (isMac ? e.metaKey : e.ctrlKey);
@@ -25,6 +26,11 @@ const FIRST_BATCH = 600;
 // ---------------- Texto y cursor en contenteditable ----------------
 
 /** Si el texto es un único bloque ```lenguaje (cerrado o no), devuelve { lang, code }. */
+function exClass(n) {
+  const e = ex(n);
+  return (e.sp ? ' is-spoiler' : '') + (e.lock ? ' is-locked' : '') + (e.sec ? ' is-sealed' : '') + (e.g ? ' is-grouped' : '');
+}
+
 function parseFence(text) {
   const m = /^```([^\n`]*)\n([\s\S]*?)\n?```$/.exec(text) || /^```([^\n`]*)\n((?:(?!```)[\s\S])*)$/.exec(text);
   return m ? { lang: m[1].trim(), code: m[2] } : null;
@@ -241,7 +247,7 @@ export class Outline {
     this.initFormatBar();
     watchMermaid(this.docEl);
     watchAnnotations(this.docEl, this.app);
-    new MutationObserver((recs) => { if (recs.some(r => [...r.addedNodes].some(n => n.nodeType === 1 && !n.classList.contains('Backlinks')))) this.backlinksSoon(); })
+    new MutationObserver((recs) => { if (recs.some(r => [...r.addedNodes].some(n => n.nodeType === 1 && !n.classList.contains('Backlinks') && !n.classList.contains('GroupLayer') && !n.classList.contains('GroupBracket')))) this.backlinksSoon(); })
       .observe(this.docEl, { childList: true, subtree: true });
     window.addEventListener('resize', fitBottom);
     this.store = null;
@@ -429,7 +435,7 @@ export class Outline {
 
     const outer = h('div', { class: 'Node' + (kids.length ? ' has-children' : '') + (collapsed && kids.length ? ' is-collapsed' : '') + (n.checked ? ' is-checked' : ''), 'data-id': id,
       role: 'treeitem', 'aria-expanded': kids.length ? String(!collapsed) : null, 'aria-checked': n.checkbox ? String(!!n.checked) : null });
-    const self = h('div', { class: 'Node-self' + (level ? ` is-heading${level}` : '') + (isTemplate(this.app, id) ? ' is-template' : '') + (this.app.isBookmarked(id) ? ' is-bookmarked' : '') + (n.mirror ? ' is-mirror' : '') });
+    const self = h('div', { class: 'Node-self' + (level ? ` is-heading${level}` : '') + (isTemplate(this.app, id) ? ' is-template' : '') + (this.app.isBookmarked(id) ? ' is-bookmarked' : '') + (n.mirror ? ' is-mirror' : '') + (n.extra ? exClass(n) : '') });
 
     // botones y casilla: copias de un molde (más rápido que armar el SVG en cada ítem)
     const proto = this.proto || (this.proto = {
@@ -448,11 +454,13 @@ export class Outline {
     const cc = h('div', { class: 'Node-contentContainer' + (n.color ? ` has-color mod-color-label-${n.color}` : '') });
     const content = h('div', { class: 'Node-content' });
     const rendered = h('div', { class: 'Node-renderedContent' });
-    rendered.innerHTML = render(text, this.contentCtx()) || '';
+    const e = n.extra ? ex(n) : null;
+    if (e && e.sec) rendered.innerHTML = `<span class="node-sealed" data-action="unseal">${icons.key}<span>${esc(tr('Protegido con contraseña · clic para abrir'))}</span></span>`;
+    else rendered.innerHTML = (render(text, this.contentCtx()) || '') + (e && e.open ? `<span class="node-sealOpen" data-action="seal" title="${esc(tr('Volver a proteger con la contraseña'))}">${icons.unlock}<span>${esc(tr('Cerrar'))}</span></span>` : '') + (e && e.lock ? `<span class="node-lockIcon" title="${esc(tr('Bloqueado'))}">${icons.lock}</span>` : '');
     if (this.filter) this.markHits(rendered);
     const noteC = h('div', { class: 'Node-noteContainer' + (n.note ? '' : ' is-empty') },
       h('div', { class: 'Node-note' }),
-      h('div', { class: 'Node-renderedNote', html: render(n.note, this.imageCtx()) }));
+      h('div', { class: 'Node-renderedNote', html: e && e.sec ? '' : render(n.note, this.imageCtx()) }));
     cc.append(content, rendered, noteC);
     self.append(cc);
     outer.append(self);
@@ -532,6 +540,7 @@ export class Outline {
     old.replaceWith(fresh);
     if (ed) this.edit(ed.id, ed.field, ed.caret.start, ed.caret.end);
     this.applySelectionClasses();
+    this.scheduleThread();
     this.app.updateStatsSoon();
   }
 
@@ -565,6 +574,12 @@ export class Outline {
   edit(id, field = 'content', caret = 'end', caretEnd) {
     const self = this.selfOf(id);
     if (!self) return false;
+    if (this.store && (id === this.store.id ? docLocked(this.app, this.store.doc) : isLocked(this, id))) {
+      // bloqueado: se puede leer y seleccionar, pero no escribir
+      if (this.editing && this.editing.id !== id) this.exitEdit();
+      if (!this.editing) { blocked(this, [id]); this.setSelection(id, id); }
+      return false;
+    }
     if (this.editing && this.editing.id === id && this.editing.field === field) {
       this.placeCaret(caret, caretEnd);
       return true;
@@ -630,7 +645,16 @@ export class Outline {
 
   scheduleThread() {
     if (this.threadRaf) return;
-    this.threadRaf = requestAnimationFrame(() => { this.threadRaf = null; this.drawThread(); });
+    this.threadRaf = requestAnimationFrame(() => { this.threadRaf = null; this.drawThread(); drawGroups(this); });
+  }
+
+  drawGroupsSoon() { this.scheduleThread(); }
+
+  /** Muestra u oculta de una vez todos los spoilers del documento. */
+  toggleSpoilersShown() {
+    const on = !this.docEl.classList.contains('is-spoilersShown');
+    this.docEl.classList.toggle('is-spoilersShown', on);
+    toast(on ? tr('Spoilers visibles en este documento') : tr('Spoilers ocultos'));
   }
 
   /** Dibuja la línea que baja desde cada ancestro hasta el ítem activo (bullet threading). */
@@ -951,9 +975,9 @@ export class Outline {
 
   indent(ids = null) {
     const s = this.store;
-    const list = ids || (this.editing ? [this.editing.id] : []);
+    const list = expandGroups(s, ids || (this.editing ? [this.editing.id] : []));
     const tops = this.topLevel(list).filter(id => id !== this.rootId);
-    if (!tops.length) return;
+    if (!tops.length || blocked(this, tops)) return;
     const first = tops[0];
     const idx = s.indexOf(first);
     if (idx <= 0) return;
@@ -969,9 +993,9 @@ export class Outline {
 
   outdent(ids = null) {
     const s = this.store;
-    const list = ids || (this.editing ? [this.editing.id] : []);
+    const list = expandGroups(s, ids || (this.editing ? [this.editing.id] : []));
     const tops = this.topLevel(list).filter(id => id !== this.rootId);
-    if (!tops.length) return;
+    if (!tops.length || blocked(this, tops)) return;
     const parent = s.parentOf(tops[0]);
     if (parent === this.rootId) return;
     const grand = s.parentOf(parent);
@@ -1003,8 +1027,8 @@ export class Outline {
 
   swap(dir) {
     const s = this.store;
-    const ids = this.selection.length ? this.topLevel(this.selection) : (this.editing ? [this.editing.id] : []);
-    if (!ids.length || ids.includes(this.rootId)) return;
+    const ids = this.topLevel(expandGroups(s, this.selection.length ? this.topLevel(this.selection) : (this.editing ? [this.editing.id] : [])));
+    if (!ids.length || ids.includes(this.rootId) || blocked(this, ids)) return;
     const parent = s.parentOf(ids[0]);
     if (ids.some(id => s.parentOf(id) !== parent)) return;
     const sib = s.children(parent);
@@ -1017,8 +1041,9 @@ export class Outline {
     }
     if (dir > 0 && last === sib.length - 1) return;
     this.op(() => {
-      if (dir < 0) { const other = sib[first - 1]; s.move(other, parent, last + 1); }
-      else { const other = sib[last + 1]; s.move(other, parent, first); }
+      // un grupo vecino se salta entero
+      if (dir < 0) { for (const o of groupMembers(s, sib[first - 1])) s.move(o, parent, s.indexOf(ids[ids.length - 1]) + 1); }
+      else { for (const o of groupMembers(s, sib[last + 1])) s.move(o, parent, s.indexOf(ids[0])); }
     });
     if (this.selection.length) { this.applySelectionClasses(); }
     else this.restoreFocus(focus);
@@ -1026,8 +1051,8 @@ export class Outline {
 
   deleteItems(ids) {
     const s = this.store;
-    const tops = this.topLevel(ids).filter(id => id !== this.rootId);
-    if (!tops.length) return;
+    const tops = this.topLevel(expandGroups(s, ids)).filter(id => id !== this.rootId);
+    if (!tops.length || blocked(this, tops)) return;
     const order = this.visibleIds();
     const firstIdx = order.indexOf(tops[0]);
     let target = null;
@@ -1162,7 +1187,7 @@ export class Outline {
   toggleChecked(ids) {
     const s = this.store;
     ids = ids.filter(id => id !== this.store.id);
-    if (!ids.length) return;
+    if (!ids.length || blocked(this, ids)) return;
     const target = !ids.every(id => s.get(id).checked);
     const focus = this.focusInfo();
     this.store.checkpoint('op', null, focus);
@@ -1178,7 +1203,7 @@ export class Outline {
   toggleCheckbox(ids) {
     const s = this.store;
     ids = ids.filter(id => id !== this.store.id);
-    if (!ids.length) return;
+    if (!ids.length || blocked(this, ids)) return;
     const target = !ids.every(id => s.get(id).checkbox);
     this.store.checkpoint('op', null, this.focusInfo());
     ids.forEach(id => s.update(id, { checkbox: target }));
@@ -1188,7 +1213,7 @@ export class Outline {
   setField(ids, field, valueFn) {
     const s = this.store;
     ids = ids.filter(id => id !== this.store.id);
-    if (!ids.length) return;
+    if (!ids.length || blocked(this, ids)) return;
     this.store.checkpoint('op', null, this.focusInfo());
     ids.forEach(id => s.update(id, { [field]: valueFn(s.get(id)) }));
     ids.forEach(id => this.rerenderNode(id));
@@ -1348,10 +1373,11 @@ export class Outline {
   }
 
   copySelection(cut = false) {
-    const tops = this.topLevel(this.selection);
+    const tops = this.topLevel(expandGroups(this.store, this.selection));
     if (!tops.length) return;
     const text = treeToText(this.store, tops);
-    internalClipboard = { text: text.trim(), trees: tops.map(id => this.store.cloneTree(id)) };
+    const gmap = new Map();
+    internalClipboard = { text: text.trim(), trees: tops.map(id => this.store.cloneTree(id, false, gmap)) };
     navigator.clipboard && navigator.clipboard.writeText(text).catch(() => {});
     if (cut) this.deleteItems(tops);
     else toast(tops.length === 1 ? tr('1 ítem copiado') : tr('{0} ítems copiados', tops.length));
@@ -1612,7 +1638,23 @@ export class Outline {
       const docs = this.app.docs.filter(d => d.kind === 'doc' && (!q || (d.title || '').toLowerCase().includes(q)))
         .sort((a, b) => ((b.title || '').toLowerCase().startsWith(q) ? 1 : 0) - ((a.title || '').toLowerCase().startsWith(q) ? 1 : 0)).slice(0, 5)
         .map(d => ({ label: '📄 ' + (d.title || tr('Sin título')), sub: tr('documento'), insert: `[${(d.title || tr('Sin título')).replace(/[\[\]]/g, '').slice(0, 120)}](treedots://doc/${d.id})` }));
-      items = [...docs, ...[...local, ...remote].map(it => ({
+      // grupos con nombre (de los documentos abiertos en esta sesión)
+      const groups = [];
+      for (const st of [this.store, ...[...this.app.stores.values()].filter(x => x !== this.store)]) {
+        const seen = new Set();
+        for (const [gid, n] of st.nodes) {
+          const e = n.extra ? ex(n) : null;
+          if (!e || !e.g || seen.has(e.g)) continue;
+          seen.add(e.g);
+          const name = e.gn || tr('Grupo');
+          if (q && !name.toLowerCase().includes(q)) continue;
+          const first = groupMembers(st, gid)[0];
+          groups.push({ label: '▤ ' + name, sub: tr('grupo') + ' · ' + (st.doc.title || ''), insert: `[${name.replace(/[\[\]]/g, '')}](treedots://node/${first}?doc=${st.id}&group=1)` });
+          if (groups.length >= 5) break;
+        }
+        if (groups.length >= 5) break;
+      }
+      items = [...docs, ...groups, ...[...local, ...remote].map(it => ({
         label: it.label.length > 80 ? it.label.slice(0, 80) + '…' : it.label,
         sub: it.sub,
         insert: `[${it.label.replace(/[\[\]]/g, '').slice(0, 120)}](treedots://node/${it.id}?doc=${it.doc})`,
@@ -1812,54 +1854,82 @@ export class Outline {
       const kind = fileKind(m[1], /\.[a-z0-9]{2,5}$/i.test(m[1]) ? 'file' : 'image');
       if (kind === 'image') { mapImage = { name: m[1], id: m[2] }; break; }
     }
+    const e = ex(n);
+    const grouped = !!groupOf(s, id);
+    const locked = ids.every(x => ex(s.get(x)).lock);
+    const spoiler = ids.every(x => ex(s.get(x)).sp);
     const items = [
+      { custom: colors },
+      { custom: heads },
+      '-',
+      { label: tr('Zoom'), icon: 'zoomIn', shortcut: sc('Ctrl+]'), action: () => this.zoom(id) },
+      { label: n.note ? tr('Editar nota') : tr('Agregar nota'), icon: 'note', shortcut: 'Shift+↵', action: () => this.edit(id, 'note', 'end') },
       hasKids ? (n.collapsed
         ? { label: tr('Expandir'), icon: 'plus', shortcut: sc('Ctrl+.'), action: () => this.toggleCollapse(id, false) }
         : { label: tr('Colapsar'), icon: 'minus', shortcut: sc('Ctrl+.'), action: () => this.toggleCollapse(id, true) }) : null,
-      { label: tr('Colapsar todo'), icon: 'minus', shortcut: sc('Ctrl+Shift+.'), disabled: !hasKids, action: () => this.setCollapsedDeep(id, true) },
-      { label: tr('Expandir hasta nivel'), icon: 'plus', disabled: !hasKids, submenu: [1, 2, 3, 4, 5].map(l => ({ label: tr("Nivel {0}", l), action: () => this.setCollapsedDeep(id, false, l) })).concat([{ label: tr('Todo'), action: () => this.setCollapsedDeep(id, false) }]) },
-      { label: tr('Colapsar hermanos'), icon: null, action: () => this.op(() => { for (const sib of s.children(s.parentOf(id))) if (sib !== id && s.hasChildren(sib)) s.update(sib, { collapsed: true }); }) },
-      { label: tr('Zoom'), icon: 'zoomIn', shortcut: sc('Ctrl+]'), action: () => this.zoom(id) },
-      { label: n.note ? tr('Editar nota') : tr('Agregar nota'), icon: 'note', shortcut: 'Shift+↵', action: () => this.edit(id, 'note', 'end') },
-      { label: tr('Insertar archivo…'), icon: 'clip', action: () => { this.edit(id, 'content', 'end'); this.pickFiles(); } },
-      { label: tr('Insertar video o audio desde enlace…'), icon: 'video', action: () => this.insertMediaLink(id) },
-      mapImage ? { label: tr('Anotar imagen'), icon: 'image', action: () => openMap(this.app, mapImage.id, mapImage.name, { anchor: { doc: this.store.id, node: id } }).catch(e => toast(tr('No se pudo abrir el mapa: ') + e)) } : null,
-      { label: tr('Eliminar'), icon: 'trash', shortcut: sc('Ctrl+Shift+⌫'), action: () => this.deleteItems(ids) },
-      { label: tr('Eliminar ítems completados'), icon: 'trash', disabled: !hasKids, action: () => this.deleteChecked(id) },
+      { label: tr('Copiar enlace al ítem'), icon: 'link', action: () => this.copyLink(id) },
       this.app.isBookmarked(id)
         ? { label: tr('Quitar de marcadores'), icon: 'star', action: () => this.app.removeBookmark(id) }
         : { label: tr('Agregar a marcadores'), icon: 'star', action: () => this.app.addBookmark(this.store.id, id) },
-      { label: tr('Fecha en la cronología…'), icon: 'hourglass', action: () => setBookDate(this, id) },
-      { label: tr('Pasar a documento nuevo'), icon: 'doc', action: () => this.app.itemToNewDoc(id) },
-      { label: tr('Historial…'), icon: 'refs', action: () => showHistory(this.app, id) },
-      { label: isTemplate(this.app, id) ? tr('Quitar de plantillas') : tr('Guardar como plantilla'), icon: 'copy', action: () => toggleTemplate(this.app, id) },
-      { label: tr('Ordenar'), icon: 'sort', disabled: !hasKids, submenu: [
-        { label: 'A → Z', action: () => this.sortChildren(id, 'az') },
-        { label: 'Z → A', action: () => this.sortChildren(id, 'za') },
-        { label: tr('Por fecha (!)'), action: () => this.sortChildren(id, 'date') },
-        { label: tr('Completados al final'), action: () => this.sortChildren(id, 'checked') },
+      mapImage ? { label: tr('Anotar imagen'), icon: 'image', action: () => openMap(this.app, mapImage.id, mapImage.name, { anchor: { doc: this.store.id, node: id } }).catch(err => toast(tr('No se pudo abrir el mapa: ') + err)) } : null,
+      { label: tr('Eliminar'), icon: 'trash', shortcut: sc('Ctrl+Shift+⌫'), action: () => this.deleteItems(ids) },
+      '-',
+      { label: tr('Ver y plegar'), icon: 'eye', submenu: [
+        { label: tr('Colapsar todo'), icon: 'minus', shortcut: sc('Ctrl+Shift+.'), disabled: !hasKids, action: () => this.setCollapsedDeep(id, true) },
+        { label: tr('Expandir hasta nivel'), icon: 'plus', disabled: !hasKids, submenu: [1, 2, 3, 4, 5].map(l => ({ label: tr("Nivel {0}", l), action: () => this.setCollapsedDeep(id, false, l) })).concat([{ label: tr('Todo'), action: () => this.setCollapsedDeep(id, false) }]) },
+        { label: tr('Colapsar hermanos'), icon: null, action: () => this.op(() => { for (const sib of s.children(s.parentOf(id))) if (sib !== id && s.hasChildren(sib)) s.update(sib, { collapsed: true }); }) },
+        { label: this.docEl.classList.contains('is-spoilersShown') ? tr('Ocultar los spoilers') : tr('Mostrar todos los spoilers'), icon: 'eyeOff', action: () => this.toggleSpoilersShown() },
       ] },
-      { label: tr('Buscar y reemplazar…'), icon: 'replace', action: () => this.searchReplace(id) },
-      '-',
-      { label: tr('Indentar'), icon: 'indent', shortcut: 'Tab', action: () => this.indent(ids) },
-      s.parentOf(id) !== this.rootId ? { label: tr('Desindentar'), icon: 'indent', shortcut: 'Shift+Tab', action: () => this.outdent(ids) } : null,
-      { label: tr('Mover a…'), icon: 'move', shortcut: sc('Ctrl+Shift+M'), action: () => this.app.moveTo(ids) },
-      { label: tr('Duplicar'), icon: 'copy', action: () => this.duplicate(ids) },
-      { label: tr('Copiar como espejo'), icon: 'mirror', shortcut: sc(shownKey(this.app, 'Ctrl+Alt+C')), action: () => copyMirror(this.app, id) },
-      canPasteMirror(this.app) ? { label: tr('Pegar espejo aquí'), icon: 'mirror', shortcut: sc(shownKey(this.app, 'Ctrl+Alt+V')), action: () => pasteMirror(this.app, id) } : null,
-      n.mirror ? { label: tr('Otros lugares del espejo…'), icon: 'mirror', action: () => showMirrorPlaces(this.app, id, rect) } : null,
-      n.mirror ? { label: tr('Desvincular espejo'), icon: 'mirror', action: () => unlinkMirror(this.app, id) } : null,
-      '-',
-      { label: n.checkbox ? tr('Quitar checkbox') : tr('Agregar checkbox'), icon: 'checkbox', shortcut: sc('Ctrl+Shift+C'), action: () => this.toggleCheckbox(ids) },
-      { label: tr('Agregar checkbox a los hijos'), icon: 'checkbox', disabled: !hasKids, action: () => this.op(() => s.children(id).forEach(k => s.update(k, { checkbox: true }))) },
-      { label: n.checked ? tr('Desmarcar') : tr('Marcar como completado'), icon: 'check', shortcut: sc('Ctrl+↵'), action: () => this.toggleChecked(ids) },
-      { label: n.numbered ? tr('Quitar numeración') : tr('Numerar hijos'), icon: 'number', shortcut: sc('Ctrl+Shift+X'), action: () => this.toggleNumbered(id) },
-      '-',
-      { label: tr('Copiar enlace al ítem'), icon: 'link', action: () => this.copyLink(id) },
-      { label: tr('Ver referencias'), icon: 'refs', action: () => this.app.showReferences(this.store.id, id) },
-      { label: tr('Exportar…'), icon: 'export', action: () => this.app.exportDialog(this.store.doc, id) },
-      { custom: colors },
-      { custom: heads },
+      { label: tr('Insertar'), icon: 'plus', submenu: [
+        { label: tr('Insertar archivo…'), icon: 'clip', action: () => { this.edit(id, 'content', 'end'); this.pickFiles(); } },
+        { label: tr('Insertar video o audio desde enlace…'), icon: 'video', action: () => this.insertMediaLink(id) },
+        { label: tr('Fecha en la cronología…'), icon: 'hourglass', action: () => setBookDate(this, id) },
+        '-',
+        { label: n.checkbox ? tr('Quitar checkbox') : tr('Agregar checkbox'), icon: 'checkbox', shortcut: sc('Ctrl+Shift+C'), action: () => this.toggleCheckbox(ids) },
+        { label: tr('Agregar checkbox a los hijos'), icon: 'checkbox', disabled: !hasKids, action: () => { if (!blocked(this, [id])) this.op(() => s.children(id).forEach(k => s.update(k, { checkbox: true }))); } },
+        { label: n.checked ? tr('Desmarcar') : tr('Marcar como completado'), icon: 'check', shortcut: sc('Ctrl+↵'), action: () => this.toggleChecked(ids) },
+        { label: n.numbered ? tr('Quitar numeración') : tr('Numerar hijos'), icon: 'number', shortcut: sc('Ctrl+Shift+X'), action: () => this.toggleNumbered(id) },
+      ] },
+      { label: tr('Mover y ordenar'), icon: 'move', submenu: [
+        { label: tr('Mover a…'), icon: 'move', shortcut: sc('Ctrl+Shift+M'), action: () => this.app.moveTo(expandGroups(s, ids)) },
+        { label: tr('Indentar'), icon: 'indent', shortcut: 'Tab', action: () => this.indent(ids) },
+        s.parentOf(id) !== this.rootId ? { label: tr('Desindentar'), icon: 'indent', shortcut: 'Shift+Tab', action: () => this.outdent(ids) } : null,
+        { label: tr('Duplicar'), icon: 'copy', action: () => this.duplicate(ids) },
+        { label: tr('Pasar a documento nuevo'), icon: 'doc', action: () => this.app.itemToNewDoc(id) },
+        { label: tr('Ordenar'), icon: 'sort', disabled: !hasKids, submenu: [
+          { label: 'A → Z', action: () => this.sortChildren(id, 'az') },
+          { label: 'Z → A', action: () => this.sortChildren(id, 'za') },
+          { label: tr('Por fecha (!)'), action: () => this.sortChildren(id, 'date') },
+          { label: tr('Completados al final'), action: () => this.sortChildren(id, 'checked') },
+        ] },
+      ] },
+      { label: tr('Espejo'), icon: 'mirror', submenu: [
+        { label: tr('Copiar como espejo'), icon: 'mirror', shortcut: sc(shownKey(this.app, 'Ctrl+Alt+C')), action: () => copyMirror(this.app, id) },
+        canPasteMirror(this.app) ? { label: tr('Pegar espejo aquí'), icon: 'mirror', shortcut: sc(shownKey(this.app, 'Ctrl+Alt+V')), action: () => pasteMirror(this.app, id) } : null,
+        n.mirror ? { label: tr('Otros lugares del espejo…'), icon: 'mirror', action: () => showMirrorPlaces(this.app, id, rect) } : null,
+        n.mirror ? { label: tr('Desvincular espejo'), icon: 'mirror', action: () => unlinkMirror(this.app, id) } : null,
+      ] },
+      { label: tr('Proteger y agrupar'), icon: 'lock', submenu: [
+        grouped
+          ? { label: tr('Desagrupar'), icon: 'group', shortcut: sc(shownKey(this.app, 'Ctrl+Shift+G')), action: () => ungroup(this, id) }
+          : { label: tr('Agrupar con los seleccionados'), icon: 'group', shortcut: sc(shownKey(this.app, 'Ctrl+G')), disabled: ids.length < 2, action: () => makeGroup(this, ids) },
+        grouped ? { label: tr('Opciones del grupo…'), icon: 'group', action: () => groupMenu(this, id, rect) } : null,
+        '-',
+        { label: locked ? tr('Desbloquear') : tr('Bloquear'), icon: locked ? 'unlock' : 'lock', action: () => toggleLock(this, ids) },
+        { label: spoiler ? tr('Quitar spoiler') : tr('Spoiler (ocultar hasta hacer clic)'), icon: 'eyeOff', action: () => toggleSpoiler(this, ids) },
+        e.sec ? { label: tr('Abrir con la contraseña…'), icon: 'key', action: () => openItem(this, id) }
+          : e.open ? { label: tr('Cerrar (volver a proteger)'), icon: 'key', action: () => closeItem(this, id) }
+          : { label: tr('Proteger con contraseña…'), icon: 'key', disabled: !!n.mirror, action: () => protectItem(this, id) },
+        e.open ? { label: tr('Quitar la contraseña'), icon: 'key', action: () => removeItemPassword(this, id) } : null,
+      ] },
+      { label: tr('Más'), icon: 'menu', submenu: [
+        { label: tr('Historial…'), icon: 'refs', action: () => showHistory(this.app, id) },
+        { label: tr('Ver referencias'), icon: 'refs', action: () => this.app.showReferences(this.store.id, id) },
+        { label: isTemplate(this.app, id) ? tr('Quitar de plantillas') : tr('Guardar como plantilla'), icon: 'copy', action: () => toggleTemplate(this.app, id) },
+        { label: tr('Buscar y reemplazar…'), icon: 'replace', action: () => this.searchReplace(id) },
+        { label: tr('Eliminar ítems completados'), icon: 'trash', disabled: !hasKids, action: () => this.deleteChecked(id) },
+        { label: tr('Exportar…'), icon: 'export', action: () => this.app.exportDialog(this.store.doc, id) },
+      ] },
     ];
     showMenu(items, rect, { side: 'left', onClose: () => { self && self.classList.remove('is-menuOpen'); nodeEl && nodeEl.classList.remove('is-menuTarget'); } });
   }
@@ -1888,15 +1958,17 @@ export class Outline {
 
   duplicate(ids) {
     const s = this.store;
-    const tops = this.topLevel(ids).filter(i => i !== this.rootId);
-    if (!tops.length) return;
+    const tops = this.topLevel(expandGroups(s, ids)).filter(i => i !== this.rootId);
+    if (!tops.length || blocked(this, [])) return;
     let last;
+    const gmap = new Map();
     this.op(() => {
       const lastId = tops[tops.length - 1];
       let at = s.indexOf(lastId) + 1;
       const parent = s.parentOf(lastId);
-      for (const id of tops) { last = s.insertTree(parent, at++, s.cloneTree(id)); }
+      for (const id of tops) { last = s.insertTree(parent, at++, s.cloneTree(id, false, gmap)); }
     });
+    this.drawGroupsSoon();
     if (last) this.edit(last.id, 'content', 'end');
   }
 
@@ -1970,6 +2042,15 @@ export class Outline {
 
     doc.addEventListener('mousedown', (e) => {
       const t = e.target;
+      const br = t.closest('.GroupBracket');
+      if (br) {
+        e.preventDefault(); e.stopPropagation();
+        const gid = br.dataset.group;
+        if (!this.store.get(gid)) return;
+        if (t.closest('.GroupBracket-label')) groupMenu(this, gid, t.closest('.GroupBracket-label').getBoundingClientRect());
+        else { this.exitEdit(); const m = groupMembers(this.store, gid); this.setSelection(m[0], m[m.length - 1]); }
+        return;
+      }
       if (t.closest('[contenteditable]') && t.closest('[contenteditable]').isContentEditable) return;
       const action = t.closest('[data-action]');
       const nodeEl = t.closest('.Node');
@@ -1982,8 +2063,15 @@ export class Outline {
         else if (a === 'menu') this.openNodeMenu(id, action.getBoundingClientRect());
         else if (a === 'zoom') this.zoom(id);
         else if (a === 'check') this.toggleChecked([id]);
+        else if (a === 'unseal') openItem(this, id);
+        else if (a === 'seal') closeItem(this, id);
         return;
       }
+      // spoiler: el primer clic lo muestra
+      const spo = t.closest('.node-spoiler:not(.is-shown)');
+      if (spo) { e.preventDefault(); spo.classList.add('is-shown'); return; }
+      const spSelf = t.closest('.Node-self.is-spoiler:not(.is-revealed)');
+      if (spSelf && !t.closest('.Node-bullet, .Node-controls, .Node-checkbox')) { e.preventDefault(); spSelf.classList.add('is-revealed'); return; }
       // Clicks en elementos interactivos del texto dibujado
       if (t.closest('.node-link')) { e.preventDefault(); return; }
       if (t.closest('.node-tag')) { e.preventDefault(); return; }
@@ -2630,8 +2718,9 @@ export class Outline {
       }
       if (!drop) return;
       const s = this.store;
-      const ids = this.selection.includes(id) ? this.topLevel(this.selection) : [id];
+      const ids = this.topLevel(expandGroups(s, this.selection.includes(id) ? this.topLevel(this.selection) : [id]));
       if (ids.some(x => x === drop.tid || s.isDescendant(drop.tid, x))) return;
+      if (blocked(this, drop.mode === 'child' ? [...ids, drop.tid] : ids)) return;
       this.op(() => {
         if (drop.mode === 'child') {
           if (s.get(drop.tid).collapsed) s.update(drop.tid, { collapsed: false });

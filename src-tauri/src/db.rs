@@ -30,7 +30,7 @@ fn sql_str(s: &str) -> String { format!("'{}'", s.replace('\'', "''")) }
 
 /// Versión de la estructura de la base (PRAGMA user_version).
 /// Al cambiar la estructura: subir este número y agregar el paso en `migrate`.
-pub const SCHEMA_VERSION: i64 = 5;
+pub const SCHEMA_VERSION: i64 = 6;
 
 const SCHEMA: &str = r#"
 PRAGMA journal_mode = WAL;
@@ -292,6 +292,21 @@ impl Db {
                         .execute_batch("CREATE INDEX IF NOT EXISTS nodes_mirror ON nodes(mirror) WHERE mirror <> ''")
                         .map_err(err)?;
                 }
+                // v6: datos extra de ítems y documentos (grupo, bloqueo, spoiler, cifrado)
+                6 => {
+                    for table in ["nodes", "docs"] {
+                        let has: bool = self
+                            .conn
+                            .prepare(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name = 'extra'"))
+                            .and_then(|mut st| st.exists([]))
+                            .map_err(err)?;
+                        if !has {
+                            self.conn
+                                .execute(&format!("ALTER TABLE {table} ADD COLUMN extra TEXT NOT NULL DEFAULT ''"), [])
+                                .map_err(err)?;
+                        }
+                    }
+                }
                 _ => unreachable!("falta el paso de migración a v{step}"),
             }
             self.conn
@@ -420,7 +435,7 @@ impl Db {
     pub fn list_docs(&self) -> Result<Vec<Doc>> {
         let mut st = self
             .conn
-            .prepare("SELECT id,parent_id,kind,title,position,collapsed,created,modified FROM docs ORDER BY position")
+            .prepare("SELECT id,parent_id,kind,title,position,collapsed,created,modified,extra FROM docs ORDER BY position")
             .map_err(err)?;
         let rows = st
             .query_map([], |r| {
@@ -433,6 +448,7 @@ impl Db {
                     collapsed: r.get::<_, i64>(5)? != 0,
                     created: r.get(6)?,
                     modified: r.get(7)?,
+                    extra: r.get(8)?,
                 })
             })
             .map_err(err)?;
@@ -442,10 +458,10 @@ impl Db {
     pub fn upsert_doc(&self, d: &Doc) -> Result<()> {
         self.conn
             .execute(
-                "INSERT INTO docs (id,parent_id,kind,title,position,collapsed,created,modified)
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
-                 ON CONFLICT(id) DO UPDATE SET parent_id=?2,kind=?3,title=?4,position=?5,collapsed=?6,modified=?8",
-                params![d.id, d.parent_id, d.kind, d.title, d.position, d.collapsed as i64, d.created, d.modified],
+                "INSERT INTO docs (id,parent_id,kind,title,position,collapsed,created,modified,extra)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
+                 ON CONFLICT(id) DO UPDATE SET parent_id=?2,kind=?3,title=?4,position=?5,collapsed=?6,modified=?8,extra=?9",
+                params![d.id, d.parent_id, d.kind, d.title, d.position, d.collapsed as i64, d.created, d.modified, d.extra],
             )
             .map_err(err)?;
         Ok(())
@@ -493,11 +509,12 @@ impl Db {
             created: r.get(12)?,
             modified: r.get(13)?,
             mirror: r.get(14)?,
+            extra: r.get(15)?,
         })
     }
 
     const NODE_COLS: &'static str =
-        "id,doc_id,parent_id,position,content,note,checked,checkbox,color,heading,collapsed,numbered,created,modified,mirror";
+        "id,doc_id,parent_id,position,content,note,checked,checkbox,color,heading,collapsed,numbered,created,modified,mirror,extra";
 
     pub fn load_doc(&self, doc_id: &str) -> Result<Vec<Node>> {
         let sql = format!("SELECT {} FROM nodes WHERE doc_id=?1 ORDER BY position", Self::NODE_COLS);
@@ -515,14 +532,14 @@ impl Db {
 
     fn upsert_node_with(conn: &Connection, n: &Node) -> Result<()> {
         conn.execute(
-            "INSERT INTO nodes (id,doc_id,parent_id,position,content,note,checked,checkbox,color,heading,collapsed,numbered,created,modified,mirror)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)
+            "INSERT INTO nodes (id,doc_id,parent_id,position,content,note,checked,checkbox,color,heading,collapsed,numbered,created,modified,mirror,extra)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)
              ON CONFLICT(id) DO UPDATE SET doc_id=?2,parent_id=?3,position=?4,content=?5,note=?6,checked=?7,
-               checkbox=?8,color=?9,heading=?10,collapsed=?11,numbered=?12,modified=?14,mirror=?15",
+               checkbox=?8,color=?9,heading=?10,collapsed=?11,numbered=?12,modified=?14,mirror=?15,extra=?16",
             params![
                 n.id, n.doc_id, n.parent_id, n.position, n.content, n.note, n.checked as i64,
                 n.checkbox as i64, n.color, n.heading, n.collapsed as i64, n.numbered as i64,
-                n.created, n.modified, n.mirror
+                n.created, n.modified, n.mirror, n.extra
             ],
         )
         .map_err(err)?;
@@ -569,6 +586,10 @@ impl Db {
         let tx = self.conn.transaction().map_err(err)?;
         for n in upserts {
             Self::upsert_node_with(&tx, n)?;
+            // ítem protegido con contraseña: sus versiones anteriores (en claro) se borran
+            if n.extra.contains("\"sec\"") {
+                tx.execute("DELETE FROM node_history WHERE node_id=?1", [&n.id]).map_err(err)?;
+            }
         }
         for n in upserts {
             Self::sync_mirror_with(&tx, n)?;
@@ -692,7 +713,7 @@ impl Db {
             return Ok(vec![]);
         }
         let mut sql = String::from(
-            "SELECT n.doc_id, d.title, n.id, n.content, n.note, n.checkbox, n.checked, n.color, n.modified, n.mirror FROM nodes n JOIN docs d ON d.id = n.doc_id WHERE 1=1",
+            "SELECT n.doc_id, d.title, n.id, n.content, n.note, n.checkbox, n.checked, n.color, n.modified, n.mirror, n.extra FROM nodes n JOIN docs d ON d.id = n.doc_id WHERE 1=1",
         );
         for i in 0..terms.len() {
             sql.push_str(&format!(
@@ -715,6 +736,7 @@ impl Db {
                     color: r.get(7)?,
                     modified: r.get(8)?,
                     mirror: r.get(9)?,
+                    extra: r.get(10)?,
                 })
             })
             .map_err(err)?;
@@ -840,8 +862,8 @@ impl Db {
             .map_err(err)?;
         for d in &b.docs {
             tx.execute(
-                "INSERT INTO docs (id,parent_id,kind,title,position,collapsed,created,modified) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
-                params![d.id, d.parent_id, d.kind, d.title, d.position, d.collapsed as i64, d.created, d.modified],
+                "INSERT INTO docs (id,parent_id,kind,title,position,collapsed,created,modified,extra) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+                params![d.id, d.parent_id, d.kind, d.title, d.position, d.collapsed as i64, d.created, d.modified, d.extra],
             )
             .map_err(err)?;
         }
@@ -935,10 +957,34 @@ mod tests {
     }
 
     #[test]
+    fn extra_roundtrip_and_sealed_history() {
+        let dir = std::env::temp_dir().join(format!("td-extra-{}", now_ms()));
+        let mut db = Db::open(&dir.join("t.db")).unwrap();
+        db.upsert_doc(&Doc { id: "x1".into(), parent_id: None, kind: "doc".into(), title: "X".into(), position: 1.0, collapsed: false, created: 0, modified: 0, extra: "{\"lock\":1}".into() }).unwrap();
+        assert_eq!(db.list_docs().unwrap().iter().find(|d| d.id == "x1").unwrap().extra, "{\"lock\":1}");
+        let mut n: Node = serde_json::from_value(serde_json::json!({
+            "id": "e1", "doc_id": "x1", "parent_id": "x1", "position": 1.0, "content": "secreto", "extra": "{\"g\":\"a\",\"gn\":\"Casa\"}"
+        }))
+        .unwrap();
+        db.save_nodes("x1", &[n.clone()], &[]).unwrap();
+        assert!(db.add_version("e1", "x1", "texto viejo", "", false).unwrap());
+        let hit = db.search_with("secreto", 10, false).unwrap();
+        assert_eq!(hit[0].extra, n.extra, "la búsqueda trae extra (grupos, bloqueo)");
+        // al protegerlo con contraseña se borran las versiones en claro
+        n.content = String::new();
+        n.extra = "{\"sec\":{\"v\":1}}".into();
+        db.save_nodes("x1", &[n], &[]).unwrap();
+        assert!(db.node_history("e1").unwrap().is_empty());
+        assert_eq!(db.load_doc("x1").unwrap()[0].extra, "{\"sec\":{\"v\":1}}");
+        drop(db);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn search_ignores_case_with_accents() {
         let dir = std::env::temp_dir().join(format!("td-busca-{}", now_ms()));
         let mut db = Db::open(&dir.join("t.db")).unwrap();
-        db.upsert_doc(&Doc { id: "b1".into(), parent_id: None, kind: "doc".into(), title: "B".into(), position: 1.0, collapsed: false, created: 0, modified: 0 }).unwrap();
+        db.upsert_doc(&Doc { id: "b1".into(), parent_id: None, kind: "doc".into(), title: "B".into(), position: 1.0, collapsed: false, created: 0, modified: 0, extra: String::new() }).unwrap();
         let n: Node = serde_json::from_value(serde_json::json!({
             "id": "s1", "doc_id": "b1", "parent_id": "b1", "position": 1.0, "content": "habló @Ángel con ÚRSULA"
         }))
@@ -956,7 +1002,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let mut db = Db::open(&dir.join("t.db")).unwrap();
         let docs_before = db.list_docs().unwrap().len();
-        db.upsert_doc(&Doc { id: "r1".into(), parent_id: None, kind: "doc".into(), title: "Borrar".into(), position: 1.0, collapsed: false, created: 0, modified: 0 }).unwrap();
+        db.upsert_doc(&Doc { id: "r1".into(), parent_id: None, kind: "doc".into(), title: "Borrar".into(), position: 1.0, collapsed: false, created: 0, modified: 0, extra: String::new() }).unwrap();
         db.set_setting("x", "1").unwrap();
         let copy = db.reset_all(&dir.join("copias")).unwrap();
         assert!(copy.exists());
@@ -997,7 +1043,7 @@ mod tests {
     fn scratch_travels_with_doc_and_backup() {
         let dir = std::env::temp_dir().join(format!("td-scratch-{}", now_ms()));
         let mut db = Db::open(&dir.join("t.db")).unwrap();
-        db.upsert_doc(&Doc { id: "d1".into(), parent_id: None, kind: "doc".into(), title: "A".into(), position: 1.0, collapsed: false, created: 0, modified: 0 }).unwrap();
+        db.upsert_doc(&Doc { id: "d1".into(), parent_id: None, kind: "doc".into(), title: "A".into(), position: 1.0, collapsed: false, created: 0, modified: 0, extra: String::new() }).unwrap();
         assert_eq!(db.scratch("d1").unwrap(), "");
         db.save_scratch("d1", "idea suelta").unwrap();
         assert_eq!(db.scratch("d1").unwrap(), "idea suelta");

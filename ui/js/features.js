@@ -13,6 +13,7 @@ import { t as tr, lang, locale } from './i18n.js';
 import { shownKey } from './keys.js';
 import { copyMirror, pasteMirror, canPasteMirror, showMirrorPlaces, unlinkMirror } from './mirror.js';
 import { setBookDate } from './chrono.js';
+import { ex, newKey, seal, askPassword } from './protect.js';
 
 const isMac = navigator.platform.includes('Mac');
 const sc = (k) => isMac ? k.replace(/Ctrl/g, '⌘') : k;
@@ -96,6 +97,8 @@ function commands(app) {
     { label: tr('Desvincular espejo'), when: !!cur && !!(app.store.get(cur) || {}).mirror, run: () => unlinkMirror(app, cur) },
     { label: tr('Configurar atajos de teclado'), run: () => app.openSettings().then(() => { const a = document.querySelector('.SettingsNav-item[data-sec="shortcuts"]'); a && a.click(); }) },
     { label: tr('Exportar documento a HTML'), when: has, run: () => exportHtml(app) },
+    { label: tr('Exportar a HTML con contraseña…'), when: has, run: () => exportHtml(app, null, { password: true }) },
+    { label: tr('Mostrar u ocultar todos los spoilers'), when: has, run: () => app.outline.toggleSpoilersShown() },
     { label: tr('Imprimir o guardar como PDF'), when: has, run: () => printPdf(app) },
     { label: tr('Exportar (Markdown, texto, OPML)…'), when: has, run: () => app.exportDialog(app.store.doc, out.rootId) },
     { label: tr('Abrir o cerrar el anotador del documento'), when: has, run: () => app.scratch.toggle() },
@@ -500,6 +503,20 @@ svg.icon, .node-time svg, .node-file svg, .node-embed-caption svg { width: 13px;
 .node-bookdate { display: inline-block; padding: 0 6px; border-radius: 10px; background: #fef2c0; color: #6b5300; font-size: .88em; line-height: 1.35; white-space: nowrap; }
 a.node-link:not([href]) { color: inherit; cursor: default; } a.node-link:not([href]):hover { text-decoration: none; }
 li.mirror > .row .bul::before { width: 8px; height: 8px; background: transparent; box-shadow: inset 0 0 0 2px #4b4b4b; }
+/* grupos, spoilers, bloqueo y contraseña */
+li.grp::after { content: ""; position: absolute; right: -18px; top: 0; bottom: 0; width: 8px; border-right: 1.5px solid var(--gcol, #b5b5b5); pointer-events: none; }
+li.g-first::after { top: 5px; border-top: 1.5px solid var(--gcol, #b5b5b5); border-top-right-radius: 7px; }
+li.g-last::after { bottom: 4px; border-bottom: 1.5px solid var(--gcol, #b5b5b5); border-bottom-right-radius: 7px; }
+.glabel { position: absolute; right: -18px; top: -9px; font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--gcol, #9a9a9a); white-space: nowrap; line-height: 12px; }
+li.spoiler:not(.shown) > .row .c, li.spoiler:not(.shown) > .n, li.spoiler:not(.shown) > ul { filter: blur(5px); cursor: pointer; user-select: none; }
+.node-spoiler:not(.shown) { filter: blur(4px); cursor: pointer; background: #eee; border-radius: 3px; padding: 0 2px; }
+svg.lock { width: 12px; height: 12px; vertical-align: -1px; color: #999; }
+li.sealed > .row .c { color: #999; font-style: italic; }
+#gatebox { max-width: 320px; margin: 18vh auto 0; text-align: center; color: #555; }
+#gatebox input { width: 100%; font: inherit; padding: 6px 10px; border: 1px solid #ccc; border-radius: 4px; margin: 12px 0 8px; }
+#gatebox button { font: inherit; padding: 5px 16px; border: 0; border-radius: 4px; background: #3d8fd6; color: #fff; cursor: pointer; }
+#gatebox .err { color: #c0392b; font-size: 13px; min-height: 18px; margin-top: 6px; }
+@media print { li.spoiler > .row .c, li.spoiler > .n, li.spoiler > ul, .node-spoiler { filter: none !important; } }
 
 /* zoom */
 body.zoomed #tree li { display: none; }
@@ -599,6 +616,8 @@ const EXPORT_JS = `
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (t.closest('.tog')) { t.closest('li').classList.toggle('is-collapsed'); return; }
+    var sp = t.closest('.node-spoiler:not(.shown), li.spoiler:not(.shown)');
+    if (sp) { e.preventDefault(); sp.classList.add('shown'); return; }
     if (t.closest('[data-act="expand"]')) return setAll(false);
     if (t.closest('[data-act="collapse"]')) return setAll(true);
     var img = t.closest('#tree img.node-image, .title img.node-image');
@@ -633,18 +652,31 @@ export async function buildExportHtml(app, docId = app.store && app.store.id, ro
   const tctx = { ...ctx, todo: true };
   const showChecked = app.settings.showChecked !== false;
   const inExport = new Set();
+  const lockSvg = '<svg class="lock" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2"/></svg>';
   const build = (pid) => {
     const kids = s.children(pid).filter(id => showChecked || !s.get(id).checked);
     if (!kids.length) return '';
-    return '<ul>' + kids.map(id => {
+    const gOf = (id) => ex(s.get(id)).g || '';
+    return '<ul>' + kids.map((id, i) => {
       inExport.add(id);
       const n = s.get(id);
+      const e = ex(n);
+      // grupos: corchete a la derecha (cada ítem dibuja su tramo)
+      let gcls = '', gattr = '', glabel = '';
+      if (e.g) {
+        const first = i === 0 || gOf(kids[i - 1]) !== e.g, last = i === kids.length - 1 || gOf(kids[i + 1]) !== e.g;
+        gcls = ' grp' + (first ? ' g-first' : '') + (last ? ' g-last' : '');
+        if (e.gc) gattr = ` style="--gcol:${['', '#d9826a', '#d99a4e', '#c9a92a', '#6aa86f', '#5b93cc', '#8f78cf'][e.gc] || ''}"`;
+        if (first) glabel = `<span class="glabel">${esc(e.gn || tr('GRUPO'))}</span>`;
+      }
+      // con contraseña (cerrado o abierto en esta sesión): nunca sale el contenido
+      if (e.sec || e.open) return `<li class="it sealed${gcls}"${gattr} data-id="${esc(id)}">${glabel}<div class="row"><span class="tog"></span><span class="bul"></span><div class="c">${lockSvg} ${esc(tr('Protegido con contraseña'))}</div></div></li>`;
       const [md, text] = mdHeading(n.content);
       const lvl = n.heading || md;
       const sub = build(id);
-      const cls = ['it', n.mirror ? 'mirror' : '', sub ? 'has-kids' : '', sub && n.collapsed ? 'is-collapsed' : '', lvl ? 'h' + lvl : '', n.checked ? 'done' : '', n.color ? 'cl' + n.color : ''].filter(Boolean).join(' ');
+      const cls = ['it', n.mirror ? 'mirror' : '', sub ? 'has-kids' : '', sub && n.collapsed ? 'is-collapsed' : '', lvl ? 'h' + lvl : '', n.checked ? 'done' : '', n.color ? 'cl' + n.color : '', e.sp ? 'spoiler' : ''].filter(Boolean).join(' ') + gcls;
       const cb = n.checkbox ? `<input type="checkbox" class="cb"${n.checked ? ' checked' : ''} disabled>` : '';
-      return `<li class="${cls}" data-id="${esc(id)}"><div class="row"><span class="tog" title="${tr('Colapsar / expandir')}"></span><a class="bul" href="#${esc(id)}" title="${tr('Entrar')}"></a>${cb}<div class="c">${render(text, tctx)}</div></div>${n.note ? `<div class="n">${render(n.note, ctx)}</div>` : ''}${sub}</li>`;
+      return `<li class="${cls}"${gattr} data-id="${esc(id)}">${glabel}<div class="row"><span class="tog" title="${tr('Colapsar / expandir')}"></span><a class="bul" href="#${esc(id)}" title="${tr('Entrar')}"></a>${cb}<div class="c">${render(text, tctx)}${e.lock ? ' ' + lockSvg : ''}</div></div>${n.note ? `<div class="n">${render(n.note, ctx)}</div>` : ''}${sub}</li>`;
     }).join('') + '</ul>';
   };
   const root = rootId === s.id ? null : s.get(rootId);
@@ -722,9 +754,33 @@ function fileName(app, docId) {
   return t.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80) || 'documento';
 }
 
-export async function exportHtml(app, docId) {
-  const html = await buildExportHtml(app, docId || (app.store && app.store.id));
+/** Cifra el contenido del HTML exportado: al abrirlo pide la contraseña (en el navegador, sin treedots). */
+export async function lockExportHtml(html, pw) {
+  const a = html.indexOf('<div class="bar">'), b = html.indexOf('<script>');
+  const inner = html.slice(a, b);
+  const sec = await seal(inner, await newKey(pw));
+  const gate = `<div id="gatebox"><h1 class="title" style="font-size:22px">${esc(tr('Documento protegido'))}</h1><div>${esc(tr('Escribí la contraseña para verlo.'))}</div><form id="gate"><input type="password" autofocus placeholder="${esc(tr('Contraseña'))}"><button>${esc(tr('Abrir'))}</button><div class="err"></div></form></div>`;
+  const js = `var SEC=${JSON.stringify(sec)};function RUN(){${EXPORT_JS}}
+(function(){var f=document.getElementById('gate');function u(s){var b=atob(s),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a}
+f.addEventListener('submit',function(e){e.preventDefault();var pw=f.querySelector('input').value;
+crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']).then(function(base){
+return crypto.subtle.deriveKey({name:'PBKDF2',salt:u(SEC.s),iterations:210000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt'])}).then(function(key){
+return crypto.subtle.decrypt({name:'AES-GCM',iv:u(SEC.i)},key,u(SEC.d))}).then(function(pt){
+var html=JSON.parse(new TextDecoder().decode(pt));document.getElementById('gatebox').remove();var d=document.createElement('div');d.innerHTML=html;
+while(d.firstChild)document.body.appendChild(d.firstChild);RUN();}).catch(function(){f.querySelector('.err').textContent=${JSON.stringify(tr('Contraseña incorrecta'))};});});})();`;
+  return html.slice(0, a) + gate + '<script>' + js + '</script>\n</body></html>';
+}
+
+export async function exportHtml(app, docId, { password = false } = {}) {
+  let pw = null;
+  if (password) {
+    pw = await askPassword({ title: tr('Exportar a HTML con contraseña'), confirm: true,
+      warn: tr('Elegí una contraseña nueva para este archivo (no la tuya). Quien lo reciba la necesita para abrirlo en el navegador.') });
+    if (!pw) return;
+  }
+  let html = await buildExportHtml(app, docId || (app.store && app.store.id));
   if (!html) return;
+  if (pw) html = await lockExportHtml(html, pw);
   try {
     const p = await api.saveTextFile(fileName(app, docId) + '.html', html, 'html');
     if (p) toast(tr('Exportado: ') + p, 3000);

@@ -16,6 +16,9 @@ pub struct Doc {
     pub created: i64,
     #[serde(default)]
     pub modified: i64,
+    /// Datos extra en JSON (bloqueo, contraseña…); '' = nada.
+    #[serde(default)]
+    pub extra: String,
 }
 
 /// Un ítem (punto) del outline.
@@ -45,6 +48,9 @@ pub struct Node {
     /// Grupo de espejos: los ítems con el mismo valor comparten texto, nota, tilde, color y título.
     #[serde(default)]
     pub mirror: String,
+    /// Datos extra en JSON (grupo, bloqueo, spoiler, contenido cifrado); '' = nada.
+    #[serde(default)]
+    pub extra: String,
     #[serde(default)]
     pub created: i64,
     #[serde(default)]
@@ -69,6 +75,9 @@ pub struct SearchHit {
     /// grupo de espejo ('' si no es espejo)
     #[serde(default)]
     pub mirror: String,
+    /// datos extra del ítem (grupo, bloqueo…), JSON o ''
+    #[serde(default)]
+    pub extra: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
