@@ -549,7 +549,7 @@ El mismo ítem en varios lugares, incluso en documentos distintos.
 - **Base en Dropbox o Drive:** si la abrís en dos PCs a la vez, treedots avisa (al lado de la base queda un archivo `.abierta` mientras se usa).
 - **Cifrado** (Configuración → Seguridad): toda la base con contraseña. **Si olvidás la contraseña, no hay forma de recuperar los datos.** Las exportaciones comunes no se cifran.
 - **HTML con contraseña:** en el menú del documento, "Exportar a HTML con contraseña…". Elegís una contraseña nueva (no la tuya) y el archivo queda cifrado: al abrirlo en cualquier navegador pide esa contraseña. Sirve para pasarle un documento a alguien sin darle tu contraseña.
-- **Lo protegido no sale en las exportaciones:** un ítem con contraseña aparece como "Protegido con contraseña", aunque lo tengas abierto en ese momento. Los grupos (con su corchete), los spoilers (borrosos hasta hacer clic) y los candados sí se ven en el HTML.
+- **Lo protegido no sale en las exportaciones:** un ítem con contraseña aparece como "Protegido con contraseña", aunque lo tengas abierto en ese momento. Los grupos (con su corchete), los spoilers (tapados con un recuadro hasta hacer clic) y los candados sí se ven en el HTML.
 - **Empezar de cero:** ícono de datos → "Borrar todos los datos…". Pide escribir una palabra y antes guarda una copia completa.
 
 ---
@@ -643,7 +643,7 @@ Cerrá la barra de búsqueda de arriba o tocá `Esc`.
 | `$…$`, `$$…$$` | fórmulas |
 | `TODO `, `IDEA `, `PENDIENTE ` al principio | va a "Para hacer" |
 | `[] ` al principio | checkbox (tarea) |
-| `\|\|texto\|\|` | spoiler (borroso hasta hacer clic) |
+| `\|\|texto\|\|` | spoiler (tapado con un recuadro hasta hacer clic) |
 
 ### Atajos más usados
 | Acción | Atajo |
@@ -698,8 +698,8 @@ Un grupo junta varios ítems hermanos para tratarlos como uno, **sin crear un í
 En el panel de archivos, menú del documento (⋯ o clic derecho) → **Bloquear documento (solo lectura)**. Arriba del documento aparece el aviso "Solo lectura" con el botón **Desbloquear**, y en el panel de archivos se ve un candado. Se puede leer, buscar y citar, pero no cambiar nada.
 
 ### Spoilers
-- **Un ítem entero:** menú → Proteger y agrupar → **Spoiler (ocultar hasta hacer clic)**. El texto, la nota y los hijos se ven borrosos; un clic los muestra (hasta que cambies de documento).
-- **Una parte del texto:** escribí `||texto||`, por ejemplo `Al final ||Eärendil lleva el Silmaril||`. Se ve borroso hasta que le hacés clic. Mientras editás el ítem se ve todo.
+- **Un ítem entero:** menú → Proteger y agrupar → **Spoiler (ocultar hasta hacer clic)**. El texto, la nota y los hijos quedan tapados con un recuadro; un clic los muestra (hasta que cambies de documento).
+- **Una parte del texto:** escribí `||texto||`, por ejemplo `Al final ||Eärendil lleva el Silmaril||`. Queda tapado con un recuadro hasta que le hacés clic. Mientras editás el ítem se ve todo.
 - **Todos de una vez:** menú → Ver y plegar → **Mostrar todos los spoilers** (o en la paleta de comandos). Vuelve a ocultarlos con la misma opción.
 
 ### Contraseña en un ítem
@@ -718,6 +718,6 @@ En el panel de archivos, menú del documento (⋯ o clic derecho) → **Bloquear
 - Igual que con los ítems: si la app se cierra con el documento abierto, queda en claro y el aviso ofrece **Volver a proteger**; y si olvidás la contraseña, no hay forma de recuperarlo.
 
 ### Exportar
-- En el HTML exportado se ven los grupos (corchete, nombre y color), los spoilers (borrosos hasta hacer clic) y los candados.
+- En el HTML exportado se ven los grupos (corchete, nombre y color), los spoilers (tapados con un recuadro hasta hacer clic) y los candados.
 - Lo que tiene contraseña nunca se exporta: aparece como "Protegido con contraseña".
 - **Exportar a HTML con contraseña…** (menú del documento o paleta de comandos) cifra el archivo con una contraseña nueva, independiente de la tuya, para pasárselo a alguien.

@@ -2484,14 +2484,14 @@ async def bloqueo_spoiler_y_contrasena(t):
     check(not await t.ev("() => !!window.treedots.outline.editing"), "se pudo editar un ítem bloqueado")
     await t.ev("() => window.treedots.outline.deleteItems(['a'])")
     check(await t.ev("() => !!window.treedots.store.get('a')"), "se borró un ítem bloqueado")
-    # spoiler de ítem: borroso hasta hacer clic
+    # spoiler de ítem: tapado con un recuadro hasta hacer clic
     await open_item_menu(t, "a")
     await menu_pick(t, "Desbloquear")
     await open_item_menu(t, "a")
     await menu_pick(t, "Spoiler (ocultar hasta hacer clic)")
     await t.wait(100)
-    blur = await t.ev("() => getComputedStyle(document.querySelector('.Node[data-id=a] .Node-renderedContent')).filter")
-    check("blur" in blur, f"el spoiler no está borroso: {blur}")
+    col = await t.ev("() => getComputedStyle(document.querySelector('.Node[data-id=a] .Node-renderedContent')).color")
+    check(col == "rgba(0, 0, 0, 0)", f"el spoiler no está tapado: {col}")
     await t.p.click(".Node[data-id=a] .Node-renderedContent")
     check(not await t.ev("() => !!window.treedots.outline.editing"), "el primer clic en el spoiler entró a editar")
     check(await t.ev("() => document.querySelector('.Node[data-id=a] > .Node-self').classList.contains('is-revealed')"), "el clic no mostró el spoiler")

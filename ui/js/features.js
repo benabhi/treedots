@@ -508,8 +508,8 @@ li.grp::after { content: ""; position: absolute; right: -18px; top: 0; bottom: 0
 li.g-first::after { top: 5px; border-top: 1.5px solid var(--gcol, #b5b5b5); border-top-right-radius: 7px; }
 li.g-last::after { bottom: 4px; border-bottom: 1.5px solid var(--gcol, #b5b5b5); border-bottom-right-radius: 7px; }
 .glabel { position: absolute; right: -18px; top: -9px; font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--gcol, #9a9a9a); white-space: nowrap; line-height: 12px; }
-li.spoiler:not(.shown) > .row .c, li.spoiler:not(.shown) > .n, li.spoiler:not(.shown) > ul { filter: blur(5px); cursor: pointer; user-select: none; }
-.node-spoiler:not(.shown) { filter: blur(4px); cursor: pointer; background: #eee; border-radius: 3px; padding: 0 2px; }
+li.spoiler:not(.shown) > .row .c, li.spoiler:not(.shown) > .n, li.spoiler:not(.shown) > ul .c, li.spoiler:not(.shown) > ul .n { color: transparent; background: #222; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; cursor: pointer; user-select: none; }\nli.spoiler:not(.shown) :is(.c, .n) * { color: transparent !important; background: transparent !important; border-color: transparent !important; }\nli.spoiler:not(.shown) > ul img { visibility: hidden; }
+.node-spoiler:not(.shown) { color: transparent; background: #222; cursor: pointer; border-radius: 3px; padding: 0 2px; }\n.node-spoiler:not(.shown) * { color: transparent !important; background: transparent !important; }
 svg.lock { width: 12px; height: 12px; vertical-align: -1px; color: #999; }
 li.sealed > .row .c { color: #999; font-style: italic; }
 #gatebox { max-width: 320px; margin: 18vh auto 0; text-align: center; color: #555; }

@@ -46,7 +46,7 @@
 - Espejos: el mismo ítem en varios lugares, aunque sean otros documentos. "Copiar como espejo" (`Ctrl+Alt+C`) y "Pegar espejo aquí" (`Ctrl+Alt+V`); si editás el texto, la nota, el tilde o el color en uno, cambian todos. Los hijos son de cada lugar, así la misma cita puede tener notas distintas en el resumen y en la ficha del personaje. El punto se ve como un anillo, y el menú tiene "Otros lugares del espejo…" y "Desvincular espejo".
 - Grupos (`Ctrl+G` / `Ctrl+Shift+G`): varios ítems hermanos se tratan como uno, sin crear un padre. Un corchete redondeado al borde derecho del documento con su nombre arriba; clic en el corchete selecciona el grupo, clic en el nombre cambia el nombre, el color (por grupo), lo bloquea, copia un enlace al grupo o lo agrega a marcadores. Se mueven, se borran y se duplican juntos; `[[` y los filtros `grupos` / `grupo:nombre` los encuentran.
 - Bloquear un ítem (no se edita, mueve ni borra por error) o un documento entero (solo lectura, con aviso arriba y candado en el panel).
-- Spoilers: un ítem entero borroso hasta hacer clic, o una parte del texto con `||texto||`. "Mostrar todos los spoilers" los revela de una vez.
+- Spoilers: un ítem entero tapado con un recuadro hasta hacer clic, o una parte del texto con `||texto||`. "Mostrar todos los spoilers" los revela de una vez.
 - Contraseña en un ítem o en un documento: se guardan cifrados (AES-256, clave PBKDF2), no aparecen en búsquedas ni exportaciones y se vuelven a cerrar solos al cambiar de documento. Si olvidás la contraseña no hay forma de recuperarlos.
 - Menú del bullet ordenado: arriba colores, títulos y lo más usado; el resto en seis submenús (Ver y plegar, Insertar, Mover y ordenar, Espejo, Proteger y agrupar, Más).
 

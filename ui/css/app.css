@@ -1490,16 +1490,19 @@ body.theme-dark .GroupBracket-label { color: var(--gcol, #9a9ba0); }
 .node-lockIcon svg { width: 12px; height: 12px; }
 .Node-self.is-locked > .Node-bullet { opacity: .85; }
 
-/* spoiler: borroso hasta hacer clic */
-.Node-self.is-spoiler:not(.is-revealed) .Node-renderedContent,
-.Node-self.is-spoiler:not(.is-revealed) .Node-renderedNote,
-.Node-self.is-spoiler:not(.is-revealed) + .Node-children { filter: blur(5px); cursor: pointer; user-select: none; }
-.Node-self.is-spoiler:not(.is-revealed) + .Node-children { pointer-events: none; }
-.node-spoiler:not(.is-shown) { filter: blur(4px); cursor: pointer; background: color-mix(in srgb, var(--text) 8%, transparent); border-radius: 3px; padding: 0 2px; }
-.Document.is-spoilersShown .Node-self.is-spoiler .Node-renderedContent,
-.Document.is-spoilersShown .Node-self.is-spoiler .Node-renderedNote,
-.Document.is-spoilersShown .Node-self.is-spoiler + .Node-children,
-.Document.is-spoilersShown .node-spoiler { filter: none; pointer-events: auto; }
+/* spoiler: recuadro que tapa el texto hasta hacer clic */
+.Document:not(.is-spoilersShown) .Node-self.is-spoiler:not(.is-revealed) :is(.Node-renderedContent, .Node-renderedNote),
+.Document:not(.is-spoilersShown) .Node-self.is-spoiler:not(.is-revealed) + .Node-children :is(.Node-renderedContent, .Node-renderedNote) { display: inline; }
+.Document:not(.is-spoilersShown) .Node-self.is-spoiler:not(.is-revealed) :is(.Node-renderedContent, .Node-renderedNote),
+.Document:not(.is-spoilersShown) .Node-self.is-spoiler:not(.is-revealed) + .Node-children :is(.Node-renderedContent, .Node-renderedNote),
+.node-spoiler:not(.is-shown):not(.is-spoilersShown *) { color: transparent; background: var(--text); border-radius: 3px; padding: 0 2px;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; cursor: pointer; user-select: none; }
+.Document:not(.is-spoilersShown) .Node-self.is-spoiler:not(.is-revealed) :is(.Node-renderedContent, .Node-renderedNote) *,
+.Document:not(.is-spoilersShown) .Node-self.is-spoiler:not(.is-revealed) + .Node-children :is(.Node-renderedContent, .Node-renderedNote) *,
+.node-spoiler:not(.is-shown):not(.is-spoilersShown *) * { color: transparent !important; background: transparent !important; border-color: transparent !important; text-decoration-color: transparent !important; }
+.Document:not(.is-spoilersShown) .Node-self.is-spoiler:not(.is-revealed) + .Node-children img { visibility: hidden; }
+.Document:not(.is-spoilersShown) .Node-self.is-spoiler:not(.is-revealed) + .Node-children { pointer-events: none; }
+
 
 /* contraseña */
 .node-sealed { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-style: italic; cursor: pointer; }

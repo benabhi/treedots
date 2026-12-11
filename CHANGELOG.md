@@ -6,6 +6,9 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 
 ## [Sin publicar]
 
+### Cambiado
+- Los spoilers se tapan con el clásico recuadro (oscuro en tema claro, claro en tema oscuro) en lugar de verse borrosos, también en el HTML exportado.
+
 ### Corregido
 - El corchete de los grupos se dibuja prolijo: la curva de arriba queda igual que la de abajo.
 
