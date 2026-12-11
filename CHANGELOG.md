@@ -10,6 +10,7 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 - Los spoilers se tapan con el clásico recuadro (oscuro en tema claro, claro en tema oscuro) en lugar de verse borrosos, también en el HTML exportado.
 
 ### Corregido
+- El corchete de los grupos queda siempre visible dentro del documento, aunque el área sea angosta (antes quedaba afuera y aparecía un scroll lateral).
 - El corchete de los grupos se dibuja prolijo: la curva de arriba queda igual que la de abajo.
 
 ## [1.7.0] - 2026-12-11
