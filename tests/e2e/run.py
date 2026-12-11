@@ -2386,8 +2386,8 @@ async def grupos_de_items(t):
     lab = await t.ev("() => document.querySelector('.GroupBracket-label').textContent")
     check(lab == "GRUPO", f"nombre por defecto: {lab}")
     # el corchete va al borde derecho del documento, no donde termina el texto
-    pos = await t.ev("() => { const b = document.querySelector('.GroupBracket').getBoundingClientRect(); const d = document.querySelector('.Document').getBoundingClientRect(); return [b.left, d.right]; }")
-    check(pos[0] >= pos[1] - 2, f"el corchete no está al borde derecho: {pos}")
+    pos = await t.ev("() => { const b = document.querySelector('.GroupBracket').getBoundingClientRect(); const d = document.querySelector('.Document').getBoundingClientRect(); return [b.left, b.right, d.right]; }")
+    check(pos[2] - 60 <= pos[0] and pos[1] <= pos[2], f"el corchete no está al borde derecho dentro del documento: {pos}")
     # nombre y color desde el menú del nombre
     await t.p.click(".GroupBracket-label")
     await t.p.click(".Menu-item >> text=Cambiar nombre…")
