@@ -4,6 +4,11 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Corregido
+- El corchete de los grupos se dibuja prolijo: la curva de arriba queda igual que la de abajo.
+
 ## [1.7.0] - 2026-12-11
 
 ### Agregado

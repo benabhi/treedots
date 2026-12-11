@@ -1477,13 +1477,9 @@ body.theme-dark .RelNode-sym { fill: color-mix(in srgb, var(--c) 70%, white); } 
 body.theme-dark { --g1: #e09a86; --g2: #e3ac6e; --g3: #d6bd5a; --g4: #84bf88; --g5: #7eaee0; --g6: #a894e0; --gdef: #6a6b70; }
 .Document { position: relative; }
 .GroupLayer { position: absolute; inset: 0 auto 0 0; width: 100%; pointer-events: none; z-index: 2; }
-.GroupBracket { position: absolute; right: -16px; width: 9px; border: 1.5px solid var(--gcol, var(--gdef)); border-left: none;
-  border-radius: 0 7px 7px 0; pointer-events: auto; cursor: pointer; transition: border-color .12s, border-width .12s; }
-/* patitas: las puntas del corchete se curvan hacia adentro */
-.GroupBracket::before, .GroupBracket::after { content: ''; position: absolute; left: -4px; width: 4px; height: 0; border-top: 1.5px solid var(--gcol, var(--gdef)); }
-.GroupBracket::before { top: -1.5px; border-radius: 2px 0 0 0; }
-.GroupBracket::after { bottom: -1.5px; border-top: none; border-bottom: 1.5px solid var(--gcol, var(--gdef)); border-radius: 0 0 0 2px; }
-.GroupBracket:hover { border-width: 2.5px; border-left: none; }
+.GroupBracket { position: absolute; right: -16px; width: 8px; border: 1.5px solid var(--gcol, var(--gdef)); border-left: none;
+  border-radius: 0 6px 6px 0; pointer-events: auto; cursor: pointer; transition: border-color .12s; }
+.GroupBracket:hover { border-width: 2px; border-left: none; }
 .GroupBracket-label { position: absolute; right: -2px; top: -15px; font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
   color: var(--gcol, var(--muted)); white-space: nowrap; display: flex; align-items: center; gap: 3px; line-height: 12px; }
 .GroupBracket-label:hover { text-decoration: underline; }
