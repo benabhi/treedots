@@ -1057,8 +1057,18 @@ body.theme-dark .MapView-check:hover { background: #1f4a70; }
 
 /* Herramientas de dibujo sobre la imagen */
 .MapTools {
-  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 8px; flex: 0 0 auto;
+  display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; padding: 4px 8px; flex: 0 0 auto;
   border-bottom: 1px solid var(--border); background: var(--bg); font-size: 13px;
+  container-type: inline-size;
+}
+/* panel angosto: siempre un renglón; Capas y Ver quedan solo con el ícono */
+@container (max-width: 560px) {
+  .MapBar-layers > span, .MapBar-view > span:not(.MapTools-caret) { display: none; }
+  .MapTools-group + .MapTools-group { padding-left: 4px; }
+}
+@container (max-width: 440px) {
+  .MapTools, .MapTools-group, .MapTools-right { gap: 1px; }
+  .MapBar-view .MapTools-caret, .MapTools-brush .MapTools-caret { display: none; }
 }
 .MapTools-group { display: inline-flex; align-items: center; gap: 3px; }
 .MapTools-group.is-colors { gap: 7px; padding-right: 3px; }

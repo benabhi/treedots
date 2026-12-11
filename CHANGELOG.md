@@ -11,7 +11,7 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 
 ### Cambiado
 - Imágenes anotadas: el botón PNG ofrece "Guardar en la PC…" (elegís carpeta y nombre) o "Agregar al documento" (como antes).
-- Imágenes anotadas: la búsqueda de marcadores (lupa o `Ctrl+F`) aparece flotando debajo de la lupa y ya no ensancha ni parte la barra en dos.
+- Imágenes anotadas: la búsqueda de marcadores (lupa o `Ctrl+F`) aparece flotando debajo de la lupa y ya no ensancha ni parte la barra en dos. Con el panel angosto la barra queda en un solo renglón: "Capas" y "Ver" muestran solo el ícono.
 
 ## [1.6.0] - 2026-12-10
 
