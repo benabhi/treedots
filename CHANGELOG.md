@@ -4,6 +4,11 @@ Todos los cambios importantes de treedots se anotan acá. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Agregado
+- Mapas: un marcador que tiene el enlace de otro marcador muestra una flechita ↗, su ficha trae el botón "Ir a 📍 …" y el doble clic sobre él lleva directo a la otra imagen, centrada en ese marcador.
+
 ## [1.6.0] - 2026-12-10
 
 ### Agregado

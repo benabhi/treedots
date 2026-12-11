@@ -399,6 +399,22 @@ class MapPanel {
 
   pos(a) { try { const r = JSON.parse(a.rects)[0]; return { x: r[0], y: r[1] }; } catch { return { x: 0.5, y: 0.5 }; } }
 
+  /** Primer enlace a OTRO marcador en el ítem del marcador (texto, nota o hijos): { label, href } o null. */
+  jumpOf(a) {
+    const st = this.app.stores && this.app.stores.get(a.doc_id);
+    const n = st && st.get(a.node_id);
+    if (!n) return null;
+    const own = mapLink(this.fileId, a.id);
+    const texts = [n.content, n.note, ...st.children(a.node_id).map(k => (st.get(k) || {}).content || '')];
+    for (const t of texts) {
+      for (const m of (t || '').matchAll(/\[([^\]]*)\]\((treedots:\/\/map\/[^)\s]+)\)/g)) {
+        if (m[2] === own || m[2].includes('ann=' + a.id)) continue;
+        return { label: m[1].replace(/^📍\s*/, '') || tr('Marcador'), href: m[2] };
+      }
+    }
+    return null;
+  }
+
   /** Dibuja los marcadores (tamaño fijo, no se agrandan con el zoom). */
   placePins() {
     const seen = new Set();
@@ -413,8 +429,10 @@ class MapPanel {
         el = h('div', { class: 'MapPin', 'data-ann': a.id }, h('span', { class: 'MapPin-icon', html: PIN_SVG }), h('span', { class: 'MapPin-label' }));
         this.pins.append(el);
       }
-      el.querySelector('.MapPin-label').textContent = label;
-      el.title = label;
+      const jump = n && this.jumpOf(a);
+      el.querySelector('.MapPin-label').textContent = jump ? label + ' ↗' : label;
+      el.classList.toggle('has-jump', !!jump);
+      el.title = jump ? tr('{0}: doble clic lleva a 📍 {1}', label, jump.label) : label;
       el.style.setProperty('--pin', color);
       const p = this.pos(a);
       el.style.left = (this.tx + p.x * this.W * this.s) + 'px';
@@ -517,7 +535,14 @@ class MapPanel {
     this.view.addEventListener('keydown', (e) => { if (e.key === ' ' && e.target === this.view) { e.preventDefault(); this.spaceDown = true; this.view.classList.add('is-panning'); } });
     this.view.addEventListener('keyup', (e) => { if (e.key === ' ') { this.spaceDown = false; this.view.classList.remove('is-panning'); } });
     this.view.addEventListener('dblclick', (e) => {
-      if (e.target.closest('.MapPin')) return;
+      const pinEl = e.target.closest('.MapPin');
+      if (pinEl) {
+        // doble clic en un marcador que enlaza a otro: ir directo
+        const a = this.anns.find(x => x.id === pinEl.dataset.ann);
+        const j = a && this.jumpOf(a);
+        if (j) { e.preventDefault(); document.querySelectorAll('.PinCard').forEach(c => c.remove()); this.app.openLink(j.href); }
+        return;
+      }
       const g = e.target.closest('.DrawShape');
       const sa = g && this.shapes.find(x => x.id === g.dataset.ann);
       if (sa || (this.lastShapeClick && Date.now() - this.lastShapeClick.time < 600) || e.target.closest('.DrawTextBox')) return;
@@ -546,8 +571,10 @@ class MapPanel {
     const kids = st.children(a.node_id);
     kids.slice(0, 8).forEach(k => { const c = st.get(k); if (c && c.content.trim()) body.append(h('div', { class: 'PinCard-line is-child', html: render(c.content, ctx) })); });
     if (kids.length > 8) body.append(h('div', { class: 'PinCard-more', text: tr('y {0} más…', kids.length - 8) }));
+    const jump = this.jumpOf(a);
     const card = h('div', { class: 'PinCard' },
       h('div', { class: 'PinCard-title', text: '📍 ' + (pinName(n0.content) || tr('Marcador')) }),
+      jump ? h('button', { class: 'PinCard-jump', text: tr('Ir a 📍 {0}', jump.label) + ' ↗', title: tr('Doble clic en el marcador hace lo mismo'), onclick: () => { close(); this.app.openLink(jump.href); } }) : null,
       body.childNodes.length ? body : null,
       h('div', { class: 'PinCard-actions' },
         h('button', { class: 'PdfBar-btn', text: tr('Ir al ítem'), onclick: () => { close(); this.app.goTo(a.doc_id, a.node_id); } }),

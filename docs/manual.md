@@ -387,7 +387,7 @@ Menú del bullet de un ítem con imagen → **"Anotar imagen"**. La imagen se ab
 - **Doble clic** sobre la imagen pone un marcador. Cada marcador es un **ítem hijo** de la imagen.
 - Su color es el color del ítem (clic derecho sobre el pin para elegirlo). Se arrastra para moverlo.
 - **Clic en un marcador** abre su ficha: texto, hijos, enlaces, "Ir al ítem", "Copiar enlace al marcador", color, nombre y capa.
-- **Unir mapas:** pegá el enlace de un marcador en otro. Al hacer clic se abre la otra imagen en ese punto.
+- **Unir mapas (marcador que lleva a otro marcador):** en la imagen de destino, clic en el marcador → "Copiar enlace al marcador". Pegalo en el texto o la nota (`Shift+Enter`) del marcador de origen; no borres su propio enlace `[📍 …]`. Desde ahí el marcador muestra una flechita **↗**, su ficha trae arriba el botón **Ir a 📍 …** y un **doble clic** sobre él te lleva directo a la otra imagen, centrada en ese marcador. Ejemplo: el pin de Minas Tirith en el mapa de Gondor lleva al pin de la Ciudadela en el plano de la ciudad.
 - `Ctrl+F` con la imagen enfocada busca marcadores (también en sus notas).
 
 ### Dibujos y textos

@@ -1987,6 +1987,32 @@ async def ficha_del_marcador_con_enlaces(t):
 
 
 @test
+async def marcador_que_lleva_a_otro_mapa(t):
+    import json as _json
+    nodes = {
+        "m": node("m", "d1", "d1", 1, "Gondor ![mapa.png](tdimg:map1)"),
+        "p1": node("p1", "d1", "m", 1, "[📍 Minas Tirith](treedots://map/map1?ann=a1)", note="plano: [📍 Ciudadela](treedots://map/map2?ann=b1)"),
+        "m2": node("m2", "d1", "d1", 2, "Minas Tirith ![plano.png](tdimg:map2)"),
+        "p2": node("p2", "d1", "m2", 1, "[📍 Ciudadela](treedots://map/map2?ann=b1)"),
+    }
+    anns = [{"id": "a1", "file_id": "map1", "page": 0, "kind": "pin", "rects": _json.dumps([[0.4, 0.5, 0, 0]]), "text": "", "color": "", "node_id": "p1", "doc_id": "d1", "created": 1},
+            {"id": "b1", "file_id": "map2", "page": 0, "kind": "pin", "rects": _json.dumps([[0.6, 0.3, 0, 0]]), "text": "", "color": "", "node_id": "p2", "doc_id": "d1", "created": 2}]
+    data = {"docs": [doc("d1", "Campaña")], "nodes": nodes, "images": {"map1": mapa_de_prueba(), "map2": mapa_de_prueba()}, "settings": {}, "pdfAnn": anns}
+    await t.open(data)
+    await open_item_menu(t, "m")
+    await t.p.click(".Menu-item >> text=Anotar imagen")
+    await t.p.wait_for_selector(".MapPin.has-jump", timeout=5000)
+    check("↗" in await t.ev("() => document.querySelector('.MapPin-label').textContent"), "falta la flechita")
+    await t.p.locator(".MapPin-icon").click()
+    await t.p.wait_for_selector(".PinCard-jump", timeout=2000)
+    check("Ciudadela" in await t.ev("() => document.querySelector('.PinCard-jump').textContent"), "botón Ir")
+    await t.p.click(".PinCard-jump"); await t.wait(800)
+    check(await t.ev("() => window.treedots.pdfPanel && window.treedots.pdfPanel.fileId") == "map2", "Ir no abrió el otro mapa")
+    # doble clic también lleva (desde el plano no hay salto: no tiene enlace a otro)
+    check(not await t.ev("() => !!document.querySelector('.MapPin.has-jump')"), "el plano no debería tener salto")
+
+
+@test
 async def mapa_filtros_y_capas(t):
     import json as _json
     nodes = {
